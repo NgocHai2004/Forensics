@@ -144,8 +144,8 @@ def androidqf_collect(serial: str, dest: Path) -> None:
     # 4) Service & process đang chạy
     write_text(meta / "services.txt", adb_shell(serial, "dumpsys activity services", 120))
     write_text(meta / "processes.txt", adb_shell(serial, "ps -A -o USER,PID,PPID,NAME"))
-    # 5) logcat — 2000 dòng cuối (tránh file quá lớn)
-    write_text(meta / "logcat.txt", adb_shell(serial, "logcat -d -t 2000", 120))
+    # 5) logcat — 10000 dòng cuối (tránh file quá lớn)
+    write_text(meta / "logcat.txt", adb_shell(serial, "logcat -d -t 10000", 120))
     # 6) dumpsys tổng thể (battery, wifi, bluetooth, telephony...)
     write_text(meta / "dumpsys.txt", adb_shell(serial, "dumpsys", 180))
     # 7) Danh bạ, Nhật ký cuộc gọi, Thông báo, SMS — nhanh, ưu tiên lấy trước bugreport
@@ -153,9 +153,9 @@ def androidqf_collect(serial: str, dest: Path) -> None:
     write_text(meta / "call_log.txt", adb_shell(serial, "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'"))
     write_text(meta / "notifications.txt", adb_shell(serial, "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120))
     write_text(meta / "sms.txt", adb_shell(serial, "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120))
-    # 8) files.json — bảng kê file /sdcard (bỏ sha1sum để nhanh)
+    # 8) files.json — bảng kê file /sdcard (tối đa 50000 dòng)
     try:
-        out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 5000", 120)
+        out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 50000", 120)
         rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
         (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
     except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
@@ -177,11 +177,62 @@ def androidqf_collect(serial: str, dest: Path) -> None:
 
         with ThreadPoolExecutor(max_workers=4) as ex:
             list(ex.map(_pull_apk, apks))
-    # 10) Bugreport đặt cuối cùng (mất nhiều thời gian nhất)
+    # 10) Nếu máy đã root sẵn: chỉ đọc (tar) dữ liệu app chat/trình duyệt (/data/data), không ghi/xóa trên máy
+    _collect_root_apps(serial, dest)
+    # 11) Bugreport đặt cuối cùng (mất nhiều thời gian nhất)
     try:
         subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")], capture_output=True, timeout=300)
     except (OSError, subprocess.SubprocessError):
         pass
+
+
+_ROOT_APP_DIRS = (
+    "/data/data/com.facebook.orca/databases",
+    "/data/data/com.zing.zalo/databases",
+    "/data/data/org.telegram.messenger/files",
+    "/data/data/com.whatsapp/databases",
+    "/data/data/com.android.chrome/app_chrome/Default",
+)
+
+
+def _collect_root_apps(serial: str, dest: Path) -> None:
+    """Chỉ chạy nếu máy đã root sẵn (su -c id trả uid=0). Chỉ đọc qua tar, tuyệt đối không sửa/xóa máy."""
+    if "uid=0" not in adb_shell(serial, "su -c id 2>/dev/null", 10):
+        return
+    out_dir = dest / "_root_data"
+    out_dir.mkdir(exist_ok=True)
+    targets = " ".join(shlex.quote(p) for p in _ROOT_APP_DIRS)
+    proc = subprocess.Popen(
+        [ADB, "-s", serial, "exec-out", f"su -c 'tar -cf - {targets} 2>/dev/null'"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    try:
+        with tarfile.open(fileobj=proc.stdout, mode="r|", bufsize=1 << 20) as tf:
+            for m in tf:
+                rel = Path(m.name.lstrip("/."))
+                if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+                    continue
+                tgt = out_dir / rel
+                if m.isdir():
+                    tgt.mkdir(parents=True, exist_ok=True)
+                elif m.isfile():
+                    tgt.parent.mkdir(parents=True, exist_ok=True)
+                    src_f = tf.extractfile(m)
+                    if src_f is not None:
+                        with src_f, tgt.open("wb") as dst_f:
+                            shutil.copyfileobj(src_f, dst_f, 1 << 20)
+    except (tarfile.TarError, OSError):
+        pass
+    finally:
+        if proc.stdout:
+            proc.stdout.close()
+        try:
+            proc.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+        if proc.stderr:
+            proc.stderr.close()
 
 
 class _TeeReader:

@@ -362,9 +362,67 @@ def export_wechat(dest: Path) -> int:
     return write_threads(dest / "_chat/wechat", "wechat", threads)
 
 
+def export_messenger(dest: Path) -> int:
+    """Messenger (iOS backup msys/threads DB hoặc Android root threads_db2): xuất ra _chat/messenger/."""
+    candidates: list[Path] = []
+    ios_root = dest / "_ios_files"
+    if ios_root.is_dir():
+        for pat in (
+            "AppDomainGroup-group.com.facebook.*/*.db*",
+            "AppDomainGroup-group.com.facebook.*/**/*.db*",
+            "AppDomain-com.facebook.Messenger/**/*.sqlite*",
+            "AppDomain-com.facebook.Messenger/**/*.db*",
+        ):
+            candidates.extend(p for p in ios_root.glob(pat) if p.is_file())
+    android_tdb = dest / "_root_data/data/data/com.facebook.orca/databases/threads_db2"
+    if android_tdb.is_file():
+        candidates.append(android_tdb)
+    if not candidates:
+        return 0
+
+    threads: dict = {}
+    for dbp in sorted(set(candidates)):
+        try:
+            with dbp.open("rb") as fh:
+                if fh.read(16) != b"SQLite format 3\x00":
+                    continue
+            with closing(ro_sqlite(dbp)) as c:
+                tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if {"messages", "threads"}.issubset(tables):
+                    t_names = {}
+                    for tid, name in c.execute("SELECT thread_key, name FROM threads"):
+                        if tid and name:
+                            t_names[str(tid)] = str(name)
+                    for tid, sender, text, ts_ms in c.execute(
+                        "SELECT thread_key, sender, text, timestamp_ms FROM messages "
+                        "WHERE text IS NOT NULL AND text != '' ORDER BY timestamp_ms"
+                    ):
+                        title = t_names.get(str(tid), f"Messenger {tid}")
+                        who = str(sender or "?")
+                        if who.startswith("{") and '"name"' in who:
+                            m = re.search(r'"name"\s*:\s*"([^"]+)"', who)
+                            if m:
+                                who = m[1]
+                        threads.setdefault((str(tid), title), []).append(((ts_ms or 0) / 1000, who, str(text)))
+                elif "messages" in tables:
+                    cols = {r[1] for r in c.execute("PRAGMA table_info(messages)")}
+                    if {"thread_key", "text", "timestamp_ms"}.issubset(cols):
+                        sender_col = "sender_id" if "sender_id" in cols else "NULL"
+                        for tid, sender, text, ts_ms in c.execute(
+                            f"SELECT thread_key, {sender_col}, text, timestamp_ms FROM messages "
+                            "WHERE text IS NOT NULL AND text != '' ORDER BY timestamp_ms"
+                        ):
+                            threads.setdefault((str(tid), f"Messenger {tid}"), []).append(
+                                ((ts_ms or 0) / 1000, str(sender or "?"), str(text))
+                            )
+        except (OSError, sqlite3.Error):
+            continue
+    return write_threads(dest / "_chat/messenger", "messenger", threads) if threads else 0
+
+
 def export_chats(dest: Path) -> None:
     """Chạy tất cả bộ đọc tin nhắn iOS (lỗi từng app không chặn app khác)."""
-    for fn in (export_zalo, export_imessage, export_whatsapp, export_wechat):
+    for fn in (export_zalo, export_imessage, export_whatsapp, export_wechat, export_messenger):
         try:
             fn(dest)
         except Exception as e:  # noqa: BLE001 - một bộ đọc lỗi không chặn trích xuất

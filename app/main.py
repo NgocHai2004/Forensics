@@ -887,6 +887,11 @@ def _extract_worker(case: str, device: str, dest: Path):
             ios_svc.export_chats(dest)
             with get_conn() as c:
                 c.execute("DELETE FROM files WHERE path LIKE %s", (f"{dest}/_ios_backup/%",))
+        elif (dest / "_root_data").is_dir():
+            try:
+                ios_svc.export_messenger(dest)
+            except Exception as e:  # noqa: BLE001
+                print(f"export_messenger lỗi: {e}")
         if str(dest) in dev_common.REIMAGED:
             dev_common.REIMAGED.discard(str(dest))
             with get_conn() as c:
