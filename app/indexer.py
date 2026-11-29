@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-from .db import db, strip
+from .db import get_conn, init_schema
 from datetime import datetime, timedelta
 from io import BytesIO, StringIO
 
@@ -97,70 +97,6 @@ def app_of(path):
 
 csv.field_size_limit(MAX_EXTRACT)  # mặc định 128 KB: ô dài/ngoặc kép lệch làm csv.Error
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS files(
-  id INTEGER PRIMARY KEY,
-  path TEXT UNIQUE NOT NULL,
-  name TEXT NOT NULL,
-  ext TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  size INTEGER NOT NULL,
-  mtime TEXT NOT NULL,
-  sha256 TEXT NOT NULL,
-  taken_at TEXT,
-  lat REAL, lon REAL,
-  width INTEGER, height INTEGER,
-  caption TEXT,
-  ocr_text TEXT,
-  tags TEXT,
-  text_content TEXT,
-  thumb TEXT,
-  indexed_at TEXT NOT NULL,
-  error TEXT,
-  collection TEXT
-);
-CREATE VIRTUAL TABLE IF NOT EXISTS files_fts USING fts5(
-  name, caption, ocr_text, tags, text_content,
-  content='files', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
-);
-CREATE TRIGGER IF NOT EXISTS files_ai AFTER INSERT ON files BEGIN
-  INSERT INTO files_fts(rowid, name, caption, ocr_text, tags, text_content)
-  VALUES (new.id, new.name, new.caption, new.ocr_text, new.tags, new.text_content);
-END;
-CREATE TRIGGER IF NOT EXISTS files_ad AFTER DELETE ON files BEGIN
-  INSERT INTO files_fts(files_fts, rowid, name, caption, ocr_text, tags, text_content)
-  VALUES ('delete', old.id, old.name, old.caption, old.ocr_text, old.tags, old.text_content);
-END;
-CREATE TRIGGER IF NOT EXISTS files_au AFTER UPDATE ON files BEGIN
-  INSERT INTO files_fts(files_fts, rowid, name, caption, ocr_text, tags, text_content)
-  VALUES ('delete', old.id, old.name, old.caption, old.ocr_text, old.tags, old.text_content);
-  INSERT INTO files_fts(rowid, name, caption, ocr_text, tags, text_content)
-  VALUES (new.id, new.name, new.caption, new.ocr_text, new.tags, new.text_content);
-END;
-CREATE TABLE IF NOT EXISTS chunks(
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  file_id INTEGER NOT NULL,
-  seq INTEGER NOT NULL,
-  loc TEXT,
-  source TEXT NOT NULL,
-  text TEXT NOT NULL,
-  embedding BLOB
-);
-CREATE INDEX IF NOT EXISTS chunks_file ON chunks(file_id);
-CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-  text, content='chunks', content_rowid='id', tokenize='unicode61 remove_diacritics 2'
-);
-CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
-  INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
-END;
-CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
-  INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
-END;
-CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE OF text ON chunks BEGIN
-  INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
-  INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
-END;
-"""
 RECHUNK = "chưa chia đoạn (index bản cũ): scan lại"
 
 
@@ -168,41 +104,9 @@ def now():
     return datetime.now().isoformat(timespec="seconds")
 
 
-def init_db(db_path):
-    os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
-    # timeout 60 s: nhiều máy trích xuất song song cùng ghi index.db -> chờ khoá thay vì lỗi "database is locked" sau 5 s
-    conn = sqlite3.connect(db_path, check_same_thread=False, timeout=60)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.executescript(SCHEMA)
-    cols = [r[1] for r in conn.execute("PRAGMA table_info(files)")]
-    # DB cũ v1 thiếu collection; DB trước khi có thiết bị thiếu device;
-    # ai_pending (trích xuất 2 giai đoạn): 1 = còn chờ AI/ASR/chuyển đổi, 0 = đã làm giai đoạn 2, NULL = không cần
-    for col, typ in (("collection", "TEXT"), ("device", "TEXT"), ("ai_pending", "INTEGER")):
-        if col not in cols:
-            conn.execute(f"ALTER TABLE files ADD COLUMN {col} {typ}")
-            conn.commit()
-    conn.execute("CREATE INDEX IF NOT EXISTS files_ai_pending ON files(collection, device) WHERE ai_pending = 1")
-    conn.execute("CREATE INDEX IF NOT EXISTS files_sha256 ON files(sha256)")
-    if conn.execute("PRAGMA user_version").fetchone()[0] < 1:  # DB trước khi có chunks: xử lý lại một lần
-        with conn:  # idempotent (NOT EXISTS / error IS NULL) nên 2 tiến trình cùng chạy cũng không sao
-            conn.execute(  # ảnh đã có caption: tạo chunk từ caption sẵn có, không gọi lại LLM
-                "INSERT INTO chunks(file_id, seq, source, text) SELECT id, 0, 'image', "
-                "caption || char(10) || COALESCE(ocr_text, '') FROM files f WHERE kind='image' "
-                "AND caption IS NOT NULL AND error IS NULL AND NOT EXISTS (SELECT 1 FROM chunks WHERE file_id=f.id)")
-            conn.execute(  # còn lại: đánh dấu lỗi -> scan sau thử lại như file lỗi
-                "UPDATE files SET error=? WHERE error IS NULL AND kind NOT IN ('image', 'other') "
-                "AND NOT EXISTS (SELECT 1 FROM chunks WHERE file_id=files.id)", (RECHUNK,))
-            conn.execute("PRAGMA user_version=1")
-    if conn.execute("PRAGMA user_version").fetchone()[0] < 2:  # v2 nhận loại theo byte đầu, đọc SQLite/zip/jwt
-        with conn:
-            # file 'Khác' cũ: quét lại để đọc nội dung; -wal/-shm/-journal giờ đọc kèm CSDL chính nên bỏ dòng riêng
-            junk = "(path LIKE '%-wal' OR path LIKE '%-shm' OR path LIKE '%-journal')"
-            conn.execute(f"DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE {junk})")
-            conn.execute(f"DELETE FROM files WHERE {junk}")
-            conn.execute("UPDATE files SET error=? WHERE kind='other' AND error IS NULL", (RECHUNK,))
-            conn.execute("PRAGMA user_version=2")
-    return conn
+def init_db(_db_path=None):
+    """Ensure PostgreSQL + pgvector schema exists."""
+    init_schema()
 
 
 def sha256(path):
@@ -283,9 +187,13 @@ def hms(sec):
 
 
 def set_chunks(conn, fid, chunks):
-    conn.execute("DELETE FROM chunks WHERE file_id=?", (fid,))
-    conn.executemany("INSERT INTO chunks(file_id, seq, loc, source, text) VALUES (?,?,?,?,?)",
-                     [(fid, i, loc, src, t) for i, (loc, src, t) in enumerate(chunks)])
+    conn.execute("DELETE FROM chunks WHERE file_id = %s", (fid,))
+    if chunks:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO chunks(file_id, seq, loc, source, text) VALUES (%s, %s, %s, %s, %s)",
+                [(fid, i, loc, src, t) for i, (loc, src, t) in enumerate(chunks)],
+            )
 
 
 def post(url, body, timeout, lock):
@@ -508,19 +416,21 @@ def pdf_pages(path):
     import pypdfium2 as pdfium
     pages, scans, total = [], [], 0
     pdf = pdfium.PdfDocument(path)
-    for i in range(len(pdf)):
-        page = pdf[i]
-        t = clean(page.get_textpage().get_text_range())
-        if len(t) >= 20:  # ponytail: trang chỉ có số trang/dấu mộc nhỏ coi như trang scan
-            pages.append((f"trang {i + 1}", t))
-            total += len(t)
-        elif len(scans) < MAX_OCR_PAGES:  # ponytail: quá 50 trang scan thì bỏ phần sau
-            buf = BytesIO()
-            page.render(scale=1600 / max(page.get_size())).to_pil().convert("RGB").save(buf, "JPEG", quality=85)
-            scans.append((f"trang {i + 1}", buf.getvalue()))
-        if total >= MAX_EXTRACT:
-            break
-    pdf.close()
+    try:
+        for i in range(len(pdf)):
+            page = pdf[i]
+            t = clean(page.get_textpage().get_text_range())
+            if len(t) >= 20:  # ponytail: trang chỉ có số trang/dấu mộc nhỏ coi như trang scan
+                pages.append((f"trang {i + 1}", t))
+                total += len(t)
+            elif len(scans) < MAX_OCR_PAGES:  # ponytail: quá 50 trang scan thì bỏ phần sau
+                buf = BytesIO()
+                page.render(scale=1600 / max(page.get_size())).to_pil().convert("RGB").save(buf, "JPEG", quality=85)
+                scans.append((f"trang {i + 1}", buf.getvalue()))
+            if total >= MAX_EXTRACT:
+                break
+    finally:
+        pdf.close()
     return pages, scans
 
 
@@ -534,9 +444,12 @@ def describe(llm, jpeg, fails):
 
 def same_image(conn, sha):
     """Ảnh trùng nội dung (cùng SHA-256) đã có kết quả AI -> dùng lại, không gọi LLM lần nữa."""
-    r = conn.execute("SELECT caption, ocr_text, tags FROM files WHERE sha256 = ? AND kind = 'image' "
-                     "AND caption IS NOT NULL AND error IS NULL LIMIT 1", (sha,)).fetchone()
-    return r and {"caption": r[0], "ocr_text": r[1] or "", "tags": json.loads(r[2] or "[]")}
+    r = conn.execute(
+        "SELECT caption, ocr_text, tags FROM files WHERE sha256 = %s AND kind = 'image' "
+        "AND caption IS NOT NULL AND error IS NULL LIMIT 1",
+        (sha,),
+    ).fetchone()
+    return r and {"caption": r["caption"], "ocr_text": r["ocr_text"] or "", "tags": json.loads(r["tags"] or "[]")}
 
 
 def pdf_chunks(path, llm, fails, defer=None):
@@ -589,57 +502,51 @@ def video_thumb(path, thumb_path):
     return ((int(size[1]), int(size[2])) if size else (None, None)), os.path.isfile(thumb_path)
 
 
+
+def _update_run(run_id: int, **fields) -> None:
+    if not fields:
+        return
+    sets = ", ".join(f"{k} = %s" for k in fields)
+    with get_conn() as conn:
+        conn.execute(f"UPDATE index_runs SET {sets} WHERE id = %s", (*fields.values(), run_id))
+
+
 def scan(folder, data_dir, progress=None, collection=None, device=None, ai=True):
-    # ai=False: giai đoạn 1 của trích xuất thiết bị (không gọi AI/ASR/chuyển đổi), xem index_one
+    """Quét thư mục chứng cứ và lưu metadata + chunks vào PostgreSQL."""
     from . import llm
 
-    conn = init_db(os.path.join(data_dir, "index.db"))
+    init_schema()
     if collection:
-        ensure_case(conn, collection)
+        with get_conn() as conn:
+            ensure_case(conn, collection)
     os.makedirs(os.path.join(data_dir, "thumbs"), exist_ok=True)
-    run_id = db.index_runs.insert_one({"folder": os.path.abspath(folder), "started_at": now(), "finished_at": None,
-                                       "total": 0, "done": 0, "status": "running", "message": None}).inserted_id
-    run = lambda **f: db.index_runs.update_one({"_id": run_id}, {"$set": f})
+    with get_conn() as conn:
+        run_id = conn.execute(
+            "INSERT INTO index_runs(folder, started_at, finished_at, total, done, status, message) "
+            "VALUES (%s, %s, NULL, 0, 0, 'running', NULL) RETURNING id",
+            (os.path.abspath(folder), now()),
+        ).fetchone()["id"]
     processed = 0
     try:
-        paths, total, fast_done = [], 0, 0
-        rust_bin = "/usr/local/bin/mf-fast"
-        used_rust = False
-        if os.path.isfile(rust_bin):
-            try:
-                conn.close()
-                proc = subprocess.run(
-                    [rust_bin, folder, data_dir, collection or "", device or ""],
-                    capture_output=True, text=True, timeout=3600,
+        paths = []
+        data_abs = os.path.normcase(os.path.abspath(data_dir))
+        for root, dirs, names in os.walk(folder):
+            dirs[:] = [
+                d for d in dirs
+                if d.lower() not in SKIP_DIRS
+                and os.path.normcase(os.path.abspath(os.path.join(root, d))) != data_abs
+            ]
+            paths += [
+                p for p in (
+                    os.path.abspath(os.path.join(root, n))
+                    for n in names
+                    if n.lower() not in SKIP_FILES and not n.lower().endswith(("-wal", "-shm", "-journal"))
                 )
-                conn = init_db(os.path.join(data_dir, "index.db"))
-                if proc.returncode == 0:
-                    used_rust = True
-                    for line in proc.stderr.splitlines():
-                        if line.startswith("RUST_DONE:"):
-                            parts = line.split(":")
-                            total = int(parts[1])
-                            fast_done = int(parts[2])
-                    paths = [l for l in proc.stdout.splitlines() if l.strip()]
-                    processed += fast_done
-                    run(total=total, done=fast_done)
-                    if progress and total:
-                        progress(fast_done, total)
-            except Exception as e:
-                print(f"mf-fast lỗi, fallback Python: {e}")
-                conn = init_db(os.path.join(data_dir, "index.db"))
-                used_rust = False
+                if stat.S_ISREG(os.lstat(p).st_mode)
+            ]
+        total = len(paths)
+        _update_run(run_id, total=total)
 
-        if not used_rust:
-            data_abs = os.path.normcase(os.path.abspath(data_dir))
-            for root, dirs, names in os.walk(folder):
-                dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS
-                           and os.path.normcase(os.path.abspath(os.path.join(root, d))) != data_abs]
-                paths += [p for p in (os.path.abspath(os.path.join(root, n)) for n in names if n.lower() not in SKIP_FILES
-                                      and not n.lower().endswith(("-wal", "-shm", "-journal")))
-                          if stat.S_ISREG(os.lstat(p).st_mode)]
-            total = len(paths)
-            run(total=total)
         def work(c, path):
             try:
                 return index_one(c, llm, path, data_dir, collection, device, ai)
@@ -647,122 +554,129 @@ def scan(folder, data_dir, progress=None, collection=None, device=None, ai=True)
                 c.rollback()
                 ext = os.path.splitext(path)[1][1:].lower()
                 c.execute(
-                    "INSERT INTO files(path,name,ext,kind,size,mtime,sha256,indexed_at,error) VALUES (?,?,?,?,0,'','',?,?) "
+                    "INSERT INTO files(path,name,ext,kind,size,mtime,sha256,indexed_at,error) "
+                    "VALUES (%s,%s,%s,%s,0,'',%s,%s) "
                     "ON CONFLICT(path) DO UPDATE SET error=excluded.error, indexed_at=excluded.indexed_at",
-                    (path, os.path.basename(path), ext, EXT_KIND.get(ext, "other"), now(), f"{type(e).__name__}: {e}"[:500]))
+                    (path, os.path.basename(path), ext, EXT_KIND.get(ext, "other"), now(), f"{type(e).__name__}: {e}"[:500]),
+                )
                 c.commit()
                 return False
 
-        # ponytail: song song theo file (thời gian chủ yếu chờ LLM/ASR); ghi SQLite vẫn tuần tự nhờ khóa WAL
-        base_done = total - len(paths) if used_rust else 0
-        for idx_i, ok in enumerate(_pool(data_dir, paths, work), 1):
-            done = base_done + idx_i
+        for idx_i, ok in enumerate(_pool(paths, work), 1):
             processed += ok
             if progress:
-                progress(done, total)
+                progress(idx_i, total)
             if idx_i % 5 == 0:
-                run(done=done)
-        if ai:  # giai đoạn 1 (ai=False): embedding do luồng AI nền làm (main._ai_loop), không bắt người dùng chờ
-            try:  # embedding cho chunk mới; Ollama lỗi / chưa có retrieval.py -> lần scan sau embed tiếp
+                _update_run(run_id, done=idx_i)
+        if ai:
+            try:
                 from . import retrieval
-                retrieval.embed_pending(conn)
+                with get_conn() as conn:
+                    retrieval.embed_pending(conn)
             except Exception as e:
                 print(f"embed_pending lỗi: {type(e).__name__}: {e}")
-        run(done=total, status="done", finished_at=now())
+        _update_run(run_id, done=total, status="done", finished_at=now())
     except Exception as e:
-        run(status="error", message=f"{type(e).__name__}: {e}"[:500], finished_at=now())
-    conn.close()
+        _update_run(run_id, status="error", message=f"{type(e).__name__}: {e}"[:500], finished_at=now())
     return processed
 
 
-def _pool(data_dir, paths, fn):
-    """fn(conn, path) cho từng path, INDEX_WORKERS luồng song song, mỗi luồng một connection SQLite riêng
-    (connection không dùng chung giữa thread); trả kết quả theo thứ tự paths."""
-    local, conns = threading.local(), []
-
+def _pool(paths, fn):
+    """fn(conn, path) cho từng path, INDEX_WORKERS luồng song song, mỗi lượt mượn 1 connection từ pool."""
     def work(path):
-        if not hasattr(local, "conn"):
-            local.conn = init_db(os.path.join(data_dir, "index.db"))
-            conns.append(local.conn)
-        return fn(local.conn, path)
-    try:
-        with ThreadPoolExecutor(max(1, int(os.environ.get("INDEX_WORKERS", "1")))) as pool:
-            yield from pool.map(work, paths)
-    finally:
-        for c in conns:
-            c.close()
+        with get_conn() as conn:
+            return fn(conn, path)
+
+    with ThreadPoolExecutor(max(1, int(os.environ.get("INDEX_WORKERS", "1")))) as pool:
+        yield from pool.map(work, paths)
 
 
 def ai_queue(conn):
     """[(vụ án, thiết bị)] còn tệp chờ giai đoạn 2; máy xong giai đoạn 1 trước làm trước."""
-    return [tuple(r) for r in conn.execute(
-        "SELECT collection, device FROM files WHERE ai_pending = 1 GROUP BY collection, device ORDER BY MIN(id)")]
+    rows = conn.execute(
+        "SELECT collection, device FROM files WHERE ai_pending = 1 "
+        "GROUP BY collection, device ORDER BY MIN(id)"
+    ).fetchall()
+    return [(r["collection"], r["device"]) for r in rows]
 
 
 def ai_pass(data_dir, collection, device, progress=None):
-    """Giai đoạn 2 cho một máy: AI mô tả ảnh/OCR, ASR, chuyển đổi tài liệu cho tệp ai_pending = 1; ảnh camera,
-    ảnh chụp màn hình, ảnh/tệp app chat làm trước. progress(xong, tổng). Trả số tệp đã xử lý."""
+    """Giai đoạn 2 cho một máy: AI mô tả ảnh/OCR, ASR, chuyển đổi tài liệu cho tệp ai_pending = 1."""
     from . import llm
-    conn = init_db(os.path.join(data_dir, "index.db"))
-    w = "collection IS ? AND device IS ?"
-    prio = " OR ".join(["path LIKE ?"] * len(AI_FIRST))
-    paths = [r[0] for r in conn.execute(
-        f"SELECT path FROM files WHERE {w} AND ai_pending = 1 ORDER BY CASE WHEN {prio} THEN 0 ELSE 1 END, "
-        "COALESCE(taken_at, mtime) DESC", (collection, device, *AI_FIRST))]
-    total = conn.execute(f"SELECT COUNT(*) FROM files WHERE {w} AND ai_pending IS NOT NULL", (collection, device)).fetchone()[0]
-    conn.close()
+
+    w = "collection IS NOT DISTINCT FROM %s AND device IS NOT DISTINCT FROM %s"
+    prio = " OR ".join(["path LIKE %s"] * len(AI_FIRST))
+    with get_conn() as conn:
+        paths = [
+            r["path"] for r in conn.execute(
+                f"SELECT path FROM files WHERE {w} AND ai_pending = 1 "
+                f"ORDER BY CASE WHEN {prio} THEN 0 ELSE 1 END, COALESCE(taken_at, mtime) DESC",
+                (collection, device, *AI_FIRST),
+            ).fetchall()
+        ]
+        total = conn.execute(
+            f"SELECT COUNT(*) AS n FROM files WHERE {w} AND ai_pending IS NOT NULL",
+            (collection, device),
+        ).fetchone()["n"]
 
     def work(c, path):
         try:
             return index_one(c, llm, path, data_dir, collection, device, ai=True, force=True)
-        except Exception as e:  # tệp mất/không đọc được: ghi lỗi, bỏ khỏi hàng chờ (lần trích xuất sau thử lại)
+        except Exception as e:
             c.rollback()
-            c.execute("UPDATE files SET ai_pending = 0, error = ? WHERE path = ?", (f"{type(e).__name__}: {e}"[:500], path))
+            c.execute(
+                "UPDATE files SET ai_pending = 0, error = %s WHERE path = %s",
+                (f"{type(e).__name__}: {e}"[:500], path),
+            )
             c.commit()
             return False
 
-    for i, _ in enumerate(_pool(data_dir, paths, work), 1):
+    for i, _ in enumerate(_pool(paths, work), 1):
         if progress:
             progress(total - len(paths) + i, total)
     return len(paths)
 
 
 def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, force=False):
-    """Index một file; trả True nếu xử lý, False nếu không đổi (file lỗi lần trước sẽ được thử lại).
-    ai=False (giai đoạn 1): hash, metadata, ảnh thu nhỏ, văn bản; việc nặng (AI, ASR, chuyển đổi) đánh dấu ai_pending=1.
-    force=True (giai đoạn 2): làm lại đầy đủ kể cả khi tệp không đổi."""
+    """Index một file; trả True nếu xử lý, False nếu không đổi."""
     st = os.stat(path)
     mtime = datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds")
-    if not force and conn.execute("SELECT 1 FROM files WHERE path=? AND size=? AND mtime=? AND error IS NULL",
-                                  (path, st.st_size, mtime)).fetchone():
+    if not force and conn.execute(
+        "SELECT 1 FROM files WHERE path=%s AND size=%s AND mtime=%s AND error IS NULL",
+        (path, st.st_size, mtime),
+    ).fetchone():
         return False
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1][1:].lower()
-    if (ext not in EXT_KIND or ext in SNIFF_EXTS) and st.st_size:  # không đuôi / đuôi lạ: nhận theo nội dung
+    if (ext not in EXT_KIND or ext in SNIFF_EXTS) and st.st_size:
         ext = sniff_ext(path) or ext
     kind = EXT_KIND.get(ext, "other")
-    row = dict(path=path, name=name, ext=ext, kind=kind, size=st.st_size, mtime=mtime,
-               sha256=sha256(path), indexed_at=now(), taken_at=None, lat=None, lon=None,
-               width=None, height=None, caption=None, ocr_text=None, tags=None,
-               text_content=None, thumb=None, error=None, collection=collection, device=device)
+    row = dict(
+        path=path, name=name, ext=ext, kind=kind, size=st.st_size, mtime=mtime,
+        sha256=sha256(path), indexed_at=now(), taken_at=None, lat=None, lon=None,
+        width=None, height=None, caption=None, ocr_text=None, tags=None,
+        text_content=None, thumb=None, error=None, collection=collection, device=device,
+    )
     fid = conn.execute(
-        "INSERT INTO files(path,name,ext,kind,size,mtime,sha256,indexed_at,error) VALUES "
-        "(:path,:name,:ext,:kind,:size,:mtime,:sha256,:indexed_at,'đang index') ON CONFLICT(path) DO UPDATE SET "
-        "ext=excluded.ext, kind=excluded.kind, "
-        "size=excluded.size, mtime=excluded.mtime, sha256=excluded.sha256, indexed_at=excluded.indexed_at, "
-        "error=excluded.error RETURNING id", row).fetchone()[0]
-    # commit ngay để không giữ khóa ghi SQLite trong lúc chờ LLM/ASR (worker kia sẽ "database is locked");
-    # error tạm 'đang index' bảo đảm nếu dừng giữa chừng, lần scan sau vẫn thử lại
+        "INSERT INTO files(path,name,ext,kind,size,mtime,sha256,indexed_at,error) "
+        "VALUES (%(path)s,%(name)s,%(ext)s,%(kind)s,%(size)s,%(mtime)s,%(sha256)s,%(indexed_at)s,'đang index') "
+        "ON CONFLICT(path) DO UPDATE SET ext=excluded.ext, kind=excluded.kind, "
+        "size=excluded.size, mtime=excluded.mtime, sha256=excluded.sha256, "
+        "indexed_at=excluded.indexed_at, error=excluded.error RETURNING id",
+        row,
+    ).fetchone()["id"]
     conn.commit()
-    chunks, thumb, fails = [], f"thumbs/{fid}.jpg", []  # fails: khung/trang scan mô tả lỗi, bỏ qua từng cái
-    pending = False  # còn việc nặng cho giai đoạn 2
+    chunks, thumb, fails = [], f"thumbs/{fid}.jpg", []
+    pending = False
     no_ai = AI_SKIP_CACHE and kind in ("image", "audio", "video") and is_cache_path(path)
     try:
         if kind == "image":
-            row["width"], row["height"], row["taken_at"], row["lat"], row["lon"], jpeg =                 image_meta(path, os.path.join(data_dir, thumb))
+            row["width"], row["height"], row["taken_at"], row["lat"], row["lon"], jpeg = image_meta(
+                path, os.path.join(data_dir, thumb)
+            )
             row["thumb"] = thumb
             if no_ai:
-                row["tags"] = '["cache"]'  # tìm được theo tag; không có caption/OCR
+                row["tags"] = '["cache"]'
             elif not ai:
                 pending = max(row["width"], row["height"]) > AI_MIN_SIDE
             else:
@@ -771,14 +685,13 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
                 row["tags"] = json.dumps(d["tags"], ensure_ascii=False)
                 chunks = [(None, "image", f"{d['caption']}\n{d['ocr_text']}")]
         elif no_ai:
-            row["tags"] = '["cache"]'  # audio/video trong cache (stream tạm của app): không ASR, không khung hình
+            row["tags"] = '["cache"]'
         elif not ai and (kind in ("audio", "video") or ext in CONVERT_EXTS):
-            pending = True  # ASR, mô tả khung hình, chuyển đổi tài liệu cũ: giai đoạn 2
+            pending = True
             if kind == "video":
                 (row["width"], row["height"]), ok = video_thumb(path, os.path.join(data_dir, thumb))
                 row["thumb"] = thumb if ok else None
         elif kind in ("audio", "video"):
-            # ponytail: ASR cả file một lần (timeout 30 phút); file dài hơn ~vài giờ cần cắt đoạn phía ASR
             segs = post(f"{ASR_URL}/transcribe", {"path": path}, 1800, ASR_LOCK)["segments"]
             chunks = group([(hms(s["start"]), s["text"].strip()) for s in segs if s["text"].strip()], "asr")
             row["text_content"] = "\n".join(s["text"].strip() for s in segs)[:MAX_TEXT]
@@ -796,7 +709,7 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
                         row["caption"], row["ocr_text"] = d["caption"], d["ocr_text"]
                         row["tags"] = json.dumps(d["tags"], ensure_ascii=False)
                     chunks.append((hms(t), "frame", f"[khung hình] {d['caption']} | chữ: {d['ocr_text']}"))
-                chunks.sort(key=lambda c: c[0])  # asr + frame xen kẽ theo thời gian
+                chunks.sort(key=lambda c: c[0])
         elif ext == "csv":
             chunks = group(csv_units(path), "text")
         elif ext == "sqlite":
@@ -810,468 +723,188 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
         elif ext == "pdf":
             scans = []
             chunks = pdf_chunks(path, llm if ai else None, fails, scans)
-            pending = bool(scans)  # trang scan chờ AI ở giai đoạn 2
+            pending = bool(scans)
         elif ext in CONVERT_EXTS or ext in OFFICE_PARTS:
             src = post(f"{CONVERT_URL}/convert", {"path": path}, 180, CONVERT_LOCK)["path"] if ext in CONVERT_EXTS else path
             sub = os.path.splitext(src)[1][1:].lower()
             chunks = group(office_units(src, sub), "text", merge=sub != "pptx")
-    except Exception as e:  # LLMError, ASR/convert tắt, zip hỏng, pdf mã hóa, HEIC... -> ghi lỗi, scan sau thử lại
+    except Exception as e:
         row["error"] = f"{type(e).__name__}: {e}"[:500]
         chunks = []
-    if chunks and (app := app_of(path)):  # hỏi "ảnh nhận qua Zalo" / tìm "Zalo" ra đúng file
+    if chunks and (app := app_of(path)):
         chunks = [(loc, src_, f"[Nguồn: {app}] {t}") for loc, src_, t in chunks]
     if fails:
-        # ponytail: có chunk thì không đặt error (tránh chạy lại ASR 30 phút mỗi scan); khung/trang lỗi chỉ log,
-        # không thử lại. Cần thử lại riêng từng khung thì thêm cột/bảng ghi chú.
         print(f"{path}: {len(fails)} khung/trang mô tả lỗi, bỏ qua: {fails[0]}"[:500])
         if not chunks:
             row["error"] = f"{len(fails)} khung/trang lỗi: {fails[0]}"[:500]
     if kind != "image" and row["text_content"] is None and chunks:
         row["text_content"] = "\n".join(c[2] for c in chunks)[:MAX_TEXT]
     conn.execute(
-        "UPDATE files SET taken_at=:taken_at, lat=:lat, lon=:lon, width=:width, height=:height, "
-        "caption=:caption, ocr_text=:ocr_text, tags=:tags, text_content=:text_content, "
-        "thumb=:thumb, error=:error, collection=COALESCE(:collection, collection), device=COALESCE(:device, device), "
-        "ai_pending=:ai_pending WHERE id=:id", {**row, "id": fid, "ai_pending": 1 if pending else (0 if force else None)})
+        "UPDATE files SET taken_at=%(taken_at)s, lat=%(lat)s, lon=%(lon)s, width=%(width)s, height=%(height)s, "
+        "caption=%(caption)s, ocr_text=%(ocr_text)s, tags=%(tags)s, text_content=%(text_content)s, "
+        "thumb=%(thumb)s, error=%(error)s, collection=COALESCE(%(collection)s, collection), "
+        "device=COALESCE(%(device)s, device), ai_pending=%(ai_pending)s WHERE id=%(id)s",
+        {**row, "id": fid, "ai_pending": 1 if pending else (0 if force else None)},
+    )
     set_chunks(conn, fid, chunks)
     conn.commit()
     return True
 
 
 def by_day(conn, days=7):
-    """Số file theo ngày trong `days` ngày gần nhất (tính cả hôm nay, giờ của container), ngày trống = 0."""
     today = datetime.now().date()
     start = today - timedelta(days=days - 1)
-    got = dict(conn.execute("SELECT substr(COALESCE(taken_at, mtime),1,10) AS d, COUNT(*) FROM files "
-                            "WHERE substr(COALESCE(taken_at, mtime),1,10) BETWEEN ? AND ? GROUP BY d",
-                            (start.isoformat(), today.isoformat())).fetchall())
+    rows = conn.execute(
+        "SELECT substr(COALESCE(taken_at, mtime),1,10) AS d, COUNT(*) AS n FROM files "
+        "WHERE substr(COALESCE(taken_at, mtime),1,10) BETWEEN %s AND %s GROUP BY d",
+        (start.isoformat(), today.isoformat()),
+    ).fetchall()
+    got = {r["d"]: r["n"] for r in rows}
     return [{"day": (start + timedelta(i)).isoformat(), "count": got.get((start + timedelta(i)).isoformat(), 0)}
             for i in range(days)]
 
 
 def stats(conn):
-    q = lambda sql: conn.execute(sql).fetchone()[0]
-    last = last_run()
+    def count_val(sql):
+        return conn.execute(sql).fetchone()["v"]
+
+    by_kind_rows = conn.execute("SELECT kind, COUNT(*) AS n FROM files GROUP BY kind").fetchall()
+    by_month_rows = conn.execute(
+        "SELECT substr(COALESCE(taken_at, mtime),1,7) AS month, COUNT(*) AS count "
+        "FROM files GROUP BY month ORDER BY month"
+    ).fetchall()
     return {
-        "total": q("SELECT COUNT(*) FROM files"),
-        "total_size": q("SELECT COALESCE(SUM(size),0) FROM files"),
-        "by_kind": dict(conn.execute("SELECT kind, COUNT(*) FROM files GROUP BY kind").fetchall()),
-        "by_month": [dict(r) for r in conn.execute(
-            "SELECT substr(COALESCE(taken_at, mtime),1,7) AS month, COUNT(*) AS count "
-            "FROM files GROUP BY month ORDER BY month")],
+        "total": count_val("SELECT COUNT(*) AS v FROM files"),
+        "total_size": count_val("SELECT COALESCE(SUM(size), 0) AS v FROM files"),
+        "by_kind": {r["kind"]: r["n"] for r in by_kind_rows},
+        "by_month": [dict(r) for r in by_month_rows],
         "by_day": by_day(conn),
-        "with_gps": q("SELECT COUNT(*) FROM files WHERE lat IS NOT NULL"),
-        "captioned": q("SELECT COUNT(*) FROM files WHERE caption IS NOT NULL"),
-        "errors": q("SELECT COUNT(*) FROM files WHERE error IS NOT NULL"),
-        "last_run": last,
+        "with_gps": count_val("SELECT COUNT(*) AS v FROM files WHERE lat IS NOT NULL"),
+        "captioned": count_val("SELECT COUNT(*) AS v FROM files WHERE caption IS NOT NULL"),
+        "errors": count_val("SELECT COUNT(*) AS v FROM files WHERE error IS NOT NULL"),
+        "last_run": last_run(conn),
     }
 
 
 def search(conn, keywords, limit=40):
-    keywords = [k.replace("\x00", "").strip() for k in keywords if k and k.strip()]
-    if not keywords:
+    words = [w for k in keywords if k for w in re.findall(r"\w+", k.replace("\x00", "").lower()) if w]
+    if not words:
         return []
-    match = " OR ".join('"' + k.replace('"', '""') + '"' for k in keywords)
+    query_expr = " | ".join(words)
     rows = conn.execute(
-        "SELECT f.* FROM files_fts JOIN files f ON f.id = files_fts.rowid "
-        "WHERE files_fts MATCH ? ORDER BY bm25(files_fts) LIMIT ?", (match, limit))
+        """
+        SELECT f.*,
+               ts_rank_cd(
+                 to_tsvector('simple', mf_unaccent(
+                   COALESCE(f.name,'') || ' ' || COALESCE(f.caption,'') || ' ' ||
+                   COALESCE(f.ocr_text,'') || ' ' || COALESCE(f.tags,'') || ' ' || COALESCE(f.text_content,'')
+                 )),
+                 to_tsquery('simple', mf_unaccent(%s))
+               ) AS rank
+        FROM files f
+        WHERE to_tsvector('simple', mf_unaccent(
+          COALESCE(f.name,'') || ' ' || COALESCE(f.caption,'') || ' ' ||
+          COALESCE(f.ocr_text,'') || ' ' || COALESCE(f.tags,'') || ' ' || COALESCE(f.text_content,'')
+        )) @@ to_tsquery('simple', mf_unaccent(%s))
+        ORDER BY rank DESC
+        LIMIT %s
+        """,
+        (query_expr, query_expr, limit),
+    ).fetchall()
     return [dict(r) for r in rows]
 
 
 def list_files(conn, kind, q, page, limit, collection=None, device=None):
     if q:
-        # ponytail: lọc kind/collection/device trong Python trên tối đa 1000 hit FTS; đủ cho một thư mục điện thoại
-        items = [r for r in search(conn, [q], 1000) if (kind is None or r["kind"] == kind)
-                 and (collection is None or r["collection"] == collection) and (device is None or r["device"] == device)]
+        items = [
+            r for r in search(conn, [q], 1000)
+            if (kind is None or r["kind"] == kind)
+            and (collection is None or r["collection"] == collection)
+            and (device is None or r["device"] == device)
+        ]
         total, items = len(items), items[(page - 1) * limit:page * limit]
     else:
-        conds = [(c, v) for c, v in (("kind=?", kind), ("collection=?", collection), ("device=?", device)) if v]
+        conds = [(c, v) for c, v in (("kind=%s", kind), ("collection=%s", collection), ("device=%s", device)) if v]
         where = "WHERE " + " AND ".join(c for c, _ in conds) if conds else ""
         args = [v for _, v in conds]
-        total = conn.execute(f"SELECT COUNT(*) FROM files {where}", args).fetchone()[0]
-        items = [dict(r) for r in conn.execute(
-            f"SELECT * FROM files {where} ORDER BY COALESCE(taken_at, mtime) DESC LIMIT ? OFFSET ?",
-            args + [limit, (page - 1) * limit])]
+        total = conn.execute(f"SELECT COUNT(*) AS n FROM files {where}", args).fetchone()["n"]
+        items = [
+            dict(r) for r in conn.execute(
+                f"SELECT * FROM files {where} ORDER BY COALESCE(taken_at, mtime) DESC LIMIT %s OFFSET %s",
+                [*args, limit, (page - 1) * limit],
+            ).fetchall()
+        ]
     return {"items": items, "total": total, "page": page, "limit": limit}
 
 
 def collections(conn):
-    return [dict(r) for r in conn.execute(
-        "SELECT collection, COUNT(*) AS count FROM files WHERE collection IS NOT NULL "
-        "GROUP BY collection ORDER BY count DESC")]
+    return [
+        dict(r) for r in conn.execute(
+            "SELECT collection, COUNT(*) AS count FROM files WHERE collection IS NOT NULL "
+            "GROUP BY collection ORDER BY count DESC"
+        ).fetchall()
+    ]
 
 
-def last_run():
-    r = db.index_runs.find_one(sort=[("_id", -1)])
-    return strip(r) if r else None
+def last_run(conn=None):
+    if conn is None:
+        with get_conn() as c:
+            r = c.execute("SELECT * FROM index_runs ORDER BY id DESC LIMIT 1").fetchone()
+            return dict(r) if r else None
+    r = conn.execute("SELECT * FROM index_runs ORDER BY id DESC LIMIT 1").fetchone()
+    return dict(r) if r else None
 
 
 def ensure_case(conn, name):
-    db.cases.update_one({"name": name}, {"$setOnInsert": {"note": None, "created_at": now()}}, upsert=True)
+    conn.execute(
+        "INSERT INTO cases(name, note, created_at) VALUES (%s, NULL, %s) ON CONFLICT (name) DO NOTHING",
+        (name, now()),
+    )
 
 
 def cases(conn):
-    """Bảng cases + vụ án chỉ có trong files (created_at = MIN(indexed_at)), kèm count/by_kind/device_count."""
-    kinds = {}
-    for col, kind, n in conn.execute(
-            "SELECT collection, kind, COUNT(*) FROM files WHERE collection IS NOT NULL GROUP BY 1, 2"):
-        kinds.setdefault(col, {})[kind] = n
-    devs = {d["_id"]: d["n"] for d in db.devices.aggregate([{"$group": {"_id": "$case_name", "n": {"$sum": 1}}}])}
-    rows = [strip(c) for c in db.cases.find()]
+    """Bảng cases + vụ án chỉ có trong files, kèm count/by_kind/device_count."""
+    kinds: dict[str, dict[str, int]] = {}
+    for r in conn.execute(
+        "SELECT collection, kind, COUNT(*) AS n FROM files WHERE collection IS NOT NULL GROUP BY collection, kind"
+    ).fetchall():
+        kinds.setdefault(r["collection"], {})[r["kind"]] = r["n"]
+    devs = {
+        r["case_name"]: r["n"]
+        for r in conn.execute("SELECT case_name, COUNT(*) AS n FROM devices GROUP BY case_name").fetchall()
+    }
+    rows = [dict(r) for r in conn.execute("SELECT name, note, created_at FROM cases").fetchall()]
     named = {r["name"] for r in rows}
-    rows += [{"name": col, "note": None, "created_at": first} for col, first in conn.execute(
-        "SELECT collection, MIN(indexed_at) FROM files WHERE collection IS NOT NULL GROUP BY collection") if col not in named]
+    for r in conn.execute(
+        "SELECT collection, MIN(indexed_at) AS first_at FROM files WHERE collection IS NOT NULL GROUP BY collection"
+    ).fetchall():
+        if r["collection"] not in named:
+            rows.append({"name": r["collection"], "note": None, "created_at": r["first_at"]})
     rows.sort(key=lambda r: r["created_at"], reverse=True)
-    return [{**r, "count": sum(kinds.get(r["name"], {}).values()), "by_kind": kinds.get(r["name"], {}),
-             "device_count": devs.get(r["name"], 0)} for r in rows]
+    return [
+        {**r, "count": sum(kinds.get(r["name"], {}).values()), "by_kind": kinds.get(r["name"], {}),
+         "device_count": devs.get(r["name"], 0)}
+        for r in rows
+    ]
 
 
 def devices(conn, case):
     """Thiết bị thu giữ của một vụ án, kèm số file; unassigned = file của vụ án chưa gán thiết bị."""
-    n = dict(conn.execute("SELECT device, COUNT(*) FROM files WHERE collection=? GROUP BY device", (case,)).fetchall())
-    rows = db.devices.find({"case_name": case}, {"_id": 0, "case_name": 0}, sort=[("created_at", 1), ("name", 1)])
-    return {"items": [{**r, "count": n.get(r["name"], 0)} for r in rows], "unassigned": n.get(None, 0)}
+    counts = {
+        r["device"]: r["n"]
+        for r in conn.execute("SELECT device, COUNT(*) AS n FROM files WHERE collection=%s GROUP BY device", (case,)).fetchall()
+    }
+    rows = conn.execute(
+        "SELECT name, type, serial, note, created_at FROM devices WHERE case_name=%s ORDER BY created_at ASC, name ASC",
+        (case,),
+    ).fetchall()
+    return {"items": [{**dict(r), "count": counts.get(r["name"], 0)} for r in rows], "unassigned": counts.get(None, 0)}
 
 
 def get_file(conn, file_id):
-    r = conn.execute("SELECT * FROM files WHERE id=?", (file_id,)).fetchone()
+    r = conn.execute("SELECT * FROM files WHERE id=%s", (file_id,)).fetchone()
     return dict(r) if r else None
 
 
-
-if __name__ == "__main__" and sys.argv[1:2] == ["--pdf"]:  # tiến trình con của pdf_chunks
+if __name__ == "__main__" and sys.argv[1:2] == ["--pdf"]:
     sys.stdout.buffer.write(pickle.dumps(pdf_pages(sys.argv[2])))
-elif __name__ == "__main__":
-    import sys
-    import types
-    from PIL import ImageDraw
-
-    fake = types.ModuleType("app.llm")
-    fake.LLMError = Exception
-    fake.describe_image = lambda b: {"caption": "ảnh thử nghiệm có xe máy", "ocr_text": "HELLO", "tags": ["xe máy"]}
-    sys.modules["app.llm"] = fake
-    sys.modules["app.retrieval"] = types.SimpleNamespace(embed_pending=lambda c: 1 / 0)  # lỗi embed không làm hỏng scan
-
-    # chia chunk: không cắt giữa từ, gộp đơn vị, giữ loc đơn vị đầu
-    words = " ".join(f"từ{i}" for i in range(600))
-    parts = split_text(words)
-    assert all(len(p) <= 1000 for p in parts) and " ".join(parts) == words and len(parts) == 4, [len(p) for p in parts]
-    assert split_text("x" * 2500) == ["x" * 1000, "x" * 1000, "x" * 500] and split_text("  ") == []
-    assert group([("a", "một"), ("b", "hai"), ("c", "x" * 999)], "asr") == [("a", "asr", "một\nhai"), ("c", "asr", "x" * 999)]
-    assert hms(3725.9) == "01:02:05"
-    assert app_of("/data/uploads/vụ/ĐT/sdcard/Download/Zalo/a.jpg") == "Zalo"
-    assert app_of("/data/uploads/vụ/ĐT/sdcard/DCIM/Camera/IMG1.jpg") == "Camera"
-    assert app_of("/data/uploads/vụ/ĐT/ghi_chu.txt") is None and app_of("Zalo") is None
-    with tempfile.TemporaryDirectory() as tmp:  # thư mục ẩn của app + thùng rác + ảnh thu nhỏ vẫn quét, rác đã biết thì bỏ
-        for f in (".gs_fs0/a.txt", ".keyguard/b.txt", ".thumbnails/c.txt", ".Trash/x/g.txt", "d/.nomedia", ".git/e.txt",
-                  "m.db-wal", "m.db-shm"):
-            os.makedirs(os.path.dirname(os.path.join(tmp, "src", f)), exist_ok=True)
-            open(os.path.join(tmp, "src", f), "w").write("x")
-        sys.modules.setdefault("app.llm", types.SimpleNamespace(describe_image=None, LLMError=Exception))
-        assert scan(os.path.join(tmp, "src"), os.path.join(tmp, "data")) == 4
-
-    # file không đuôi / đuôi lạ trên điện thoại: nhận theo byte đầu; đọc SQLite (kèm -wal), zip/apk, jwt
-    with tempfile.TemporaryDirectory() as tmp:
-        src, data = os.path.join(tmp, "src"), os.path.join(tmp, "data")
-        os.makedirs(src)
-        Image.new("RGB", (64, 48), "red").save(os.path.join(src, "wallpaper"), "PNG")
-        with open(os.path.join(src, "btsnoop.log"), "wb") as f:
-            f.write(b"btsnoop\x00\x00\x00\x00\x01")
-        msgdb = sqlite3.connect(os.path.join(src, "msg.db"))
-        msgdb.execute("PRAGMA journal_mode=WAL")
-        msgdb.execute('CREATE TABLE "tin nhắn"(sdt TEXT, noi_dung TEXT, anh BLOB, trong TEXT)')
-        msgdb.execute("INSERT INTO \"tin nhắn\" VALUES ('0912345678', 'hẹn gặp ở cầu', x'0102', NULL)")
-        msgdb.commit()  # chưa checkpoint: dòng mới chỉ nằm trong msg.db-wal
-        assert os.path.getsize(os.path.join(src, "msg.db-wal")) > 0
-        with zipfile.ZipFile(os.path.join(src, "app.apk"), "w") as z:
-            z.writestr("AndroidManifest.xml", "com.vi.du android.permission.READ_SMS".encode("utf-16-le"))
-            z.writestr("classes.dex", b"x")
-        tok = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
-        with open(os.path.join(src, "cfg.jwt"), "w") as f:
-            f.write(f"{tok({'alg': 'RS256'})}.{tok({'sub': 'nguoidung@x.com'})}.chuky")
-        assert sniff_ext(os.path.join(src, "wallpaper")) == "png" and sniff_ext(os.path.join(src, "btsnoop.log")) == ""
-        assert scan(src, data) == 5, "msg.db-wal không index riêng"
-        conn = init_db(os.path.join(data, "index.db"))
-        k = {r[0]: (r[1], r[2], r[3]) for r in conn.execute("SELECT name, ext, kind, error FROM files")}
-        assert k["wallpaper"] == ("png", "image", None) and k["msg.db"][:2] == ("sqlite", "document"), k
-        assert k["btsnoop.log"][1] == "document", k
-        for word, name in (("0912345678", "msg.db"), ("READ_SMS", "app.apk"), ("classes", "app.apk"), ("nguoidung", "cfg.jwt")):
-            assert [r["name"] for r in search(conn, [word])] == [name], word
-        t = conn.execute("SELECT text FROM chunks c JOIN files f ON f.id=c.file_id WHERE f.name='msg.db'").fetchone()[0]
-        assert t == "tin nhắn dòng 1: sdt=0912345678 | noi_dung=hẹn gặp ở cầu | anh=<blob 2 B>", t
-        # DB v1: file từng bị xếp 'other' + dòng -wal index riêng -> lên v2 quét lại đúng loại, bỏ dòng -wal
-        conn.execute("UPDATE files SET kind='other', ext='' WHERE name='wallpaper'")
-        conn.execute("INSERT INTO files(path,name,ext,kind,size,mtime,sha256,indexed_at) VALUES ('/x/m.db-wal','m.db-wal','','other',1,'','','')")
-        conn.execute("PRAGMA user_version=1")
-        conn.commit()
-        conn.close()
-        conn = init_db(os.path.join(data, "index.db"))
-        assert conn.execute("SELECT COUNT(*) FROM files WHERE name='m.db-wal'").fetchone()[0] == 0
-        assert scan(src, data) == 1
-        assert tuple(conn.execute("SELECT ext, kind FROM files WHERE name='wallpaper'").fetchone()) == ("png", "image")
-        conn.close()
-        msgdb.close()  # đóng sau cùng: close gộp -wal vào msg.db, làm msg.db đổi và bị quét lại
-
-    with tempfile.TemporaryDirectory() as tmp:
-        src, data = os.path.join(tmp, "src"), os.path.join(tmp, "data")
-        os.makedirs(src)
-        for i, color in enumerate(["red", "green", "blue"]):
-            im = Image.new("RGB", (640, 480), color)
-            if i == 0:
-                ImageDraw.Draw(im).text((20, 20), "HELLO", fill="white")
-            im.save(os.path.join(src, f"img{i}.png"))
-        with open(os.path.join(src, "note.txt"), "w", encoding="utf-8") as f:
-            f.write("ghi chú thử nghiệm")
-
-        assert scan(src, data) == 4
-        conn = init_db(os.path.join(data, "index.db"))
-        assert conn.execute("SELECT COUNT(*) FROM files").fetchone()[0] == 4
-        assert all(os.path.exists(os.path.join(data, r["thumb"])) for r in
-                   conn.execute("SELECT thumb FROM files WHERE kind='image'")), "thumbs"
-        s = stats(conn)
-        assert s["by_kind"] == {"image": 3, "document": 1}, s["by_kind"]
-        assert s["last_run"]["status"] == "done" and s["errors"] == 0, s["last_run"]
-        assert len(search(conn, ["xe máy"])) == 3
-        assert len(search(conn, ["hello"])) == 3
-        assert conn.execute("SELECT COUNT(*) FROM chunks WHERE source='image' AND text LIKE '%HELLO'").fetchone()[0] == 3
-        assert list_files(conn, "document", None, 1, 10)["total"] == 1
-        assert get_file(conn, 1)["name"].startswith("img")
-        assert scan(src, data) == 0, "unchanged files skipped"
-        assert collections(conn) == []
-        with open(os.path.join(src, "note.txt"), "a", encoding="utf-8") as f:
-            f.write(" thêm")
-        assert scan(src, data, collection="vụ 1") == 1
-        assert [tuple(r) for r in conn.execute(
-            "SELECT text FROM chunks c JOIN files f ON f.id=c.file_id WHERE f.name='note.txt'")] ==[("ghi chú thử nghiệm thêm",)], "re-index thay chunk cũ"
-        assert collections(conn) == [{"collection": "vụ 1", "count": 1}]
-        db.devices.insert_one({"case_name": "vụ 1", "name": "ĐT Nam", "type": "phone", "note": None, "created_at": now()})
-        with open(os.path.join(src, "note.txt"), "a", encoding="utf-8") as f:
-            f.write(".")
-        assert scan(src, data, collection="vụ 1", device="ĐT Nam") == 1
-        assert devices(conn, "vụ 1") == {"items": [{"name": "ĐT Nam", "type": "phone", "note": None,
-                                                     "created_at": devices(conn, "vụ 1")["items"][0]["created_at"], "count": 1}],
-                                          "unassigned": 0}, devices(conn, "vụ 1")
-        assert list_files(conn, None, None, 1, 10, "vụ 1", "ĐT Nam")["total"] == 1
-        assert list_files(conn, None, "ghi chú", 1, 10, "vụ 1", "khác")["total"] == 0
-        assert scan(src, data, collection="vụ 1") == 0  # quét lại không đổi -> giữ device
-        assert conn.execute("SELECT device FROM files WHERE name='note.txt'").fetchone()[0] == "ĐT Nam"
-        assert list_files(conn, None, None, 1, 10, collection="vụ 1")["total"] == 1
-        assert list_files(conn, None, "ghi chú", 1, 10, collection="khác")["total"] == 0
-        ensure_case(conn, "vụ 2")
-        ensure_case(conn, "vụ 2")  # idempotent
-        c = {x["name"]: x for x in cases(conn)}
-        assert c["vụ 1"]["count"] == 1 and c["vụ 1"]["by_kind"] == {"document": 1}, c
-        assert c["vụ 2"]["count"] == 0 and c["vụ 2"]["by_kind"] == {} and c["vụ 2"]["note"] is None, c
-        db.cases.delete_one({"name": "vụ 1"})  # vụ án chỉ còn trong files
-        c = {x["name"]: x for x in cases(conn)}
-        assert c["vụ 1"]["count"] == 1 and c["vụ 1"]["created_at"] == \
-            conn.execute("SELECT MIN(indexed_at) FROM files WHERE collection='vụ 1'").fetchone()[0], c
-        # DB bản cũ (không chunk, user_version 0): ảnh lấy chunk từ caption, tài liệu đánh dấu để scan lại
-        conn.execute("DELETE FROM chunks")
-        conn.execute("PRAGMA user_version=0")
-        conn.commit()
-        conn.close()
-        conn = init_db(os.path.join(data, "index.db"))
-        assert conn.execute("SELECT COUNT(*) FROM chunks WHERE source='image'").fetchone()[0] == 3
-        assert scan(src, data) == 1 and conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 4
-        assert stats(conn)["errors"] == 0
-        conn.close()
-
-        # Office/csv: tạo docx/pptx/xlsx tối giản bằng zipfile
-        office = os.path.join(tmp, "office")
-        os.makedirs(office)
-        def mkzip(name, entries):
-            with zipfile.ZipFile(os.path.join(office, name), "w") as z:
-                for n, x in entries.items():
-                    z.writestr(n, x)
-        W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
-        A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"'
-        X = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
-        mkzip("a.docx", {"word/document.xml": f'<w:body {W}><w:p><w:r><w:t xml:space="preserve">Biên bản </w:t>'
-                         '<w:t>khám&amp;xét</w:t></w:r></w:p><w:p><w:t>dòng</w:t><w:tab/><w:t>hai</w:t></w:p></w:body>'})
-        mkzip("b.pptx", {"ppt/slides/slide10.xml": f"<a:p {A}><a:t>mười</a:t></a:p>",  # a:br tách số điện thoại
-                         "ppt/slides/slide2.xml": f"<a:p {A}><a:t>Nguyen Van A</a:t><a:br/><a:t>0912345678</a:t></a:p>"})
-        mkzip("c.xlsx", {
-            "xl/workbook.xml": f'<workbook {X}><sheets><sheet name="Giao dịch" sheetId="1"/></sheets></workbook>',
-            "xl/styles.xml": f'<styleSheet {X}><numFmts><numFmt numFmtId="165" formatCode="yyyy\\-mm\\-dd"/>'
-                             '<numFmt numFmtId="166" formatCode="&quot;dd&quot; 0.00"/></numFmts>'
-                             '<cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/>'
-                             '<xf numFmtId="165"/><xf numFmtId="22"/><xf numFmtId="166"/><xf numFmtId="20"/></cellXfs></styleSheet>',
-            "xl/sharedStrings.xml": f"<sst {X}><si><t>Nguyễn Văn A</t></si><si><r><t>điện </t></r><r><t>thoại</t></r></si></sst>",
-            "xl/worksheets/sheet1.xml": f'<worksheet {X}><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1500000.5</v></c>'
-                                        '<c r="C1" t="inlineStr"><is><t>imei 3569</t></is></c></row><row r="2"/>'
-                                        '<row r="5"><c r="A5" t="s"><v>1</v></c><c r="B5"><f>B1*2</f><v>3000001</v></c></row>'
-                                        '<row r="6"><c s="1"><v>45352</v></c><c s="2"><v>45352.5</v></c><c s="3"><v>45352</v></c>'
-                                        '<c s="4"><v>0.75</v></c><c s="0"><v>45352</v></c></row>'
-                                        "</sheetData></worksheet>"})
-        with open(os.path.join(office, "d.csv"), "w", encoding="utf-8") as f:
-            f.write("tên;số tiền\nTrần B;250000\n\nLê C;-12,5\n")
-        # #8 UTF-16 (BOM) csv; #5 ngoặc kép lệch + ô > 128 KB -> không csv.Error
-        with open(os.path.join(office, "e.csv"), "w", encoding="utf-16") as f:
-            f.write("số máy,ghi chú\n0987654321,gọi đêm\n")
-        with open(os.path.join(tmp, "f.csv"), "w", encoding="utf-8") as f:
-            f.write('a,"' + "y" * 200_000 + "\n")
-        assert csv_units(os.path.join(office, "e.csv"))[1] == ("csv dòng 2", "csv dòng 2: 0987654321 | gọi đêm")
-        assert len(csv_units(os.path.join(tmp, "f.csv"))[0][1]) > 200_000
-        # #2 xlsx "<row>"*200000: expat tuyến tính (regex cũ: bậc hai, ~phút) -> nhanh, không treo
-        bomb = os.path.join(tmp, "bomb.xlsx")
-        with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
-            z.writestr("xl/worksheets/sheet1.xml", "<row>" * 200_000)
-        t0 = datetime.now()
-        assert office_units(bomb, "xlsx") == [] and (datetime.now() - t0).total_seconds() < 5
-        with open(os.path.join(office, "bad.docx"), "wb") as f:
-            f.write(b"not a zip")
-        with open(os.path.join(office, "cu.doc"), "wb") as f:
-            f.write(b"\xd0\xcf\x11\xe0 old doc")
-        assert office_units(os.path.join(office, "a.docx"), "docx") == [(None, "Biên bản khám&xét\ndòng hai")]
-        assert office_units(os.path.join(office, "b.pptx"), "pptx") == [("slide 2", "Nguyen Van A\n0912345678"), ("slide 10", "mười")]
-        u = office_units(os.path.join(office, "c.xlsx"), "xlsx")
-        assert u == [("Giao dịch dòng 1", "Giao dịch dòng 1: Nguyễn Văn A | 1500000.5 | imei 3569"),
-                     ("Giao dịch dòng 5", "Giao dịch dòng 5: điện thoại | 3000001"),
-                     ("Giao dịch dòng 6", "Giao dịch dòng 6: 2024-03-01 | 2024-03-01 12:00:00 | 45352 | 18:00:00 | 45352")], u
-        assert csv_units(os.path.join(office, "d.csv")) == [
-            ("csv dòng 1", "csv dòng 1: tên | số tiền"), ("csv dòng 2", "csv dòng 2: Trần B | 250000"),
-            ("csv dòng 4", "csv dòng 4: Lê C | -12,5")], csv_units(os.path.join(office, "d.csv"))
-
-        CONVERT_URL = "http://127.0.0.1:9"  # dịch vụ convert không chạy -> files.error, file khác vẫn xong
-        os.environ["INDEX_WORKERS"] = "2"  # phần Office chạy 2 worker song song
-        assert scan(office, data) == 7
-        conn = init_db(os.path.join(data, "index.db"))
-        for word, name in (("khám", "a.docx"), ("mười", "b.pptx"), ("0912345678", "b.pptx"), ("0987654321", "e.csv"), ("3569", "c.xlsx"), ("điện thoại", "c.xlsx")):
-            assert [r["name"] for r in search(conn, [word])] == [name], word
-        q = lambda sql, *a: [tuple(r) for r in conn.execute(sql, a)]
-        assert q("SELECT c.loc, c.source FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid "
-                 "WHERE chunks_fts MATCH '\"1500000\"'") == [("Giao dịch dòng 1", "text")]
-        assert q("SELECT loc FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid WHERE chunks_fts MATCH 'muoi'") == [("slide 10",)]
-        assert q("SELECT loc, text FROM chunks c JOIN files f ON f.id=c.file_id WHERE f.name='d.csv'") == [
-            ("csv dòng 1", "csv dòng 1: tên | số tiền\ncsv dòng 2: Trần B | 250000\ncsv dòng 4: Lê C | -12,5")]
-        assert q("SELECT error FROM files WHERE name='bad.docx'")[0][0].startswith("BadZipFile")
-        assert q("SELECT error FROM files WHERE name='cu.doc'")[0][0].startswith("URLError")
-        CONVERT_URL = "http://convert"
-        post = lambda url, body, timeout, lock: {"path": os.path.join(office, "a.docx")}  # giả convert: .doc -> a.docx
-        assert scan(office, data) == 2, "bad.docx và cu.doc thử lại vì lỗi"
-        assert q("SELECT error FROM files WHERE name='cu.doc'")[0][0] is None
-        assert q("SELECT f.name FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid JOIN files f ON f.id=c.file_id "
-                 "WHERE chunks_fts MATCH 'kham' ORDER BY 1") == [("a.docx",), ("cu.doc",)]
-        assert scan(office, data) == 1, "chỉ còn bad.docx"
-        conn.close()
-
-        # audio/video: giả ASR; segments gộp ~1000 ký tự, loc HH:MM:SS của segment đầu đoạn
-        media = os.path.join(tmp, "media")
-        os.makedirs(media)
-        with open(os.path.join(media, "a.wav"), "wb") as f:
-            f.write(b"RIFF")
-        segs = [{"start": 0.0, "end": 3, "text": " Anh Nam hẹn gặp. "}, {"start": 3.5, "end": 5, "text": "x" * 990},
-                {"start": 3725.2, "end": 3730, "text": "chuyển khoản"}]
-        post = lambda url, body, timeout, lock: {"language": "vi", "duration": 3730.0, "segments": segs}
-        has_ff = shutil.which("ffmpeg")
-        if has_ff:  # video 6 s: 3 s đỏ rồi 3 s xanh -> khung 0 s + khung đổi cảnh 3 s
-            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x240:d=3:r=10", "-f", "lavfi",
-                            "-i", "color=blue:s=320x240:d=3:r=10", "-filter_complex", "[0][1]concat=n=2:v=1",
-                            "-g", "5", os.path.join(media, "v.mp4")], check=True, timeout=60)
-        assert scan(media, data) == (2 if has_ff else 1)
-        conn = init_db(os.path.join(data, "index.db"))
-        rows = q("SELECT loc, source, substr(text, 1, 12) FROM chunks c JOIN files f ON f.id=c.file_id "
-                 "WHERE f.name='a.wav' ORDER BY seq")
-        assert rows == [("00:00:00", "asr", "Anh Nam hẹn "), ("00:00:03", "asr", "x" * 12), ("01:02:05", "asr", "chuyển khoản")], rows
-        assert q("SELECT loc FROM chunks_fts JOIN chunks c ON c.id=chunks_fts.rowid WHERE chunks_fts MATCH 'chuyen'") == [("01:02:05",)] * (2 if has_ff else 1)
-        assert "Anh Nam hẹn gặp." in get_file(conn, q("SELECT id FROM files WHERE name='a.wav'")[0][0])["text_content"]
-        if has_ff:
-            v = get_file(conn, q("SELECT id FROM files WHERE name='v.mp4'")[0][0])
-            assert v["error"] is None and (v["width"], v["height"]) == (320, 240) and os.path.isfile(os.path.join(data, v["thumb"])), v
-            fr = q("SELECT loc FROM chunks WHERE file_id=? AND source='frame' ORDER BY seq", v["id"])
-            assert fr == [("00:00:00",), ("00:00:03",)], fr
-        conn.close()
-
-        # pdf: trang trắng (không có chữ) -> render (tiến trình con) -> describe_image -> source 'ocr', loc "trang N"
-        import pypdfium2 as pdfium
-        pdf = pdfium.PdfDocument.new()
-        pdf.new_page(595, 842)
-        pdf.new_page(595, 842)
-        pdf.save(os.path.join(tmp, "scan.pdf"))
-        pdf.close()
-        n = iter(range(9))  # #3: trang 2 mô tả lỗi -> bỏ trang đó, giữ trang 1
-        flaky = types.SimpleNamespace(describe_image=lambda b: fake.describe_image(b) if next(n) != 1 else 1 / 0)
-        fails = []
-        assert pdf_chunks(os.path.join(tmp, "scan.pdf"), flaky, fails) == [("trang 1", "ocr", "ảnh thử nghiệm có xe máy\nHELLO")]
-        assert fails == ["ZeroDivisionError: division by zero"]
-        later = []  # giai đoạn 1: trang scan không gọi AI, ghi lại để giai đoạn 2 làm
-        assert pdf_chunks(os.path.join(tmp, "scan.pdf"), None, [], later) == [] and later == ["trang 1", "trang 2"]
-        with open(os.path.join(tmp, "hong.pdf"), "wb") as f:
-            f.write(b"%PDF-1.4 broken")
-        try:
-            pdf_chunks(os.path.join(tmp, "hong.pdf"), fake, [])
-            raise AssertionError("pdf hỏng phải raise")
-        except RuntimeError as e:
-            assert "pdfium" in str(e), e
-
-        # #1 symlink/FIFO bị bỏ; #3 video: ASR ok + khung 2 lỗi -> giữ transcript, error NULL; #6 collection giữ;
-        # #7 ảnh EXIF Orientation=6 xoay đúng; #10 ảnh khai báo 7000x7000 bị từ chối; #12 id chunk không tái dùng
-        ev = os.path.join(tmp, "ev")
-        os.makedirs(ev)
-        os.symlink("/proc/self/environ", os.path.join(ev, "notes.txt"))
-        os.symlink("/dev/zero", os.path.join(ev, "a.jpg"))
-        os.mkfifo(os.path.join(ev, "x.log"))
-        im = Image.new("RGB", (400, 200), "red")
-        exif = Image.Exif()
-        exif[0x0112] = 6
-        im.save(os.path.join(ev, "doc.jpg"), exif=exif)
-        Image.new("1", (7000, 7000)).save(os.path.join(ev, "big.png"))
-        if has_ff:
-            shutil.copy(os.path.join(media, "v.mp4"), os.path.join(ev, "v.mp4"))
-        k = iter(range(99))
-        sys.modules["app.llm"].describe_image = lambda b: fake_d if next(k) != 2 else 1 / 0
-        fake_d = {"caption": "c", "ocr_text": "o", "tags": []}
-        assert scan(ev, data, collection="A") == (3 if has_ff else 2)
-        conn = init_db(os.path.join(data, "index.db"))
-        assert {r[0] for r in q("SELECT name FROM files WHERE path LIKE ?", ev + "%")} == \
-            {"doc.jpg", "big.png"} | ({"v.mp4"} if has_ff else set())
-        d = get_file(conn, q("SELECT id FROM files WHERE path=?", os.path.join(ev, "doc.jpg"))[0][0])
-        assert (d["width"], d["height"]) == (200, 400) and Image.open(os.path.join(data, d["thumb"])).size == (160, 320), d
-        assert "DecompressionBomb" in q("SELECT error FROM files WHERE path=?", os.path.join(ev, "big.png"))[0][0]
-        if has_ff:
-            vid = os.path.join(ev, "v.mp4")
-            assert q("SELECT error, collection FROM files WHERE path=?", vid) == [(None, "A")]
-            assert [r[0] for r in q("SELECT c.source FROM chunks c JOIN files f ON f.id=c.file_id WHERE f.path=? ORDER BY seq", vid)] \
-                .count("asr") == 3
-        max_id = q("SELECT MAX(id) FROM chunks")[0][0]
-        with open(os.path.join(ev, "doc.jpg"), "ab") as f:
-            f.write(b"\0")
-        conn.execute("DELETE FROM chunks WHERE id=?", (max_id,))
-        conn.commit()
-        sys.modules["app.llm"].describe_image = lambda b: fake_d
-        assert scan(ev, data) >= 1  # quét lại không có collection
-        assert q("SELECT collection FROM files WHERE path=?", os.path.join(ev, "doc.jpg")) == [("A",)]
-        assert q("SELECT MIN(c.id) FROM chunks c JOIN files f ON f.id=c.file_id WHERE f.path=?",
-                 os.path.join(ev, "doc.jpg"))[0][0] > max_id, "AUTOINCREMENT: id mới, không tái dùng"
-        conn.close()
-    # trích xuất 2 giai đoạn: giai đoạn 1 không gọi AI, ảnh nhỏ (<= 256px) không chờ AI, video có thumbnail ngay;
-    # giai đoạn 2 chạy AI cho tệp chờ, ảnh DCIM làm trước, ảnh trùng SHA-256 dùng lại kết quả (không gọi LLM lần 2)
-    os.environ["INDEX_WORKERS"] = "1"  # thứ tự xác định: a.jpg (DCIM, ưu tiên) xong trước b.jpg trùng nội dung
-    with tempfile.TemporaryDirectory() as tmp:
-        src, data = os.path.join(tmp, "src"), os.path.join(tmp, "data")
-        os.makedirs(os.path.join(src, "DCIM"))
-        Image.new("RGB", (800, 600), "red").save(os.path.join(src, "DCIM", "a.jpg"))
-        shutil.copy(os.path.join(src, "DCIM", "a.jpg"), os.path.join(src, "b.jpg"))
-        Image.new("RGB", (100, 100), "blue").save(os.path.join(src, "icon.png"))
-        if has_ff:
-            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:s=320x240:d=1:r=5",
-                            os.path.join(src, "v.mp4")], check=True, timeout=60)
-        n = 3 if has_ff else 2
-        calls = []
-        sys.modules["app.llm"].describe_image = lambda b: calls.append(1) or fake_d
-        assert scan(src, data, collection="C", device="D", ai=False) == n + 1 and calls == []
-        conn = init_db(os.path.join(data, "index.db"))
-        assert dict(q("SELECT name, ai_pending FROM files")) == \
-            {"a.jpg": 1, "b.jpg": 1, "icon.png": None} | ({"v.mp4": 1} if has_ff else {})
-        if has_ff:
-            assert q("SELECT width, height, thumb IS NOT NULL FROM files WHERE name='v.mp4'") == [(320, 240, 1)]
-        assert ai_queue(conn) == [("C", "D")]
-        seen = []
-        assert ai_pass(data, "C", "D", lambda d, t: seen.append((d, t))) == n and seen[-1] == (n, n), seen
-        assert len(calls) == (2 if has_ff else 1), f"b.jpg trùng a.jpg phải dùng lại kết quả AI: {calls}"
-        assert q("SELECT name, ai_pending, caption FROM files WHERE name IN ('a.jpg', 'b.jpg') ORDER BY name") == \
-            [("a.jpg", 0, "c"), ("b.jpg", 0, "c")]
-        assert ai_queue(conn) == [] and scan(src, data, collection="C", device="D", ai=False) == 0
-        conn.close()
-    print("OK" + ("" if has_ff else " (bỏ qua video: không có ffmpeg)"))

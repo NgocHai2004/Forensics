@@ -2,6 +2,7 @@
 import gzip
 import re
 import shutil
+from contextlib import closing
 from pathlib import Path
 
 from .common import APPLE_EPOCH, ro_sqlite, safe_name, vn_time, write_parts
@@ -18,18 +19,17 @@ def export_records(dest: Path) -> int:
     rows = []
     ab = dest / "_ios_files/HomeDomain/Library/AddressBook/AddressBook.sqlitedb"
     if ab.is_file():
-        a = ro_sqlite(ab)
-        people: dict = {}
-        for pid, first, last, org, prop, val in a.execute(
-                "SELECT p.ROWID, p.First, p.Last, p.Organization, v.property, v.value FROM ABPerson p "
-                "LEFT JOIN ABMultiValue v ON v.record_id = p.ROWID"):
-            e = people.setdefault(pid, [" ".join(x for x in (last, first) if x) or org or "?", [], []])
-            if prop == 3 and val:
-                e[1].append(val)
-            elif prop == 4 and val:
-                e[2].append(val)
-        a.close()
-        rows += [f"{nm} | {', '.join(ph)} | {', '.join(em)}" for nm, ph, em in people.values()]
+        with closing(ro_sqlite(ab)) as a:
+            people: dict = {}
+            for pid, first, last, org, prop, val in a.execute(
+                    "SELECT p.ROWID, p.First, p.Last, p.Organization, v.property, v.value FROM ABPerson p "
+                    "LEFT JOIN ABMultiValue v ON v.record_id = p.ROWID"):
+                e = people.setdefault(pid, [" ".join(x for x in (last, first) if x) or org or "?", [], []])
+                if prop == 3 and val:
+                    e[1].append(val)
+                elif prop == 4 and val:
+                    e[2].append(val)
+            rows += [f"{nm} | {', '.join(ph)} | {', '.join(em)}" for nm, ph, em in people.values()]
     aqf = dest / "_aqf/contacts.txt"
     if aqf.is_file():
         for m in re.finditer(r"display_name=(.*?), number=(.*)", aqf.read_text(errors="replace")):
@@ -50,19 +50,18 @@ def export_records(dest: Path) -> int:
         n += len(calls)
     ns = dest / "_ios_files/AppDomainGroup-group.com.apple.notes/NoteStore.sqlite"
     if ns.is_file():
-        c = ro_sqlite(ns)
-        (out / "ghi_chu").mkdir()
-        for pk, title, mod, data in c.execute(
-                "SELECT o.Z_PK, o.ZTITLE1, o.ZMODIFICATIONDATE1, d.ZDATA FROM ZICCLOUDSYNCINGOBJECT o "
-                "JOIN ZICNOTEDATA d ON d.ZNOTE = o.Z_PK WHERE d.ZDATA IS NOT NULL AND COALESCE(o.ZISPASSWORDPROTECTED, 0) = 0"):
-            try:
-                raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
-            except OSError:
-                continue
-            # protobuf Note: lấy đoạn chữ UTF-8 dài nhất trong bản ghi là đủ để đọc + tìm kiếm
-            txt = max(re.findall(rb"[^\x00-\x08\x0e-\x1f]{2,}", raw), key=len, default=b"").decode("utf-8", "replace")
-            (out / "ghi_chu" / f"ghi_chu_{pk}_{safe_name(title or 'Không tên')}.txt").write_text(
-                f"{title or ''}\nSửa lần cuối: {vn_time((mod or 0) + APPLE_EPOCH)}\n\n{txt.strip()}\n", encoding="utf-8")
-            n += 1
-        c.close()
+        with closing(ro_sqlite(ns)) as c:
+            notes_dir = out / "ghi_chu"
+            for pk, title, mod, data in c.execute(
+                    "SELECT o.Z_PK, o.ZTITLE1, o.ZMODIFICATIONDATE1, d.ZDATA FROM ZICCLOUDSYNCINGOBJECT o "
+                    "JOIN ZICNOTEDATA d ON d.ZNOTE = o.Z_PK WHERE d.ZDATA IS NOT NULL AND COALESCE(o.ZISPASSWORDPROTECTED, 0) = 0"):
+                try:
+                    raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+                except OSError:
+                    continue
+                txt = max(re.findall(rb"[^\x00-\x08\x0e-\x1f]{2,}", raw), key=len, default=b"").decode("utf-8", "replace")
+                notes_dir.mkdir(exist_ok=True)
+                (notes_dir / f"ghi_chu_{pk}_{safe_name(title or 'Không tên')}.txt").write_text(
+                    f"{title or ''}\nSửa lần cuối: {vn_time((mod or 0) + APPLE_EPOCH)}\n\n{txt.strip()}\n", encoding="utf-8")
+                n += 1
     return n

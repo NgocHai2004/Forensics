@@ -1,38 +1,52 @@
+import csv
 import hashlib
 import hmac
+import io
 import json
 import os
-import plistlib
 import re
-import secrets
 import shutil
-import tarfile
-import sqlite3
 import subprocess
 import threading
-from concurrent.futures import ThreadPoolExecutor
 import time
-import mimetypes, urllib.error, urllib.request, uuid
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from contextlib import asynccontextmanager
+from functools import lru_cache
 from pathlib import Path
-
 from typing import Literal
 
+import psycopg
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi import Path as PathParam
-import csv, io
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import indexer, llm, packaging, retrieval
-from .db import db, next_id
+from .db import close_pool, get_conn, init_schema
 from .services import android as android_svc, common as dev_common, ios as ios_svc, records as records_svc, usb as usb_svc
-from pymongo.errors import DuplicateKeyError
 
-app = FastAPI()
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    init_schema()
+    with get_conn() as c:
+        c.execute(
+            "UPDATE index_runs SET status='error', message='bị ngắt', finished_at=%s WHERE status='running'",
+            (indexer.now(),),
+        )
+    _ai_wake.set()
+    threading.Thread(target=_ai_loop, daemon=True, name="ai-loop").start()
+    threading.Thread(target=_sync_loop, daemon=True, name="cds-sync").start()
+    yield
+    close_pool()
+
+
+app = FastAPI(lifespan=_lifespan)
 DATA = dev_common.DATA
-conn = indexer.init_db(str(DATA / "index.db"))
-db.index_runs.update_many({"status": "running"}, {"$set": {"status": "error", "message": "bị ngắt", "finished_at": indexer.now()}})  # server chết giữa chừng -> không treo 'running'
 DIST = Path(__file__).parent / "static" / "dist"  # build React: cd web && npm run build
 if (DIST / "assets").is_dir():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
@@ -42,7 +56,7 @@ FileId = PathParam(ge=1, le=2**62)
 UPLOADS = dev_common.UPLOADS
 PACKAGES = dev_common.PACKAGES
 UPLOAD_MAX = int(os.environ.get("UPLOAD_MAX_MB", "2048")) << 20
-MIN_FREE = 5 << 30  # chừa 5 GB cho SQLite WAL/ollama/docker
+MIN_FREE = 5 << 30  # chừa 5 GB cho DB/ollama/docker
 
 
 def allowed(p: Path) -> bool:
@@ -94,39 +108,46 @@ def home():
 
 @app.get("/api/stats")
 def stats():
-    return indexer.stats(conn)
+    with get_conn() as c:
+        return indexer.stats(c)
 
 
 @app.get("/api/files")
 def files(kind: str | None = None, q: str | None = None, collection: str | None = None, device: str | None = None,
           page: int = Query(1, ge=1), limit: int = Query(60, ge=1, le=200)):
-    r = indexer.list_files(_rconn(), kind, q, page, limit, collection, device)
+    with get_conn() as c:
+        r = indexer.list_files(c, kind, q, page, limit, collection, device)
     r["items"] = [with_urls(f) for f in r["items"]]
     return r
 
 
 # Khớp storeOf() ở CaseDetail.tsx: system > apk > archive > appdata > kind
 _STORE_CASE = """CASE
-  WHEN INSTR(path, '/_chat/') > 0 THEN 'chat'
-  WHEN INSTR(path, '/_aqf/') > 0 OR name = 'sim.txt' THEN 'system'
+  WHEN STRPOS(path, '/_chat/') > 0 THEN 'chat'
+  WHEN STRPOS(path, '/_aqf/') > 0 OR name = 'sim.txt' THEN 'system'
   WHEN LOWER(LTRIM(ext, '.')) = 'apk' THEN 'apk'
   WHEN LOWER(LTRIM(ext, '.')) IN ('zip','rar','7z','tar','gz','tgz','bz2','xz') THEN 'archive'
   WHEN LOWER(LTRIM(ext, '.')) IN ('sqlite','sqlite3','db','plist','json','xml') THEN 'appdata'
   ELSE kind END"""
-_STORE_SQL = "SELECT " + _STORE_CASE + " AS k, COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE collection = ? {dev} {cloud} GROUP BY k"
+_STORE_SQL = "SELECT " + _STORE_CASE + " AS k, COUNT(*) AS n, COALESCE(SUM(size), 0) AS size FROM files WHERE collection = %s {dev} {cloud} GROUP BY k"
 STORE_KEYS = ("chat", "image", "video", "audio", "document", "archive", "apk", "appdata", "system", "other")
 
 
-_CLOUD_SQL = "AND (" + " OR ".join(f"LOWER(path) LIKE '%{k}%'" for k in (
+_CLOUD_SQL = "AND (" + " OR ".join(f"LOWER(path) LIKE '%%{k}%%'" for k in (
     "cloud", "dropbox", "onedrive", "skydrive", "mobile documents", "com.google.android.apps.docs", "com.google.android.apps.photos")) + ")"
 
 
 @app.get("/api/files/stats")
 def files_stats(collection: str, device: str | None = None, cloud: bool = False):
     by = {k: {"n": 0, "size": 0} for k in STORE_KEYS}
-    for k, n, size in _rconn().execute(_STORE_SQL.format(dev="AND device = ?" if device else "", cloud=_CLOUD_SQL if cloud else ""),
-                                       [collection] + ([device] if device else [])):
-        by[k if k in by else "other"] = {"n": n, "size": size}
+    with get_conn() as c:
+        rows = c.execute(
+            _STORE_SQL.format(dev="AND device = %s" if device else "", cloud=_CLOUD_SQL if cloud else ""),
+            [collection] + ([device] if device else []),
+        ).fetchall()
+    for r in rows:
+        k = r["k"]
+        by[k if k in by else "other"] = {"n": r["n"], "size": r["size"]}
     return {"by": by, "n": sum(x["n"] for x in by.values()), "size": sum(x["size"] for x in by.values())}
 
 
@@ -196,34 +217,36 @@ def _src(path: str) -> str:
 
 
 def _scan_files(collection, device, store, cloud, q, date_from, date_to, src=None):
-    """(id, nhóm đối tượng hoặc None nếu không phải ảnh/video) của mọi tệp khớp bộ lọc, mới nhất trước.
-    Quét cả vụ án vì trang chỉ nạp 20.000 tệp mới nhất (~0,45 s cho máy 75.000 tệp)."""
-    # shortcut: quét lại mỗi request, không cache; thêm cache theo (bộ lọc, COUNT, MAX(id)) nếu một máy lên vài trăm nghìn tệp
+    """(id, nhóm đối tượng hoặc None nếu không phải ảnh/video) của mọi tệp khớp bộ lọc, mới nhất trước."""
     if store and store not in STORE_KEYS:
         raise HTTPException(400, "store không hợp lệ")
-    w, a = ["collection = ?"], [collection]
-    for cond, v in (("device = ?", device), ("substr(COALESCE(taken_at, mtime), 1, 10) >= ?", date_from),
-                    ("substr(COALESCE(taken_at, mtime), 1, 10) <= ?", date_to)):
+    w, a = ["collection = %s"], [collection]
+    for cond, v in (("device = %s", device), ("substr(COALESCE(taken_at, mtime), 1, 10) >= %s", date_from),
+                    ("substr(COALESCE(taken_at, mtime), 1, 10) <= %s", date_to)):
         if v:
             w.append(cond)
             a.append(v)
-    if store == "other":  # loại không có tên riêng, giống files_stats gộp vào "other"
+    if store == "other":
         known = [k for k in STORE_KEYS if k != "other"]
-        w.append(f"({_STORE_CASE}) NOT IN ({','.join('?' * len(known))})")
-        a += known
+        w.append(f"({_STORE_CASE}) != ALL(%s)")
+        a.append(known)
     elif store:
-        w.append(f"({_STORE_CASE}) = ?")
+        w.append(f"({_STORE_CASE}) = %s")
         a.append(store)
-    sql = (f"SELECT id, kind, tags, ocr_text, lat, path, name, caption, substr(text_content, 1, 160) FROM files "
-           f"WHERE {' AND '.join(w)} {_CLOUD_SQL if cloud else ''} ORDER BY COALESCE(taken_at, mtime) DESC")
+    sql = (
+        f"SELECT id, kind, tags, ocr_text, lat, path, name, caption, substr(text_content, 1, 160) AS snippet "
+        f"FROM files WHERE {' AND '.join(w)} {_CLOUD_SQL if cloud else ''} ORDER BY COALESCE(taken_at, mtime) DESC"
+    )
     ql = (q or "").strip().lower()
-    for i, kind, tags, ocr, lat, path, *text in _rconn().execute(sql, a):
-        if ql and not any(ql in (s or "").lower() for s in (ocr, *text)):
+    with get_conn() as c:
+        rows = c.execute(sql, a).fetchall()
+    for r in rows:
+        if ql and not any(ql in (s or "").lower() for s in (r["ocr_text"], r["name"], r["caption"], r["snippet"])):
             continue
-        s = _src(path)
+        s = _src(r["path"])
         if src and s != src:
             continue
-        yield i, (_objs(tags, ocr, lat) if kind in ("image", "video") else None), s
+        yield r["id"], (_objs(r["tags"], r["ocr_text"], r["lat"]) if r["kind"] in ("image", "video") else None), s
 
 
 @app.get("/api/files/objects")
@@ -242,19 +265,20 @@ def files_objects(collection: str, device: str | None = None, store: str | None 
 @app.get("/api/files/apps")
 def files_apps(collection: str, device: str | None = None, cloud: bool = False):
     """Cây Nguồn -> loại tệp: [{src, n, size, by: {loại: [số tệp, byte]}}], nguồn nhiều tệp nhất trước."""
-    w, a = "collection = ?", [collection]
+    w, a = "collection = %s", [collection]
     if device:
-        w, a = w + " AND device = ?", a + [device]
+        w, a = w + " AND device = %s", a + [device]
     out: dict[str, dict] = {}
-    for path, size, k in _rconn().execute(f"SELECT path, size, {_STORE_CASE} FROM files WHERE {w} {_CLOUD_SQL if cloud else ''}", a):
-        o = out.setdefault(_src(path), {"n": 0, "size": 0, "by": {}})
-        k = k if k in STORE_KEYS else "other"
+    with get_conn() as c:
+        rows = c.execute(f"SELECT path, size, {_STORE_CASE} AS k FROM files WHERE {w} {_CLOUD_SQL if cloud else ''}", a).fetchall()
+    for r in rows:
+        o = out.setdefault(_src(r["path"]), {"n": 0, "size": 0, "by": {}})
+        k = r["k"] if r["k"] in STORE_KEYS else "other"
         x = o["by"].setdefault(k, [0, 0])
         x[0] += 1
-        x[1] += size or 0
+        x[1] += r["size"] or 0
         o["n"] += 1
-        o["size"] += size or 0
-    # nguồn có hội thoại hoặc danh bạ lên đầu, còn lại theo số tệp
+        o["size"] += r["size"] or 0
     return sorted(({"src": s, **o} for s, o in out.items()),
                   key=lambda r: (not ("chat" in r["by"] or r["src"] == "Danh bạ & Cuộc gọi"), -r["n"]))
 
@@ -279,18 +303,23 @@ def files_browse(collection: str, device: str | None = None, store: str | None =
         raise HTTPException(400, "obj không hợp lệ")
     ids = [i for i, objs, _s in _scan_files(collection, device, store, cloud, q, date_from, date_to, src) if not obj or obj in (objs or ())]
     pick = ids[(page - 1) * limit:page * limit]
-    rows = {r["id"]: r for r in _rconn().execute(f"SELECT * FROM files WHERE id IN ({','.join('?' * len(pick))})", pick)}
+    rows: dict[int, dict] = {}
+    if pick:
+        with get_conn() as c:
+            rows = {r["id"]: r for r in c.execute("SELECT * FROM files WHERE id = ANY(%s)", (pick,)).fetchall()}
     return {"items": [with_urls(rows[i]) for i in pick if i in rows], "total": len(ids), "page": page, "limit": limit}
 
 
 @app.get("/api/collections")
 def list_collections():
-    return indexer.collections(conn)
+    with get_conn() as c:
+        return indexer.collections(c)
 
 
 @app.get("/api/cases")
 def list_cases():
-    return indexer.cases(conn)
+    with get_conn() as c:
+        return indexer.cases(c)
 
 
 @app.post("/api/cases")
@@ -298,11 +327,15 @@ def create_case(req: CaseReq):
     name = clean_name(req.name)
     if not name:
         raise HTTPException(400, "thiếu tên vụ án")
-    if any(c["name"] == name for c in indexer.cases(conn)):  # kể cả vụ án mới chỉ có trong files
-        raise HTTPException(409, "vụ án đã tồn tại")
-    db.cases.insert_one({"name": name, "note": (req.note or "").strip()[:500] or None, "created_at": indexer.now()})
-    _audit(conn, "case.create", name, (req.note or "").strip()[:200])
-    return next(c for c in indexer.cases(conn) if c["name"] == name)
+    with get_conn() as c:
+        if any(item["name"] == name for item in indexer.cases(c)):
+            raise HTTPException(409, "vụ án đã tồn tại")
+        c.execute(
+            "INSERT INTO cases(name, note, created_at) VALUES (%s, %s, %s)",
+            (name, (req.note or "").strip()[:500] or None, indexer.now()),
+        )
+        _audit(c, "case.create", name, (req.note or "").strip()[:200])
+        return next(item for item in indexer.cases(c) if item["name"] == name)
 
 
 class CaseEditReq(BaseModel):
@@ -315,11 +348,13 @@ class CaseDelReq(BaseModel):
     name: str
 
 
-def _case_idle(name):
-    """Gọi trong `with lock`: luồng index đang chạy giữ tên vụ án cũ nên không cho sửa/xoá giữa chừng."""
-    if current_thread and current_thread.is_alive():
-        raise HTTPException(409, "đang index, thử lại sau")
-    if not any(c["name"] == name for c in indexer.cases(conn)):
+def _case_idle(c, name: str):
+    """Gọi trong `with lock`: luồng index/pull đang chạy giữ tên vụ án cũ nên không cho sửa/xoá giữa chừng."""
+    if (current_thread and current_thread.is_alive()) or any(
+        s["running"] and s["case"] == name for s in _all_states().values()
+    ):
+        raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
+    if not any(item["name"] == name for item in indexer.cases(c)):
         raise HTTPException(404, "không có vụ án")
 
 
@@ -329,34 +364,38 @@ def update_case(req: CaseEditReq):
     if not new:
         raise HTTPException(400, "thiếu tên vụ án")
     with lock:
-        _case_idle(req.name)
-        if new != req.name and any(c["name"] == new for c in indexer.cases(conn)):
-            raise HTTPException(409, "vụ án đã tồn tại")
-        # vụ án chỉ có trong files: tạo dòng cases, giữ ngày tạo cũ
-        first = conn.execute("SELECT MIN(indexed_at) FROM files WHERE collection=?", (req.name,)).fetchone()[0]
-        db.cases.update_one({"name": req.name}, {"$setOnInsert": {"created_at": first or indexer.now()}}, upsert=True)
-        db.cases.update_one({"name": req.name}, {"$set": {"name": new, "note": (req.note or "").strip()[:500] or None}})
-        db.devices.update_many({"case_name": req.name}, {"$set": {"case_name": new}})
-        with conn:
-            conn.execute("UPDATE files SET collection=? WHERE collection=?", (new, req.name))
-    _audit(conn, "case.rename", f"{req.name} -> {new}")
-    # shortcut: file đã tải lên vẫn nằm ở data/uploads/<tên cũ>/ (đường dẫn trong DB vẫn đúng); file mới vào thư mục tên mới
-    return next(c for c in indexer.cases(conn) if c["name"] == new)
+        with get_conn() as c:
+            _case_idle(c, req.name)
+            if new != req.name and any(item["name"] == new for item in indexer.cases(c)):
+                raise HTTPException(409, "vụ án đã tồn tại")
+            first_row = c.execute("SELECT MIN(indexed_at) AS first_at FROM files WHERE collection=%s", (req.name,)).fetchone()
+            created_at = (first_row["first_at"] if first_row else None) or indexer.now()
+            note = (req.note or "").strip()[:500] or None
+            c.execute(
+                "INSERT INTO cases(name, note, created_at) VALUES (%s, %s, %s) ON CONFLICT (name) DO NOTHING",
+                (req.name, note, created_at),
+            )
+            c.execute("UPDATE cases SET name=%s, note=%s WHERE name=%s", (new, note, req.name))
+            c.execute("UPDATE devices SET case_name=%s WHERE case_name=%s", (new, req.name))
+            c.execute("UPDATE sessions SET case_name=%s WHERE case_name=%s", (new, req.name))
+            c.execute("UPDATE syncs SET case_name=%s WHERE case_name=%s", (new, req.name))
+            c.execute("UPDATE files SET collection=%s WHERE collection=%s", (new, req.name))
+            _audit(c, "case.rename", f"{req.name} -> {new}")
+            return next(item for item in indexer.cases(c) if item["name"] == new)
 
 
 @app.post("/api/cases/delete")
 def delete_case(req: CaseDelReq):
     """Xoá vụ án khỏi hệ thống. Dữ liệu gốc ở /evidence (chỉ đọc) không đụng tới; bản tải lên chuyển vào data/trash/."""
     with lock:
-        _case_idle(req.name)
-        rows = conn.execute("SELECT path, thumb FROM files WHERE collection=?", (req.name,)).fetchall()
-        with conn:
-            conn.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE collection=?)", (req.name,))
-            conn.execute("DELETE FROM files WHERE collection=?", (req.name,))
-        db.devices.delete_many({"case_name": req.name})
-        db.cases.delete_one({"name": req.name})
-    _audit(conn, "case.delete", req.name)
-    return _to_trash(rows)
+        with get_conn() as c:
+            _case_idle(c, req.name)
+            rows = c.execute("SELECT path, thumb FROM files WHERE collection=%s", (req.name,)).fetchall()
+            c.execute("DELETE FROM files WHERE collection=%s", (req.name,))
+            c.execute("DELETE FROM devices WHERE case_name=%s", (req.name,))
+            c.execute("DELETE FROM cases WHERE name=%s", (req.name,))
+            _audit(c, "case.delete", req.name)
+    return _to_trash([(r["path"], r["thumb"]) for r in rows])
 
 
 def _to_trash(rows):
@@ -376,30 +415,36 @@ def _to_trash(rows):
 
 @app.get("/api/devices")
 def list_devices(case: str):
-    # kết nối SQLite riêng mỗi request: trang poll 2s, dùng chung `conn` giữa các luồng gây sqlite3.InterfaceError
-    # shortcut: các endpoint khác vẫn dùng conn chung; đổi sang kết nối theo luồng nếu lỗi này còn ở chỗ khác
-    c = sqlite3.connect(str(DATA / "index.db"))
-    try:
+    with get_conn() as c:
         r = indexer.devices(c, case)
-        sizes = dict(c.execute("SELECT device, SUM(size) FROM files WHERE collection=? GROUP BY device", (case,)).fetchall())
-    finally:
-        c.close()
-    for d in r["items"]:  # trạng thái lâu dài suy từ dữ liệu thật: có gói image (+SHA256) / đã có file trích xuất
-        pkg = db.packages.find_one({"source": str(UPLOADS / case / d["name"]), "status": "done"},
-                                   {"_id": 0, "sha256": 1, "name": 1}, sort=[("id", -1)]) or {}
-        src = UPLOADS / case / d["name"]
-        # lần trích xuất (index) gần nhất của thư mục này: bị ngắt/lỗi -> 'partial' (có nút Tiếp tục), không phải 'done'
-        run = db.index_runs.find_one({"folder": str(src)}, {"_id": 0, "status": 1, "done": 1, "total": 1, "message": 1},
-                                     sort=[("_id", -1)])
-        finished = bool(run and run["status"] == "done")
-        d.update(image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
-                 stage=("done" if finished else "partial") if d["count"] else "imaged" if pkg else "new",
-                 size=sizes.get(d["name"]) or 0, info=_dev_info(src), index_run=run)
-        if not finished:  # chưa trích xuất xong: báo dữ liệu thô đã thu về để so với phần đã trích xuất
-            key = (str(src), d["image_sha256"])
-            if key not in _raw_cache:  # trang poll 2s; sau khi đóng image thư mục không đổi tới lúc trích xuất
-                _raw_cache[key] = dev_common.tree(src) if src.is_dir() else (0, 0)
-            d["raw_count"], d["raw_size"] = _raw_cache[key]
+        sizes = {
+            row["device"]: row["sz"]
+            for row in c.execute(
+                "SELECT device, SUM(size) AS sz FROM files WHERE collection=%s GROUP BY device",
+                (case,),
+            ).fetchall()
+        }
+        for d in r["items"]:
+            src = UPLOADS / case / d["name"]
+            pkg = c.execute(
+                "SELECT sha256, name FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
+                (str(src),),
+            ).fetchone() or {}
+            run = c.execute(
+                "SELECT status, done, total, message FROM index_runs WHERE folder=%s ORDER BY id DESC LIMIT 1",
+                (str(src),),
+            ).fetchone()
+            finished = bool(run and run["status"] == "done")
+            d.update(
+                image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
+                stage=("done" if finished else "partial") if d["count"] else "imaged" if pkg else "new",
+                size=sizes.get(d["name"]) or 0, info=_dev_info(src), index_run=dict(run) if run else None,
+            )
+            if not finished:
+                key = (str(src), d["image_sha256"])
+                if key not in _raw_cache:
+                    _raw_cache[key] = dev_common.tree(src) if src.is_dir() else (0, 0)
+                d["raw_count"], d["raw_size"] = _raw_cache[key]
     return r
 
 
@@ -411,15 +456,18 @@ def create_device(req: DeviceReq):
     name = clean_name(req.name)
     if not name:
         raise HTTPException(400, "thiếu tên thiết bị")
-    if not any(c["name"] == req.case for c in indexer.cases(conn)):
-        raise HTTPException(404, "không có vụ án")
     note = (req.note or "").strip()[:200] or None
-    # thiết bị đã có -> cập nhật loại/ghi chú (giữ ngày tạo + tài liệu cũ), chưa có -> thêm mới
-    db.devices.update_one({"case_name": req.case, "name": name},
-                          {"$set": {"type": req.type, **({"note": note} if note else {})},
-                           "$setOnInsert": {"created_at": indexer.now(), **({} if note else {"note": None})}}, upsert=True)
-    _audit(conn, "device.create", f"{req.case}/{name}", req.type)
-    return next(d for d in indexer.devices(conn, req.case)["items"] if d["name"] == name)
+    with get_conn() as c:
+        if not any(item["name"] == req.case for item in indexer.cases(c)):
+            raise HTTPException(404, "không có vụ án")
+        c.execute(
+            "INSERT INTO devices(case_name, name, type, note, created_at) VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (case_name, name) DO UPDATE SET type=EXCLUDED.type, "
+            "note=COALESCE(EXCLUDED.note, devices.note)",
+            (req.case, name, req.type, note, indexer.now()),
+        )
+        _audit(c, "device.create", f"{req.case}/{name}", req.type)
+        return next(d for d in indexer.devices(c, req.case)["items"] if d["name"] == name)
 
 
 class DeviceDelReq(BaseModel):
@@ -433,16 +481,15 @@ def delete_device(req: DeviceDelReq):
     with lock:
         if (current_thread and current_thread.is_alive()) or any(s["running"] for s in _all_states().values()):
             raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
-        if req.name not in [d["name"] for d in indexer.devices(conn, req.case)["items"]]:
-            raise HTTPException(404, "không có thiết bị")
-        key = (req.case, req.name)
-        rows = conn.execute("SELECT path, thumb FROM files WHERE collection=? AND device=?", key).fetchall()
-        with conn:
-            conn.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE collection=? AND device=?)", key)
-            conn.execute("DELETE FROM files WHERE collection=? AND device=?", key)
-        db.devices.delete_one({"case_name": req.case, "name": req.name})
-    _audit(conn, "device.delete", f"{req.case}/{req.name}")
-    return _to_trash(rows)
+        with get_conn() as c:
+            if req.name not in [d["name"] for d in indexer.devices(c, req.case)["items"]]:
+                raise HTTPException(404, "không có thiết bị")
+            key = (req.case, req.name)
+            rows = c.execute("SELECT path, thumb FROM files WHERE collection=%s AND device=%s", key).fetchall()
+            c.execute("DELETE FROM files WHERE collection=%s AND device=%s", key)
+            c.execute("DELETE FROM devices WHERE case_name=%s AND name=%s", key)
+            _audit(c, "device.delete", f"{req.case}/{req.name}")
+    return _to_trash([(r["path"], r["thumb"]) for r in rows])
 
 
 class DeviceRenameReq(BaseModel):
@@ -453,7 +500,7 @@ class DeviceRenameReq(BaseModel):
 
 @app.post("/api/devices/rename")
 def rename_device(req: DeviceRenameReq):
-    """Đổi tên thiết bị trong vụ án (cập nhật Mongo + SQLite)."""
+    """Đổi tên thiết bị trong vụ án."""
     new_name = clean_name(req.new_name)
     if not new_name:
         raise HTTPException(400, "thiếu tên thiết bị mới")
@@ -462,17 +509,17 @@ def rename_device(req: DeviceRenameReq):
     with lock:
         if (current_thread and current_thread.is_alive()) or any(s["running"] for s in _all_states().values()):
             raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
-        existing = [d["name"] for d in indexer.devices(conn, req.case)["items"]]
-        if req.name not in existing:
-            raise HTTPException(404, "không có thiết bị")
-        if new_name in existing:
-            raise HTTPException(409, "tên thiết bị đã tồn tại")
-        with conn:
-            conn.execute("UPDATE files SET device=? WHERE collection=? AND device=?", (new_name, req.case, req.name))
-        db.devices.update_one({"case_name": req.case, "name": req.name}, {"$set": {"name": new_name}})
-        db.sessions.update_many({"case_name": req.case, "device": req.name}, {"$set": {"device": new_name}})
-        db.sync_queue.update_many({"case_name": req.case, "device": req.name}, {"$set": {"device": new_name}})
-    _audit(conn, "device.rename", f"{req.case}/{req.name} -> {new_name}")
+        with get_conn() as c:
+            existing = [d["name"] for d in indexer.devices(c, req.case)["items"]]
+            if req.name not in existing:
+                raise HTTPException(404, "không có thiết bị")
+            if new_name in existing:
+                raise HTTPException(409, "tên thiết bị đã tồn tại")
+            c.execute("UPDATE files SET device=%s WHERE collection=%s AND device=%s", (new_name, req.case, req.name))
+            c.execute("UPDATE devices SET name=%s WHERE case_name=%s AND name=%s", (new_name, req.case, req.name))
+            c.execute("UPDATE sessions SET device=%s WHERE case_name=%s AND device=%s", (new_name, req.case, req.name))
+            c.execute("UPDATE syncs SET device=%s WHERE case_name=%s AND device=%s", (new_name, req.case, req.name))
+            _audit(c, "device.rename", f"{req.case}/{req.name} -> {new_name}")
     return {"renamed": True, "name": new_name}
 
 
@@ -487,19 +534,16 @@ def delete_file(req: FileDelReq):
     with lock:
         if (current_thread and current_thread.is_alive()) or any(s["running"] for s in _all_states().values()):
             raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
-        r = conn.execute("SELECT path, thumb FROM files WHERE collection=? AND id=?", (req.case, req.id)).fetchone()
-        if not r:
-            raise HTTPException(404, "không có tài liệu")
-        with conn:
-            conn.execute("DELETE FROM chunks WHERE file_id=?", (req.id,))
-            conn.execute("DELETE FROM files WHERE id=?", (req.id,))
-    _audit(conn, "file.delete", f"{req.case}/{req.id}")
-    return _to_trash([r])
+        with get_conn() as c:
+            r = c.execute("SELECT path, thumb FROM files WHERE collection=%s AND id=%s", (req.case, req.id)).fetchone()
+            if not r:
+                raise HTTPException(404, "không có tài liệu")
+            c.execute("DELETE FROM files WHERE id=%s", (req.id,))
+            _audit(c, "file.delete", f"{req.case}/{req.id}")
+    return _to_trash([(r["path"], r["thumb"])])
 
 
 # --- Anh thuc te cua thiet bi: tra model chuan (adb/ideviceinfo) roi query DDG Images, cache xuong disk ---
-import urllib.request
-import urllib.parse
 
 IPHONE_PT = {
     "iPhone8,1": "iPhone 6s", "iPhone8,2": "iPhone 6s Plus", "iPhone8,4": "iPhone SE", "iPhone9,1": "iPhone 7",
@@ -595,9 +639,6 @@ def _wiki_image(name: str):
     except Exception:  # noqa: BLE001 - không có mạng: FE hiện icon
         pass
     return None
-
-
-from functools import lru_cache
 
 
 @lru_cache(maxsize=128)
@@ -765,35 +806,41 @@ def device_estimate(serial: str):
 
 
 def _acquire_worker(serial: str, case: str, device: str, dest: Path):
-    """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống (androidqf), rồi đóng gói tar.gz kèm manifest SHA256.
-    Xong -> stage 'imaged'. (Chưa index; index là bước Trích xuất riêng.)"""
+    """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống (androidqf), rồi đóng gói tar + manifest SHA256."""
     st = _dev_state(case, device)
     st.update(running=True, serial=serial, stage="imaging", phase="count", files=0, total_files=0, bytes=0,
               total_bytes=0, pct=0, done=False, error=None, log="Đang đếm dữ liệu trên máy…")
     sess_id = None
     try:
         dest.mkdir(parents=True, exist_ok=True)
-        sess_id = next_id("sessions")
-        db.sessions.insert_one({"id": sess_id, "case_name": case, "device": device, "operator": None, "started_at": indexer.now(),
-                                "finished_at": None, "files": 0, "bytes": 0, "status": "running", "error": None})
-        if disk := usb_svc.disk_of(serial, android_svc.adb_devices()):  # ổ USB / thẻ nhớ: chỉ lấy tệp (không chép vùng trống), đóng gói tar như điện thoại
+        with get_conn() as c:
+            sess_id = c.execute(
+                "INSERT INTO sessions(case_name, device, operator, started_at, finished_at, files, bytes, status, error) "
+                "VALUES (%s, %s, NULL, %s, NULL, 0, 0, 'running', NULL) RETURNING id",
+                (case, device, indexer.now()),
+            ).fetchone()["id"]
+        if disk := usb_svc.disk_of(serial, android_svc.adb_devices()):
             n, s = usb_svc.collect_disk(disk, dest, st)
         elif ios_svc.is_ios(serial):
             n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
         else:
             n, s, arc_path = android_svc.collect_android(serial, case, dest, st)
             if arc_path is not None:
-                row_id = next_id("packages")
-                db.packages.insert_one({
-                    "id": row_id, "case_name": case, "source": str(dest), "name": arc_path.name,
-                    "size": arc_path.stat().st_size, "sha256": "", "status": "done", "error": None,
-                    "log": f"Xong (stream): {arc_path.name} ({arc_path.stat().st_size:,} bytes)", "created_at": indexer.now(),
-                })
+                arc_size = arc_path.stat().st_size
+                with get_conn() as c:
+                    c.execute(
+                        "INSERT INTO packages(case_name, source, name, size, sha256, status, error, log, created_at) "
+                        "VALUES (%s, %s, %s, %s, '', 'done', NULL, %s, %s)",
+                        (case, str(dest), arc_path.name, arc_size, f"Xong (stream): {arc_path.name} ({arc_size:,} bytes)", indexer.now()),
+                    )
+                    if sess_id is not None:
+                        c.execute(
+                            "UPDATE sessions SET status='done', bytes=%s, finished_at=%s WHERE id=%s",
+                            (s, indexer.now(), sess_id),
+                        )
                 st.update(stage="imaged", phase=None, running=False, done=True, pct=100,
                           image_sha256="", image_name=arc_path.name,
-                          log=f"Đã đóng image: {arc_path.name} ({arc_path.stat().st_size:,} bytes)")
-                if sess_id is not None:
-                    db.sessions.update_one({"id": sess_id}, {"$set": {"status": "done", "bytes": s, "finished_at": indexer.now()}})
+                          log=f"Đã đóng image: {arc_path.name} ({arc_size:,} bytes)")
                 return
 
         st.update(phase="package", pct=0, log="Đang đóng gói image (.tar)…")
@@ -802,18 +849,26 @@ def _acquire_worker(serial: str, case: str, device: str, dest: Path):
             pct = min(100, round(100 * done / total))
             if pct != st.get("pct"):
                 st.update(pct=pct, log=f"Đang đóng gói image: {done / 2**30:.1f} / {total / 2**30:.1f} GB · {pct}%")
-        row_id, arc, man = packaging.create_package(case, dest, PACKAGES, pkg_progress)
-        pkg = db.packages.find_one({"id": row_id})
+        row_id, arc, _man = packaging.create_package(case, dest, PACKAGES, pkg_progress)
+        with get_conn() as c:
+            pkg = c.execute("SELECT sha256, name FROM packages WHERE id=%s", (row_id,)).fetchone()
+            if sess_id is not None:
+                c.execute(
+                    "UPDATE sessions SET status='done', bytes=%s, finished_at=%s WHERE id=%s",
+                    (s, indexer.now(), sess_id),
+                )
         st.update(stage="imaged", phase=None, running=False, done=True, pct=100,
-                  image_sha256=(pkg.get("sha256") if pkg else None), image_name=(pkg.get("name") if pkg else None),
+                  image_sha256=(pkg["sha256"] if pkg else None), image_name=(pkg["name"] if pkg else None),
                   log=f"Đã đóng image: {arc.name} ({arc.stat().st_size:,} bytes)")
-        if sess_id is not None:
-            db.sessions.update_one({"id": sess_id}, {"$set": {"status": "done", "bytes": s, "finished_at": indexer.now()}})
     except Exception as e:  # noqa: BLE001
         msg = dev_common.short_err(str(e))
         st.update(running=False, phase=None, stage="new", error=msg, log=f"Lỗi: {msg[:200]}")
         if sess_id is not None:
-            db.sessions.update_one({"id": sess_id}, {"$set": {"status": "error", "error": str(e)[:200], "finished_at": indexer.now()}})
+            with get_conn() as c:
+                c.execute(
+                    "UPDATE sessions SET status='error', error=%s, finished_at=%s WHERE id=%s",
+                    (str(e)[:200], indexer.now(), sess_id),
+                )
 
 
 def _extract_worker(case: str, device: str, dest: Path):
@@ -830,24 +885,17 @@ def _extract_worker(case: str, device: str, dest: Path):
             ios_svc.reconstruct_files(dest, case, device)
             st.update(log="Đang đọc tin nhắn Zalo, iMessage, WhatsApp…")
             ios_svc.export_chats(dest)
-            c = _rconn()  # bỏ bản index cũ theo tên hash (indexer giờ bỏ qua _ios_backup)
-            like = f"{dest}/_ios_backup/%"
-            c.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE path LIKE ?)", (like,))
-            c.execute("DELETE FROM files WHERE path LIKE ?", (like,))
-            c.commit()
-        if str(dest) in dev_common.REIMAGED:  # thu thập lại: bỏ index cũ của các thư mục vừa dựng lại
+            with get_conn() as c:
+                c.execute("DELETE FROM files WHERE path LIKE %s", (f"{dest}/_ios_backup/%",))
+        if str(dest) in dev_common.REIMAGED:
             dev_common.REIMAGED.discard(str(dest))
-            c = _rconn()
-            for d in ("_ios_files", "_chat", "_records"):
-                like = f"{dest}/{d}/%"
-                c.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE path LIKE ?)", (like,))
-                c.execute("DELETE FROM files WHERE path LIKE ?", (like,))
-            c.commit()
-        try:  # danh bạ / cuộc gọi / ghi chú: cả iPhone và Android (_aqf)
+            with get_conn() as c:
+                for d in ("_ios_files", "_chat", "_records"):
+                    c.execute("DELETE FROM files WHERE path LIKE %s", (f"{dest}/{d}/%",))
+        try:
             records_svc.export_records(dest)
         except Exception as e:  # noqa: BLE001
             print(f"export_records lỗi: {e}")
-        # giai đoạn 1 (không AI): hash, metadata, ảnh thu nhỏ, văn bản -> xem chứng cứ được ngay; AI chạy nền (_ai_loop)
         indexer.scan(str(dest), str(DATA), progress, case, device, ai=False)
         st.update(stage="done", phase=None, running=False, done=True, pct=100, log="Đã trích xuất xong; AI phân tích chạy nền")
         _ai_wake.set()
@@ -855,19 +903,19 @@ def _extract_worker(case: str, device: str, dest: Path):
         st.update(running=False, phase=None, stage="error", error=str(e)[:300], log=f"Lỗi trích xuất: {str(e)[:200]}")
 
 
-# Giai đoạn 2 của trích xuất: AI mô tả ảnh/OCR, ASR, chuyển đổi tài liệu cho tệp còn chờ (files.ai_pending = 1).
-# Một luồng nền chung làm lần lượt từng máy (máy xong giai đoạn 1 trước làm trước) để các máy không chia nhau GPU.
 _ai_wake = threading.Event()
 
 
 def _ai_loop():
     while True:
-        _ai_wake.wait(600)  # đánh thức khi có máy xong giai đoạn 1; 10 phút tự kiểm lại một lần
+        _ai_wake.wait(600)
         _ai_wake.clear()
         try:
-            retrieval.embed_pending(_rconn())  # chunk văn bản giai đoạn 1: tìm theo ngữ nghĩa được sớm
-            while todo := indexer.ai_queue(_rconn()):
-                case, device = todo[0]
+            with get_conn() as c:
+                retrieval.embed_pending(c)
+                queue = indexer.ai_queue(c)
+            while queue:
+                case, device = queue[0]
                 st = _dev_state(case, device)
 
                 def progress(done, total, st=st):
@@ -875,17 +923,13 @@ def _ai_loop():
                               log=f"AI đang phân tích {done:,}/{total:,} tệp (ảnh, ghi âm, video, tài liệu scan)…")
                 st.update(phase="ai", pct=0, log="AI bắt đầu phân tích…")
                 if not indexer.ai_pass(str(DATA), case, device, progress):
-                    break  # hàng chờ không giảm: tránh lặp vô hạn, lần đánh thức sau thử lại
+                    break
                 st.update(phase=None, pct=100, log="AI phân tích xong")
-                retrieval.embed_pending(_rconn())
+                with get_conn() as c:
+                    retrieval.embed_pending(c)
+                    queue = indexer.ai_queue(c)
         except Exception as e:  # noqa: BLE001 - lỗi một lượt không giết luồng nền; lần đánh thức sau làm tiếp
             print(f"AI nền lỗi: {type(e).__name__}: {e}")
-
-
-@app.on_event("startup")
-def _start_ai_loop():
-    _ai_wake.set()  # backend khởi động lại: làm tiếp phần còn chờ
-    threading.Thread(target=_ai_loop, daemon=True, name="ai-loop").start()
 
 
 @app.get("/api/phone/status")
@@ -928,14 +972,21 @@ def _resolve_serial(serial: str | None) -> str:
 
 def _ensure_device(case: str, device: str, serial: str, dtype: str = "phone"):
     """Thiết bị vào vụ án khi đóng image; lưu serial để nhận lại đúng máy sau khi rút cáp."""
-    old = db.devices.find_one({"case_name": case, "name": device}, {"_id": 0, "serial": 1})
-    if old and old.get("serial") and old["serial"] != serial:  # 2 máy cùng tên -> không ghi chung một thư mục
-        raise HTTPException(409, f"tên '{device}' đã dùng cho máy khác (serial {old['serial']}) trong vụ án này")
-    db.devices.update_one({"case_name": case, "name": device},
-                          {"$set": {"type": dtype, "serial": serial},
-                           "$setOnInsert": {"created_at": indexer.now(), "note": None}}, upsert=True)
-    if not old:
-        _audit(conn, "device.create", f"{case}/{device}", dtype)
+    with get_conn() as c:
+        old = c.execute(
+            "SELECT serial FROM devices WHERE case_name=%s AND name=%s",
+            (case, device),
+        ).fetchone()
+        if old and old.get("serial") and old["serial"] != serial:
+            raise HTTPException(409, f"tên '{device}' đã dùng cho máy khác (serial {old['serial']}) trong vụ án này")
+        c.execute(
+            "INSERT INTO devices(case_name, name, type, serial, note, created_at) "
+            "VALUES (%s, %s, %s, %s, NULL, %s) "
+            "ON CONFLICT (case_name, name) DO UPDATE SET type=EXCLUDED.type, serial=EXCLUDED.serial",
+            (case, device, dtype, serial, indexer.now()),
+        )
+        if not old:
+            _audit(c, "device.create", f"{case}/{device}", dtype)
 
 
 def _acquire_then_extract(serial: str, case: str, device: str, dest: Path):
@@ -946,27 +997,29 @@ def _acquire_then_extract(serial: str, case: str, device: str, dest: Path):
 
 def _not_extracted(case: str, device: str):
     """Máy đã trích xuất (có tệp trong index) thì không đóng image / kéo lại: cắm lại chỉ để xem, không tạo image mới."""
-    if _rconn().execute("SELECT 1 FROM files WHERE collection = ? AND device = ? LIMIT 1", (case, device)).fetchone():
-        raise HTTPException(409, "thiết bị đã trích xuất, không trích xuất lại")
+    with get_conn() as c:
+        if c.execute("SELECT 1 FROM files WHERE collection=%s AND device=%s LIMIT 1", (case, device)).fetchone():
+            raise HTTPException(409, "thiết bị đã trích xuất, không trích xuất lại")
 
 
 @app.post("/api/device/image")
 def device_image(req: DeviceActionReq):
-    """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar.gz kèm manifest SHA256."""
+    """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar + manifest SHA256."""
     case, device = clean_name(req.case), clean_name(req.device)
     _not_extracted(case, device)
     serial = _resolve_serial(req.serial)
     disk = usb_svc.disk_of(serial, android_svc.adb_devices())
     if disk and not disk["size"]:
         raise HTTPException(400, "Khe chưa có thẻ nhớ")
-    need = MIN_FREE + (2 * usb_svc.disk_used(f"/dev/{disk['block']}", disk["size"]) if disk else 0)  # tệp lấy ra + bản tar
+    need = MIN_FREE + (2 * usb_svc.disk_used(f"/dev/{disk['block']}", disk["size"]) if disk else 0)
     if shutil.disk_usage(DATA).free < need:
         raise HTTPException(507, f"ổ dữ liệu không đủ chỗ (cần {need / 2**30:.0f} GB trống)")
     _ensure_device(case, device, serial, "hdd" if disk else "phone")
     dest = UPLOADS / case / device
     _claim(case, device, serial)
     threading.Thread(target=_acquire_then_extract, args=(serial, case, device, dest), daemon=True).start()
-    _audit(conn, "device.image", f"{case}/{device}")
+    with get_conn() as c:
+        _audit(c, "device.image", f"{case}/{device}")
     return {"status": "started", "serial": serial}
 
 
@@ -982,45 +1035,63 @@ class SyncReq(BaseModel):
 @app.get("/api/sync")
 def sync_list(case: str):
     """Lần đồng bộ gần nhất của từng thiết bị trong vụ án."""
-    last = {s["device"]: s for s in db.syncs.find({"case_name": clean_name(case)}, {"_id": 0}).sort("id", 1)}
+    with get_conn() as c:
+        rows = c.execute("SELECT * FROM syncs WHERE case_name=%s ORDER BY id ASC", (clean_name(case),)).fetchall()
+    last = {s["device"]: dict(s) for s in rows}
     return {"items": list(last.values())}
 
 
 @app.post("/api/sync")
 def sync_queue(req: SyncReq):
-    """Đưa các thiết bị đã chọn vào hàng chờ đồng bộ: mỗi máy lấy gói image mới nhất đã xong.
-    Máy chưa đóng image -> skipped; gói (theo SHA-256) đang chờ / đã gửi rồi thì không thêm lần nữa."""
+    """Đưa các thiết bị đã chọn vào hàng chờ đồng bộ: mỗi máy lấy gói image mới nhất đã xong."""
     case = clean_name(req.case)
     if not req.devices:
         raise HTTPException(400, "chưa chọn thiết bị")
     out = []
-    for device in dict.fromkeys(clean_name(d) for d in req.devices):  # bỏ trùng, giữ thứ tự
-        pkg = db.packages.find_one({"source": str(UPLOADS / case / device), "status": "done"},
-                                   {"_id": 0, "id": 1, "name": 1, "sha256": 1, "size": 1}, sort=[("id", -1)])
-        fids = (req.files or {}).get(device)
-        if not pkg:
-            cnt, sz = _rconn().execute(
-                "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files WHERE collection = ? AND device = ?",
-                (case, device),
+    with get_conn() as c:
+        for device in dict.fromkeys(clean_name(d) for d in req.devices):
+            pkg = c.execute(
+                "SELECT id, name, sha256, size FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
+                (str(UPLOADS / case / device),),
             ).fetchone()
-            if not cnt and not (UPLOADS / case / device).is_dir():
-                out.append({"device": device, "status": "skipped", "error": "chưa có dữ liệu"})
-                continue
-            pkg = {"id": None, "name": f"{device} (đã trích xuất)", "sha256": "", "size": int(sz or 0)}
-        if not fids:
-            dup_key = {"sha256": pkg["sha256"]} if pkg.get("sha256") else {"package_id": pkg["id"]}
-            if dup := db.syncs.find_one({"case_name": case, "device": device, **dup_key,
-                                         "status": {"$in": ["pending", "sending"]}}, {"_id": 0}):
-                out.append(dup)
-                continue
-        row = {"id": next_id("syncs"), "case_name": case, "device": device, "package_id": pkg["id"],
-               "package_name": pkg["name"], "sha256": pkg["sha256"], "size": pkg.get("size", 0),
-               "file_ids": fids or None, "file_count": len(fids) if fids else None,
-               "status": "pending", "error": None, "created_at": indexer.now(), "finished_at": None}
-        db.syncs.insert_one(dict(row))  # bản sao: insert_one gắn _id (ObjectId) vào dict, không trả JSON được
-        detail = f"{pkg['name']} ({len(fids)} tài liệu)" if fids else pkg["name"]
-        _audit(conn, "sync.queue", f"{case}/{device}", detail)
-        out.append(row)
+            fids = (req.files or {}).get(device)
+            if not pkg:
+                agg = c.execute(
+                    "SELECT COUNT(*) AS cnt, COALESCE(SUM(size), 0) AS sz FROM files WHERE collection=%s AND device=%s",
+                    (case, device),
+                ).fetchone()
+                if not agg["cnt"] and not (UPLOADS / case / device).is_dir():
+                    out.append({"device": device, "status": "skipped", "error": "chưa có dữ liệu"})
+                    continue
+                pkg = {"id": None, "name": f"{device} (đã trích xuất)", "sha256": "", "size": int(agg["sz"] or 0)}
+            if not fids:
+                if pkg.get("sha256"):
+                    dup = c.execute(
+                        "SELECT * FROM syncs WHERE case_name=%s AND device=%s AND sha256=%s "
+                        "AND status IN ('pending', 'sending') LIMIT 1",
+                        (case, device, pkg["sha256"]),
+                    ).fetchone()
+                else:
+                    dup = c.execute(
+                        "SELECT * FROM syncs WHERE case_name=%s AND device=%s AND package_id IS NOT DISTINCT FROM %s "
+                        "AND status IN ('pending', 'sending') LIMIT 1",
+                        (case, device, pkg["id"]),
+                    ).fetchone()
+                if dup:
+                    out.append(dict(dup))
+                    continue
+            row = c.execute(
+                "INSERT INTO syncs(case_name, device, package_id, package_name, sha256, size, "
+                "file_ids, file_count, status, error, created_at, finished_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, 'pending', NULL, %s, NULL) RETURNING *",
+                (
+                    case, device, pkg["id"], pkg["name"], pkg["sha256"], pkg.get("size", 0),
+                    json.dumps(fids) if fids else None, len(fids) if fids else None, indexer.now(),
+                ),
+            ).fetchone()
+            detail = f"{pkg['name']} ({len(fids)} tài liệu)" if fids else pkg["name"]
+            _audit(c, "sync.queue", f"{case}/{device}", detail)
+            out.append(dict(row))
     _sync_wake.set()
     return {"items": out}
 
@@ -1104,11 +1175,14 @@ class _Cds:
 
 
 def _sync_files(row) -> list[Path]:
-    """Tệp đã tick; không tick -> tin nhắn, danh bạ, cuộc gọi, ghi chú đã trích (không đẩy ảnh/video hàng GB lên kho chữ)."""
+    """Tệp đã tick; không tick -> tin nhắn, danh bạ, cuộc gọi, ghi chú đã trích."""
     if ids := row.get("file_ids"):
-        q = ",".join("?" * len(ids))
-        return [Path(r[0]) for r in _rconn().execute(
-            f"SELECT path FROM files WHERE id IN ({q}) AND collection = ? AND device = ?", (*ids, row["case_name"], row["device"]))]
+        with get_conn() as c:
+            rows = c.execute(
+                "SELECT path FROM files WHERE id = ANY(%s) AND collection = %s AND device = %s",
+                (ids, row["case_name"], row["device"]),
+            ).fetchall()
+        return [Path(r["path"]) for r in rows]
     base = UPLOADS / row["case_name"] / row["device"]
     return sorted(p for sub in ("_chat", "_records") for p in (base / sub).rglob("*.txt"))
 
@@ -1120,22 +1194,28 @@ def _sync_send(row):
     folder = cds.folder(case, None)
     paths = _sync_files(row)
     prog = {"total": len(paths), "sent": 0, "failed": 0}
-    db.syncs.update_one({"id": sid}, {"$set": {"status": "sending", "cds_folder": folder, **prog}})
+    with get_conn() as c:
+        c.execute(
+            "UPDATE syncs SET status='sending', cds_folder=%s, total=%s, sent=0, failed=0 WHERE id=%s",
+            (folder, prog["total"], sid),
+        )
     errs, wait = [], {}
     for p in paths:
         try:
             sha = indexer.sha256(p)
-            old = db.cds_docs.find_one({"path": str(p)}, {"_id": 0})
-            if old and old["sha256"] == sha and old.get("cds_folder") == folder:  # đã có trên CDS, nội dung không đổi
+            with get_conn() as c:
+                old = c.execute("SELECT * FROM cds_docs WHERE path=%s", (str(p),)).fetchone()
+            if old and old["sha256"] == sha and old.get("cds_folder") == folder:
                 prog["sent"] += 1
             else:
                 wait[cds.upload(p, folder, p.name)["id"]] = (p, sha, old)
         except Exception as e:  # noqa: BLE001 - một tệp lỗi không dừng cả lượt
             prog["failed"] += 1
             errs.append(f"{p.name}: {e}")
-        db.syncs.update_one({"id": sid}, {"$set": prog})
+        with get_conn() as c:
+            c.execute("UPDATE syncs SET total=%s, sent=%s, failed=%s WHERE id=%s", (prog["total"], prog["sent"], prog["failed"], sid))
     last = time.time()
-    while wait and time.time() - last < 1800:  # 30 phút không tệp nào học xong -> bỏ cuộc
+    while wait and time.time() - last < 1800:
         time.sleep(5)
         for did, (p, sha, old) in list(wait.items()):
             d = cds.req("GET", f"/api/cds/documents/{did}")
@@ -1149,44 +1229,58 @@ def _sync_send(row):
                 errs.append(f"{p.name}: CDS lỗi học tài liệu {d.get('error') or ''}")
                 continue
             prog["sent"] += 1
-            db.cds_docs.update_one({"path": str(p)}, {"$set": {
-                "case_name": case, "device": device, "sha256": sha, "cds_doc_id": did, "cds_folder": folder,
-                "sent_at": indexer.now()}}, upsert=True)
-            if old and old.get("cds_doc_id") != did:  # bản mới đã học xong mới xoá bản cũ
+            with get_conn() as c:
+                c.execute(
+                    "INSERT INTO cds_docs(path, case_name, device, sha256, cds_doc_id, cds_folder, sent_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (path) DO UPDATE SET case_name=EXCLUDED.case_name, device=EXCLUDED.device, "
+                    "sha256=EXCLUDED.sha256, cds_doc_id=EXCLUDED.cds_doc_id, cds_folder=EXCLUDED.cds_folder, sent_at=EXCLUDED.sent_at",
+                    (str(p), case, device, sha, str(did), folder, indexer.now()),
+                )
+            if old and old.get("cds_doc_id") != str(did):
                 try:
                     cds.req("DELETE", f"/api/cds/documents/{old['cds_doc_id']}")
-                except Exception:  # noqa: BLE001 - bản cũ còn sót không hại dữ liệu mới
+                except Exception:
                     pass
-        db.syncs.update_one({"id": sid}, {"$set": prog})
+        with get_conn() as c:
+            c.execute("UPDATE syncs SET total=%s, sent=%s, failed=%s WHERE id=%s", (prog["total"], prog["sent"], prog["failed"], sid))
     for p, _, _ in wait.values():
         prog["failed"] += 1
         errs.append(f"{p.name}: CDS chưa học xong sau 30 phút")
     err = "; ".join(errs[:5]) + (f" … (+{len(errs) - 5} lỗi)" if len(errs) > 5 else "")
-    db.syncs.update_one({"id": sid}, {"$set": {**prog, "status": "error" if prog["failed"] else "done",
-                                               "error": err or None, "finished_at": indexer.now()}})
-    _audit(conn, "sync.send", f"{case}/{device}", f"CDS: {prog['sent']}/{prog['total']} tệp, lỗi {prog['failed']}")
+    with get_conn() as c:
+        c.execute(
+            "UPDATE syncs SET total=%s, sent=%s, failed=%s, status=%s, error=%s, finished_at=%s WHERE id=%s",
+            (prog["total"], prog["sent"], prog["failed"], "error" if prog["failed"] else "done", err or None, indexer.now(), sid),
+        )
+        _audit(c, "sync.send", f"{case}/{device}", f"CDS: {prog['sent']}/{prog['total']} tệp, lỗi {prog['failed']}")
 
 
 def _sync_loop():
-    db.syncs.update_many({"status": "sending"}, {"$set": {"status": "pending"}})  # khởi động lại giữa chừng: gửi tiếp, tệp đã có thì bỏ qua
+    with get_conn() as c:
+        c.execute("UPDATE syncs SET status='pending' WHERE status='sending'")
     while True:
         _sync_wake.wait(60)
         _sync_wake.clear()
         if not (CDS_URL and CDS_USER):
             continue
-        while row := db.syncs.find_one_and_update({"status": "pending"}, {"$set": {"status": "sending"}},
-                                                  sort=[("id", 1)], projection={"_id": 0}):
+        while True:
+            with get_conn() as c:
+                row = c.execute(
+                    "UPDATE syncs SET status='sending' WHERE id = ("
+                    "  SELECT id FROM syncs WHERE status='pending' ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED"
+                    ") RETURNING *"
+                ).fetchone()
+            if not row:
+                break
             try:
-                _sync_send(row)
-            except Exception as e:  # noqa: BLE001 - CDS sập / sai tài khoản: báo lỗi trên dòng, luồng chạy tiếp
-                db.syncs.update_one({"id": row["id"]}, {"$set": {"status": "error", "error": f"{e}"[:300],
-                                                                 "finished_at": indexer.now()}})
-
-
-@app.on_event("startup")
-def _start_sync_loop():
-    _sync_wake.set()
-    threading.Thread(target=_sync_loop, daemon=True, name="sync-loop").start()
+                _sync_send(dict(row))
+            except Exception as e:  # noqa: BLE001
+                with get_conn() as c:
+                    c.execute(
+                        "UPDATE syncs SET status='error', error=%s, finished_at=%s WHERE id=%s",
+                        (f"{e}"[:300], indexer.now(), row["id"]),
+                    )
 
 
 @app.post("/api/device/extract")
@@ -1198,7 +1292,8 @@ def device_extract(req: DeviceActionReq):
         raise HTTPException(400, "chưa đóng image cho thiết bị này")
     _claim(case, device)  # dữ liệu đã nằm trên máy chủ: không cần cắm máy
     threading.Thread(target=_extract_worker, args=(case, device, dest), daemon=True).start()
-    _audit(conn, "device.extract", f"{case}/{device}")
+    with get_conn() as c:
+        _audit(c, "device.extract", f"{case}/{device}")
     return {"status": "started"}
 
 
@@ -1221,9 +1316,10 @@ def pull_phone(req: PullReq):
     if shutil.disk_usage(DATA).free < MIN_FREE:
         raise HTTPException(507, "ổ dữ liệu sắp đầy (< 5 GB trống)")
     dest = UPLOADS / case / device
-
+    _claim(case, device, serial)
     threading.Thread(target=_acquire_then_extract, args=(serial, case, device, dest), daemon=True).start()
-    _audit(conn, "pull.start", f"{case}/{device}")
+    with get_conn() as c:
+        _audit(c, "pull.start", f"{case}/{device}")
     return {"status": "started", "serial": serial}
 
 
@@ -1331,24 +1427,28 @@ def build_graph(case, devs, rows):
 @app.get("/api/graph")
 def graph(case: str):
     """Sơ đồ quan hệ của vụ án: vụ án -> thiết bị -> SĐT/email/biển số/IMEI; bấm cạnh xem dòng bằng chứng."""
-    devs = indexer.devices(conn, case)["items"]
-    if not devs and not any(c["name"] == case for c in indexer.cases(conn)):
-        raise HTTPException(404, "không có vụ án")
-    # shortcut: quét tối đa 20000 đoạn / vụ án (vài máy điện thoại); lớn hơn thì lưu thực thể lúc index
-    rows = conn.execute("SELECT f.id, f.name, f.device, c.loc, c.text FROM chunks c JOIN files f ON f.id = c.file_id "
-                        "WHERE f.collection = ? ORDER BY f.id, c.seq LIMIT 20000", (case,)).fetchall()
-    return build_graph(case, devs, rows)
+    with get_conn() as c:
+        devs = indexer.devices(c, case)["items"]
+        if not devs and not any(item["name"] == case for item in indexer.cases(c)):
+            raise HTTPException(404, "không có vụ án")
+        rows = c.execute(
+            "SELECT f.id, f.name, f.device, c.loc, c.text FROM chunks c JOIN files f ON f.id = c.file_id "
+            "WHERE f.collection = %s ORDER BY f.id, c.seq LIMIT 20000",
+            (case,),
+        ).fetchall()
+    return build_graph(case, devs, [(r["id"], r["name"], r["device"], r["loc"], r["text"]) for r in rows])
 
 
 @app.get("/api/graph/all")
 def graph_all():
-    """Sơ đồ mọi vụ án: vụ án -> thiết bị -> SĐT/email/biển số/IMEI. Thực thể trùng giữa các vụ án gộp thành một
-    nút (cases = số vụ án nhắc tới), nên hai vụ án có chung một số điện thoại sẽ nối với nhau qua nút đó."""
+    """Sơ đồ mọi vụ án: vụ án -> thiết bị -> SĐT/email/biển số/IMEI."""
     nodes, edges, seen = {}, {}, {}
-    for c in indexer.cases(conn):
-        case = c["name"]
+    with get_conn() as c:
+        all_cases = indexer.cases(c)
+    for item in all_cases:
+        case = item["name"]
 
-        def ren(i):  # id vụ án/thiết bị riêng theo vụ án; thực thể giữ nguyên để gộp
+        def ren(i):
             return f"c:{case}" if i == "c" else f"d:{case}:{i[2:]}" if i.startswith("d:") else i
 
         g = graph(case)
@@ -1379,7 +1479,8 @@ def graph_all():
 
 @app.get("/api/files/{file_id}")
 def file_detail(file_id: int = FileId):
-    f = indexer.get_file(conn, file_id)
+    with get_conn() as c:
+        f = indexer.get_file(c, file_id)
     if not f:
         raise HTTPException(404, "không có file")
     return with_urls(f)
@@ -1409,8 +1510,10 @@ def start_index(req: IndexReq):
     if not allowed(folder):
         raise HTTPException(400, "chỉ index thư mục dưới /evidence hoặc thư mục tải lên")
     col = (req.collection or "").strip()[:60] or None
-    if req.device and (not col or req.device not in [d["name"] for d in indexer.devices(conn, col)["items"]]):
-        raise HTTPException(400, "thiết bị không thuộc vụ án")
+    if req.device:
+        with get_conn() as c:
+            if not col or req.device not in [d["name"] for d in indexer.devices(c, col)["items"]]:
+                raise HTTPException(400, "thiết bị không thuộc vụ án")
     return start_scan(folder, col, device=req.device or None)
 
 
@@ -1421,8 +1524,10 @@ def upload(collection: str = Form(...), device: str | None = Form(None), files: 
         raise HTTPException(400, "thiếu tên bộ dữ liệu")
     if not files:
         raise HTTPException(400, "chưa chọn file")
-    if device and device not in [d["name"] for d in indexer.devices(conn, collection)["items"]]:
-        raise HTTPException(400, "thiết bị không thuộc vụ án")
+    if device:
+        with get_conn() as c:
+            if device not in [d["name"] for d in indexer.devices(c, collection)["items"]]:
+                raise HTTPException(400, "thiết bị không thuộc vụ án")
     if shutil.disk_usage(DATA).free < MIN_FREE:
         raise HTTPException(507, "ổ dữ liệu sắp đầy (< 5 GB trống)")
     uploads = UPLOADS
@@ -1430,7 +1535,6 @@ def upload(collection: str = Form(...), device: str | None = Form(None), files: 
     folder.mkdir(parents=True, exist_ok=True)
     saved_paths: list[str] = []
     for f in files:
-        # nhập cả thư mục: filename là đường dẫn tương đối (a/b/c.jpg) -> giữ cây thư mục, làm sạch từng phần
         parts = [p for p in (clean_name(x) for x in (f.filename or "").replace("\\", "/").split("/")) if p] or ["file"]
         sub, name = folder.joinpath(*parts[:-1]), parts[-1]
         stem, ext = os.path.splitext(name)
@@ -1452,25 +1556,21 @@ def upload(collection: str = Form(...), device: str | None = Form(None), files: 
             dest.unlink()
             raise HTTPException(413, f"{name} vượt quá {UPLOAD_MAX >> 20} MB")
         saved_paths.append(str(dest))
-    indexer.ensure_case(conn, collection)  # vụ án hiện ngay cả khi index còn chạy
+    with get_conn() as c:
+        indexer.ensure_case(c, collection)
     try:
         r = start_scan(folder, collection, f"đã lưu {len(files)} file vào {folder}, nhưng đang index; bấm Index lại sau",
                        device or None)
     except HTTPException as e:
         if e.status_code != 409:
             raise
-        # Đang có tiến trình scan lớn khác: vẫn index riêng các tệp vừa tải lên ở nền để không báo lỗi 409
         def _index_uploaded():
-            from . import llm
-            c = indexer.init_db(str(DATA / "index.db"))
-            try:
+            with get_conn() as c:
                 for p in saved_paths:
                     try:
                         indexer.index_one(c, llm, p, str(DATA), collection, device or None, ai=False)
                     except Exception:
                         pass
-            finally:
-                c.close()
         threading.Thread(target=_index_uploaded, daemon=True).start()
         r = {"status": "started", "folder": str(folder)}
     return {"saved": len(files), **r}
@@ -1487,64 +1587,60 @@ OVERVIEW = re.compile(r"bao nhiêu|mấy (file|ảnh|video|tài liệu|tệp)|t�
 
 @app.post("/api/ask")
 def ask(req: AskReq):
-    cols = list(dict.fromkeys(c for c in [req.collection, *req.extra[:10]] if c)) or None  # None = mọi vụ án
-    where = f"WHERE collection IN ({','.join('?' * len(cols))})" if cols else ""
-    counts = dict(conn.execute(f"SELECT kind, COUNT(*) FROM files {where} GROUP BY kind", cols or []).fetchall())
-    if cols and not counts:
-        raise HTTPException(400, "vụ án chưa có tài liệu")
-    chunks = retrieval.search(conn, req.question, cols)
-    catalog = ([f for c in cols for f in indexer.list_files(conn, None, None, 1, 150, c)["items"]][:150] if cols
-               else indexer.list_files(conn, None, None, 1, 150)["items"]) \
-        if not chunks or OVERVIEW.search(req.question) else []
+    cols = list(dict.fromkeys(c for c in [req.collection, *req.extra[:10]] if c)) or None
+    where = "WHERE collection = ANY(%s)" if cols else ""
+    with get_conn() as c:
+        counts = {
+            r["kind"]: r["n"]
+            for r in c.execute(f"SELECT kind, COUNT(*) AS n FROM files {where} GROUP BY kind", (cols,) if cols else ()).fetchall()
+        }
+        if cols and not counts:
+            raise HTTPException(400, "vụ án chưa có tài liệu")
+        chunks = retrieval.search(c, req.question, cols)
+        catalog = (
+            [f for col in cols for f in indexer.list_files(c, None, None, 1, 150, col)["items"]][:150]
+            if cols else indexer.list_files(c, None, None, 1, 150)["items"]
+        ) if not chunks or OVERVIEW.search(req.question) else []
     try:
         answer, sent = llm.answer(req.question, chunks, [m.model_dump() for m in req.history[-6:]], catalog, counts)
     except llm.LLMError as e:
         raise HTTPException(502, str(e))
     sources = []
-    for i, loc in retrieval.cite(answer, sent, [f["id"] for f in catalog]).items():
-        f = indexer.get_file(conn, i)
-        if f:
-            f = with_urls(f)
-            sources.append({**{k: f.get(k) for k in ("id", "name", "kind", "thumb_url", "file_url", "caption")}, "loc": loc})
+    cited = retrieval.cite(answer, sent, [f["id"] for f in catalog])
+    if cited:
+        with get_conn() as c:
+            for i, loc in cited.items():
+                f = indexer.get_file(c, i)
+                if f:
+                    f = with_urls(f)
+                    sources.append({**{k: f.get(k) for k in ("id", "name", "kind", "thumb_url", "file_url", "caption")}, "loc": loc})
     return {"answer": answer, "sources": sources}
-
-
-_tl = threading.local()
-
-
-def _rconn():
-    """Kết nối SQLite riêng mỗi thread cho /file và /thumb: Grid view tải hàng trăm ảnh song song,
-    dùng chung `conn` giữa các thread làm request trả 404 giả hoặc 500 (sqlite3.InterfaceError)."""
-    # shortcut: chỉ /file,/thumb có kết nối riêng; API khác vẫn chung `conn`, chuyển hết sang per-thread nếu gặp lỗi tương tự
-    if not hasattr(_tl, "c"):
-        _tl.c = sqlite3.connect(DATA / "index.db", check_same_thread=False)
-        _tl.c.row_factory = sqlite3.Row
-    return _tl.c
 
 
 @app.get("/file/{file_id}")
 def serve_file(file_id: int = FileId):
-    f = indexer.get_file(_rconn(), file_id)
+    with get_conn() as c:
+        f = indexer.get_file(c, file_id)
     p = Path(f["path"]).resolve() if f else None
     if not p or not allowed(p) or not p.is_file():
         raise HTTPException(404, "file không tồn tại")
-    # sandbox: file .html/.svg trong thư mục được index không chạy script trên origin của app
     return FileResponse(p, headers={"Content-Security-Policy": "sandbox"})
 
 
 @app.get("/api/fileref")
 def file_ref(p: str, thumb: bool = False):
     """Tệp đã index theo đường dẫn (ảnh/video/thoại gắn trong tin nhắn) -> chuyển tới /thumb hoặc /file."""
-    from fastapi.responses import RedirectResponse
-    r = _rconn().execute("SELECT id, thumb FROM files WHERE path = ?", (p,)).fetchone()
+    with get_conn() as c:
+        r = c.execute("SELECT id, thumb FROM files WHERE path = %s", (p,)).fetchone()
     if not r:
         raise HTTPException(404, "tệp chưa được index")
-    return RedirectResponse(f"/thumb/{r[0]}" if thumb and r[1] else f"/file/{r[0]}")
+    return RedirectResponse(f"/thumb/{r['id']}" if thumb and r["thumb"] else f"/file/{r['id']}")
 
 
 @app.get("/thumb/{file_id}")
 def serve_thumb(file_id: int = FileId):
-    f = indexer.get_file(_rconn(), file_id)
+    with get_conn() as c:
+        f = indexer.get_file(c, file_id)
     p = DATA / f["thumb"] if f and f["thumb"] else None
     if not p or not p.is_file():
         raise HTTPException(404, "không có thumbnail")
@@ -1598,7 +1694,8 @@ class UserReq(BaseModel):
 
 @app.get("/api/users")
 def list_users():
-    return list(db.users.find({}, {"_id": 0, "pw_hash": 0}, sort=[("created_at", 1)]))
+    with get_conn() as c:
+        return [dict(r) for r in c.execute("SELECT username, created_at FROM users ORDER BY created_at ASC").fetchall()]
 
 
 @app.post("/api/users")
@@ -1610,19 +1707,23 @@ def create_user(req: UserReq):
         raise HTTPException(400, "mật khẩu 8-128 ký tự")
     created = indexer.now()
     try:
-        db.users.insert_one({"username": u, "pw_hash": _pw_hash(req.password, os.urandom(16)), "created_at": created})
-    except DuplicateKeyError:
+        with get_conn() as c:
+            c.execute(
+                "INSERT INTO users(username, pw_hash, created_at) VALUES (%s, %s, %s)",
+                (u, _pw_hash(req.password, os.urandom(16)), created),
+            )
+    except psycopg.errors.UniqueViolation:
         raise HTTPException(409, "tên đăng nhập đã tồn tại")
     return {"username": u, "created_at": created}
 
 
 @app.post("/api/login")
 def login(req: UserReq):
-    # shortcut: chỉ kiểm tra mật khẩu lúc đăng nhập, các API khác chưa đòi phiên; cần cookie/token trước khi mở ra ngoài LAN
-    if not db.users.find_one():
-        return {"username": req.username.strip(), "open": True}  # chưa có tài khoản nào: giữ cách đăng nhập cũ để không khoá ai
-    u = req.username.strip().lower()
-    row = db.users.find_one({"username": u})
+    with get_conn() as c:
+        if not c.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+            return {"username": req.username.strip(), "open": True}
+        u = req.username.strip().lower()
+        row = c.execute("SELECT username, pw_hash FROM users WHERE username=%s", (u,)).fetchone()
     if not row or not hmac.compare_digest(row["pw_hash"], _pw_hash(req.password, bytes.fromhex(row["pw_hash"].partition(":")[0]))):
         raise HTTPException(401, "sai tên đăng nhập hoặc mật khẩu")
     return {"username": u, "open": False}
@@ -1630,102 +1731,146 @@ def login(req: UserReq):
 
 @app.post("/api/image")
 def create_image(req: ImageReq):
-    """Đóng gói thư mục chứng cứ của vụ (toàn vụ hoặc 1 thiết bị) thành tar.gz + manifest SHA256."""
+    """Đóng gói thư mục chứng cứ của vụ (toàn vụ hoặc 1 thiết bị) thành tar + manifest SHA256."""
     case, device = clean_name(req.case), (clean_name(req.device) if req.device else "")
     src = UPLOADS / case if not device else UPLOADS / case / device
     if not src.is_dir():
         raise HTTPException(400, "không tìm thấy thư mục chứng cứ")
+
     def worker():
         try:
             packaging.create_package(case, src, PACKAGES)
-        except Exception:  # noqa: BLE001 - create_package đã tự set error; giữ luồng
+        except Exception:  # noqa: BLE001
             pass
+
     threading.Thread(target=worker, daemon=True).start()
-    _audit(conn, "package.create", case)
+    with get_conn() as c:
+        _audit(c, "package.create", case)
     return {"status": "started"}
 
 
 @app.get("/api/images")
 def list_images(case: str):
     case = clean_name(case)
-    return list(db.packages.find({"case_name": case}, {"_id": 0, "case_name": 0, "log": 0}, sort=[("id", -1)]))
+    with get_conn() as c:
+        return [
+            dict(r) for r in c.execute(
+                "SELECT id, source, name, size, sha256, status, error, created_at "
+                "FROM packages WHERE case_name=%s ORDER BY id DESC",
+                (case,),
+            ).fetchall()
+        ]
 
 
 @app.get("/api/images/{img_id}/file")
 def download_image(img_id: int = PathParam(ge=1)):
-    row = db.packages.find_one({"id": img_id})
+    with get_conn() as c:
+        row = c.execute("SELECT name FROM packages WHERE id=%s", (img_id,)).fetchone()
     if not row:
         raise HTTPException(404, "không tồn tại")
     f = PACKAGES / row["name"]
     if not f.is_file():
         raise HTTPException(404, "chưa có file gói")
-    return FileResponse(f, media_type="application/gzip", filename=row["name"])
+    return FileResponse(f, media_type="application/x-tar", filename=row["name"])
 
 
 @app.post("/api/images/{img_id}/verify")
 def verify_image(img_id: int = PathParam(ge=1)):
     """So manifest vs archive; cập nhật trạng thái package."""
-    row = db.packages.find_one({"id": img_id})
+    with get_conn() as c:
+        row = c.execute("SELECT name FROM packages WHERE id=%s", (img_id,)).fetchone()
     if not row:
         raise HTTPException(404, "không tồn tại")
     name = row["name"]
     arc = PACKAGES / name
-    man = PACKAGES / (name.replace(".tar.gz", "") + ".manifest.json")
+    stem = name.removesuffix(".tar.gz").removesuffix(".tar")
+    man = PACKAGES / f"{stem}.manifest.json"
     if not (arc.is_file() and man.is_file()):
         raise HTTPException(400, "chưa có file gói hoặc manifest")
     ok, mism = packaging.verify_package(arc, man)
     status = "verified" if ok else "corrupt"
-    db.packages.update_one({"id": img_id}, {"$set": {"status": status, "error": ", ".join(mism) if mism else None}})
+    with get_conn() as c:
+        c.execute(
+            "UPDATE packages SET status=%s, error=%s WHERE id=%s",
+            (status, ", ".join(mism) if mism else None, img_id),
+        )
     return {"status": status, "mismatches": mism[:50], "count": len(mism)}
 
 
-def _audit(conn, action, target, detail=""):
-    db.audit_log.insert_one({"id": next_id("audit_log"), "created_at": indexer.now(), "action": action, "target": target, "detail": detail or None})
+def _audit(c, action, target, detail=""):
+    c.execute(
+        "INSERT INTO audit_log(created_at, action, target, detail) VALUES (%s, %s, %s, %s)",
+        (indexer.now(), action, target, detail or ""),
+    )
 
 
 _last_phone = {"serial": None}
 
 
 def _track_phone(serial):
-    """Ghi audit khi serial thiết bị ADB thay đổi (connect/disconnect). Gọi sau khi đọc _adb_phone()."""
+    """Ghi audit khi serial thiết bị ADB thay đổi (connect/disconnect)."""
     prev = _last_phone["serial"]
     if serial and serial != prev:
-        _audit(conn, "phone.connect", serial)
+        with get_conn() as c:
+            _audit(c, "phone.connect", serial)
     elif not serial and prev:
-        _audit(conn, "phone.disconnect", prev)
+        with get_conn() as c:
+            _audit(c, "phone.disconnect", prev)
     _last_phone["serial"] = serial
 
 
 @app.get("/api/audit")
 def list_audit(limit: int = Query(50, ge=1, le=200)):
-    return list(db.audit_log.find({}, {"_id": 0}, sort=[("id", -1)], limit=limit))
+    with get_conn() as c:
+        return [dict(r) for r in c.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT %s", (limit,)).fetchall()]
 
 
 def _csv(headers, rows):
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(headers); w.writerows(rows)
+    w.writerow(headers)
+    w.writerows(rows)
     return PlainTextResponse(buf.getvalue(), media_type="text/csv; charset=utf-8-sig")
 
 
 @app.get("/api/sessions")
 def list_sessions(case: str = ""):
-    return list(db.sessions.find({"case_name": clean_name(case)} if case else {}, {"_id": 0, "files": 0}, sort=[("id", -1)], limit=50))
+    with get_conn() as c:
+        if case:
+            rows = c.execute(
+                "SELECT id, case_name, device, operator, started_at, finished_at, bytes, status, error, "
+                "backup_password, backup_encryption FROM sessions WHERE case_name=%s ORDER BY id DESC LIMIT 50",
+                (clean_name(case),),
+            ).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT id, case_name, device, operator, started_at, finished_at, bytes, status, error, "
+                "backup_password, backup_encryption FROM sessions ORDER BY id DESC LIMIT 50"
+            ).fetchall()
+        return [dict(r) for r in rows]
 
 
 @app.get("/api/export/report")
 def export_report(case: str = ""):
     """Báo cáo thu tập 1 vụ án: từng thiết bị + loại tài liệu, số file, dung lượng."""
     case = clean_name(case)
-    if case:
-        rows = conn.execute(
-            "SELECT f.device, f.kind, COUNT(*), SUM(f.size) FROM files f WHERE f.collection=? GROUP BY f.device, f.kind", (case,)).fetchall()
-    else:
-        rows = conn.execute("SELECT f.device, f.kind, COUNT(*), SUM(f.size) FROM files f GROUP BY f.device, f.kind").fetchall()
+    with get_conn() as c:
+        if case:
+            rows = c.execute(
+                "SELECT f.device, f.kind, COUNT(*) AS n, SUM(f.size) AS sz "
+                "FROM files f WHERE f.collection=%s GROUP BY f.device, f.kind",
+                (case,),
+            ).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT f.device, f.kind, COUNT(*) AS n, SUM(f.size) AS sz "
+                "FROM files f GROUP BY f.device, f.kind"
+            ).fetchall()
     out, tot_f, tot_b = [], 0, 0
-    for dev, kind, n, sz in rows:
-        out.append([dev or "(chưa gán)", kind, n, sz or 0])
-        tot_f += n; tot_b += sz or 0
+    for r in rows:
+        out.append([r["device"] or "(chưa gán)", r["kind"], r["n"], r["sz"] or 0])
+        tot_f += r["n"]
+        tot_b += r["sz"] or 0
     if tot_f:
         out.append(["TỔNG", "", tot_f, tot_b])
     return _csv(["Thiết bị", "Loại tài liệu", "Số file", "Dung lượng (byte)"], out)
@@ -1733,23 +1878,37 @@ def export_report(case: str = ""):
 
 @app.get("/api/export/devices")
 def export_devices():
-    agg = {(c, d): (n, sz or 0) for c, d, n, sz in conn.execute(
-        "SELECT collection, device, COUNT(*), SUM(size) FROM files WHERE device IS NOT NULL GROUP BY 1, 2")}
+    with get_conn() as c:
+        agg = {
+            (r["collection"], r["device"]): (r["n"], r["sz"] or 0)
+            for r in c.execute(
+                "SELECT collection, device, COUNT(*) AS n, SUM(size) AS sz "
+                "FROM files WHERE device IS NOT NULL GROUP BY collection, device"
+            ).fetchall()
+        }
+        devs = c.execute(
+            "SELECT case_name, name, type, note, created_at FROM devices ORDER BY case_name ASC, name ASC"
+        ).fetchall()
     rows = [(d["case_name"], d["name"], d["type"], d["note"], d["created_at"], *agg.get((d["case_name"], d["name"]), (0, 0)))
-            for d in db.devices.find(sort=[("case_name", 1), ("name", 1)])]
+            for d in devs]
     return _csv(["Vụ án", "Thiết bị", "Loại", "Ghi chú", "Tạo lúc", "Số file", "Dung lượng (Bytes)"], rows)
 
 
 @app.get("/api/export/images")
 def export_images():
-    rows = [[p[k] for k in ("case_name", "name", "source", "size", "sha256", "status", "created_at", "error")]
-            for p in db.packages.find(sort=[("id", -1)])]
+    with get_conn() as c:
+        pkgs = c.execute(
+            "SELECT case_name, name, source, size, sha256, status, created_at, error FROM packages ORDER BY id DESC"
+        ).fetchall()
+    rows = [[p[k] for k in ("case_name", "name", "source", "size", "sha256", "status", "created_at", "error")] for p in pkgs]
     return _csv(["Vụ án", "Tên gói", "Nguồn", "Kích thước (B)", "SHA-256", "Trạng thái", "Tạo lúc", "Lỗi"], rows)
 
 
 @app.get("/api/export/audit")
 def export_audit():
-    rows = [[a[k] for k in ("created_at", "action", "target", "detail")] for a in db.audit_log.find(sort=[("id", -1)])]
+    with get_conn() as c:
+        auds = c.execute("SELECT created_at, action, target, detail FROM audit_log ORDER BY id DESC").fetchall()
+    rows = [[a[k] for k in ("created_at", "action", "target", "detail")] for a in auds]
     return _csv(["Thời gian", "Hành động", "Đối tượng", "Chi tiết"], rows)
 
 

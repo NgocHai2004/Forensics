@@ -31,6 +31,7 @@ PHONE_VENDORS = {
 }
 
 _MMLS_ROW = re.compile(r"^\d+:\s+\d+(?::\d+)?\s+(\d+)\s+\d+\s+(\d+)\s+(.*)$")  # slot DOS "000:001" / GPT "000"
+_disk_sig_lock = threading.Lock()
 _disk_sig_cache: dict = {}
 
 
@@ -44,13 +45,17 @@ def usb_field(d: Path, name: str) -> str:
 def disk_sig(block: str, size: int) -> str:
     """8 ký tự hash của 64 KB đầu thẻ (MBR + boot sector có số serial phân vùng): đổi thẻ khác trong cùng khe -> khác thiết bị."""
     k = (block, size)
-    if k not in _disk_sig_cache:
-        try:
-            with open(f"/dev/{block}", "rb") as f:  # chỉ đọc
-                _disk_sig_cache[k] = hashlib.sha1(f.read(65536)).hexdigest()[:8]
-        except OSError:
-            return ""  # chưa có quyền / thẻ lỗi: không cache, lần sau thử lại
-    return _disk_sig_cache[k]
+    with _disk_sig_lock:
+        if k in _disk_sig_cache:
+            return _disk_sig_cache[k]
+    try:
+        with open(f"/dev/{block}", "rb") as f:  # chỉ đọc
+            sig = hashlib.sha1(f.read(65536)).hexdigest()[:8]
+    except OSError:
+        return ""  # chưa có quyền / thẻ lỗi: không cache, lần sau thử lại
+    with _disk_sig_lock:
+        _disk_sig_cache[k] = sig
+    return sig
 
 
 def blk_size(b: Path) -> int:
@@ -206,7 +211,8 @@ def collect_disk(disk: dict, dest: Path, st: dict) -> tuple[int, int]:
             st.update(files=n, bytes=s, pct=min(99, s * 100 // total) if total else 0,
                       log=f"Đang lấy tệp: {s / 2**30:.1f} / ~{total / 2**30:.1f} GB")
 
-    threading.Thread(target=watch, daemon=True).start()
+    watcher = threading.Thread(target=watch, daemon=True)
+    watcher.start()
     try:
         def _recover_part(item):
             i, (off, _) = item
@@ -218,6 +224,7 @@ def collect_disk(disk: dict, dest: Path, st: dict) -> tuple[int, int]:
             list(ex.map(_recover_part, enumerate(parts, 1)))
     finally:
         stop.set()
+        watcher.join(timeout=2)
     if not Path(src).exists():
         raise RuntimeError("Ổ / thẻ nhớ bị rút giữa chừng: cắm lại rồi đóng image lại")
     n, s = tree(out)

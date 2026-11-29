@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -14,8 +15,6 @@ from .common import DATA, PACKAGES, tree, write_text
 
 # Kéo dữ liệu điện thoại qua adb. adb server chạy trên host (giữ USB + uỷ quyền), container nối tới qua ADB_SERVER_SOCKET.
 ADB = os.environ.get("ADB", "adb")
-# Thư mục chung trong bộ nhớ máy; máy không root: nên dùng /sdcard (ảnh, video, tải về, ghi âm, media của app).
-PULL_PATHS = ["/sdcard/"]
 # Kéo song song nhiều luồng adb: adb pull hỏi-đáp từng tệp, hàng chục nghìn tệp nhỏ để USB rảnh giữa các tệp
 PULL_STREAMS = 3
 
@@ -228,7 +227,7 @@ def tar_stream(serial: str, dest: Path, st: dict, total: int,
         out_root = dest / local_prefix
         out_root.mkdir(parents=True, exist_ok=True)
         proc = subprocess.Popen(
-            [ADB, "-s", serial, "exec-out", f"cd '{remote_dir}' && tar -cf - . 2>/dev/null"],
+            [ADB, "-s", serial, "exec-out", f"cd {shlex.quote(remote_dir)} && tar -cf - . 2>/dev/null"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         try:
@@ -269,7 +268,11 @@ def tar_stream(serial: str, dest: Path, st: dict, total: int,
         finally:
             if proc.stdout:
                 proc.stdout.close()
-            proc.wait(timeout=30)
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
             if proc.stderr:
                 proc.stderr.close()
 

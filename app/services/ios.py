@@ -8,10 +8,11 @@ import shutil
 import sqlite3
 import subprocess
 import time
+from contextlib import closing
 from pathlib import Path
 
-from ..db import db
-from .common import APPLE_EPOCH, DATA, REIMAGED, UPLOADS, ZALO_PART, ro_sqlite, tree, write_threads
+from ..db import get_conn
+from .common import APPLE_EPOCH, DATA, REIMAGED, UPLOADS, ro_sqlite, safe_name, tree, vn_time, write_parts, write_threads
 
 _ZALO_TYPE = {
     3: "[Ảnh]", 4: "[Ảnh]", 6: "[Tin nhắn thoại]", 10: "[Sticker]",
@@ -85,12 +86,14 @@ def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, i
     else:
         pw = secrets.token_urlsafe(12)
         if sess_id is not None:  # ghi trước khi bật: lỡ treo giữa chừng vẫn còn mật khẩu để tắt
-            db.sessions.update_one({"id": sess_id}, {"$set": {"backup_password": pw, "backup_encryption": "on"}})
+            with get_conn() as conn:
+                conn.execute("UPDATE sessions SET backup_password=%s, backup_encryption='on' WHERE id=%s", (pw, sess_id))
         st.update(phase="pull", log="Bật mã hoá backup tạm thời — nhập mật mã khoá màn hình trên iPhone nếu máy hỏi…")
         if _idb(serial, "encryption", "on", pw, str(bd)).returncode:
             pw = None
             if sess_id is not None:
-                db.sessions.update_one({"id": sess_id}, {"$set": {"backup_password": None, "backup_encryption": "failed"}})
+                with get_conn() as conn:
+                    conn.execute("UPDATE sessions SET backup_password=NULL, backup_encryption='failed' WHERE id=%s", (sess_id,))
     try:
         st.update(phase="pull", log="Đang backup iPhone (giữ màn hình mở khoá, đã tin tưởng máy này)…", pct=0, files=0, bytes=0)
         has_prev = any(bd.glob("*/Manifest.db"))
@@ -103,7 +106,11 @@ def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, i
         if pw:  # trả máy về như cũ
             off = _idb(serial, "encryption", "off", pw, str(bd))
             if sess_id is not None:
-                db.sessions.update_one({"id": sess_id}, {"$set": {"backup_encryption": "still_on" if off.returncode else "off"}})
+                with get_conn() as conn:
+                    conn.execute(
+                        "UPDATE sessions SET backup_encryption=%s WHERE id=%s",
+                        ("still_on" if off.returncode else "off", sess_id),
+                    )
     try:
         info = subprocess.run(["ideviceinfo", "-u", serial], capture_output=True, text=True, timeout=30).stdout
         if info:
@@ -125,18 +132,20 @@ def reconstruct_files(dest: Path, case: str, device: str) -> int:
     for man in (dest / "_ios_backup").glob("*/Manifest.db"):
         root = man.parent
         if plistlib.loads((root / "Manifest.plist").read_bytes()).get("IsEncrypted"):
-            sess = db.sessions.find_one({"case_name": case, "device": device, "backup_password": {"$ne": None}}, sort=[("id", -1)])
+            with get_conn() as conn:
+                sess = conn.execute(
+                    "SELECT backup_password FROM sessions WHERE case_name=%s AND device=%s "
+                    "AND backup_password IS NOT NULL ORDER BY id DESC LIMIT 1",
+                    (case, device),
+                ).fetchone()
             if not sess:
                 raise RuntimeError("Backup iPhone đã mã hoá nhưng biên bản phiên không có mật khẩu")
             from iphone_backup_decrypt import EncryptedBackup
             n += EncryptedBackup(backup_directory=str(root), passphrase=sess["backup_password"]).extract_files(
                 domain_like='%', output_folder=str(out), preserve_folders=True, domain_subfolders=True) or 0
             continue
-        c = sqlite3.connect(f"file:{man}?mode=ro", uri=True)
-        try:
+        with closing(ro_sqlite(man)) as c:
             rows = c.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags = 1").fetchall()
-        finally:
-            c.close()
         for fid, domain, rel in rows:
             src, rp = root / fid[:2] / fid, Path(domain or "_", rel or fid)
             if rp.is_absolute() or ".." in rp.parts or not src.is_file():
@@ -193,9 +202,8 @@ def export_zalo(dest: Path) -> int:
         rid = tid.removeprefix("group_")
         title = names.get(rid) or (f"Nhóm {rid}" if grp else f"ID {rid}")
         try:
-            c = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
-            rows = c.execute("SELECT SenderId, TimeStamp, MsgType, MsgContent, BinNet, LocalPath FROM ChatContent ORDER BY TimeStamp").fetchall()
-            c.close()
+            with closing(ro_sqlite(dbp)) as c:
+                rows = c.execute("SELECT SenderId, TimeStamp, MsgType, MsgContent, BinNet, LocalPath FROM ChatContent ORDER BY TimeStamp").fetchall()
         except sqlite3.Error:
             continue
         media: dict[str, str] = {}  # tên tệp không đuôi -> đường dẫn, trong thư mục tệp của cuộc chat
@@ -206,7 +214,7 @@ def export_zalo(dest: Path) -> int:
         lines = []
         for sender, ts, mt, text, bn, lp in rows:
             who = "Chủ máy" if str(sender) == me else names.get(str(sender), f"ID {sender}")
-            t = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime((ts or 0) / 1000 + 7 * 3600))  # giờ Việt Nam
+            t = vn_time((ts or 0) / 1000)  # giờ Việt Nam
             body = (text or "").strip()
             if mt != 0 or not body:
                 label = _ZALO_TYPE.get(mt, "")
@@ -222,19 +230,7 @@ def export_zalo(dest: Path) -> int:
         if not lines:
             continue
         total += len(lines)
-        safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", title)[:60]
-        parts, cur, size = [], [], 0
-        for ln in lines:
-            if cur and size + len(ln) > ZALO_PART:
-                parts.append(cur)
-                cur, size = [], 0
-            cur.append(ln)
-            size += len(ln) + 1
-        parts.append(cur)
-        for i, part in enumerate(parts, 1):
-            suf = f"_p{i}" if len(parts) > 1 else ""
-            (out / f"zalo_{safe}_{me}_{tid}{suf}.txt").write_text(
-                "Thời gian | Từ | Tới | Nội dung\n" + "\n".join(part) + "\n", encoding="utf-8")
+        write_parts(out / f"zalo_{safe_name(title)}_{me}_{tid}", "Thời gian | Từ | Tới | Nội dung", lines)
     return total
 
 
@@ -258,32 +254,31 @@ def export_imessage(dest: Path) -> int:
     db_path = dest / "_ios_files/HomeDomain/Library/SMS/sms.db"
     if not db_path.is_file():
         return 0
-    c = ro_sqlite(db_path)
     names = {}
     ab = dest / "_ios_files/HomeDomain/Library/AddressBook/AddressBook.sqlitedb"
     if ab.is_file():
-        a = ro_sqlite(ab)
-        for first, last, org, num in a.execute(
-                "SELECT p.First, p.Last, p.Organization, v.value FROM ABPerson p JOIN ABMultiValue v ON v.record_id = p.ROWID WHERE v.property = 3"):
-            nm = " ".join(x for x in (last, first) if x) or org
-            if nm and num:
-                names[re.sub(r"\D", "", num)[-9:]] = nm
-        a.close()
+        with closing(ro_sqlite(ab)) as a:
+            for first, last, org, num in a.execute(
+                    "SELECT p.First, p.Last, p.Organization, v.value FROM ABPerson p JOIN ABMultiValue v ON v.record_id = p.ROWID WHERE v.property = 3"):
+                nm = " ".join(x for x in (last, first) if x) or org
+                if nm and num:
+                    names[re.sub(r"\D", "", num)[-9:]] = nm
 
     def who(h):
         return names.get(re.sub(r"\D", "", h or "")[-9:], h) if re.search(r"\d{6}", h or "") else (h or "?")
 
     threads: dict = {}
-    for cid, ident, disp, svc, mdate, mine, handle, text, body, att in c.execute("""
-            SELECT ch.ROWID, ch.chat_identifier, ch.display_name, ch.service_name, m.date, m.is_from_me, h.id, m.text,
-                   m.attributedBody, m.cache_has_attachments
-            FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID JOIN chat ch ON ch.ROWID = j.chat_id
-            LEFT JOIN handle h ON h.ROWID = m.handle_id WHERE m.associated_message_type = 0"""):
-        ts = (mdate / 1e9 if mdate > 1e12 else mdate) + APPLE_EPOCH
-        body = (text or _attr_text(body) or "").replace("￼", "").strip() or ("[Tệp đính kèm]" if att else "[Tin trống]")
-        title = disp or who(ident)
-        threads.setdefault((f"{svc}_{cid}", f"{title}"), []).append((ts, "Chủ máy" if mine else who(handle), body))
-    c.close()
+    with closing(ro_sqlite(db_path)) as c:
+        for cid, ident, disp, svc, mdate, mine, handle, text, body, att in c.execute("""
+                SELECT ch.ROWID, ch.chat_identifier, ch.display_name, ch.service_name, m.date, m.is_from_me, h.id, m.text,
+                       m.attributedBody, m.cache_has_attachments
+                FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID JOIN chat ch ON ch.ROWID = j.chat_id
+                LEFT JOIN handle h ON h.ROWID = m.handle_id WHERE m.associated_message_type = 0"""):
+            mdate = mdate or 0
+            ts = (mdate / 1e9 if mdate > 1e12 else mdate) + APPLE_EPOCH
+            body = (text or _attr_text(body) or "").replace("￼", "").strip() or ("[Tệp đính kèm]" if att else "[Tin trống]")
+            title = disp or who(ident)
+            threads.setdefault((f"{svc}_{cid}", f"{title}"), []).append((ts, "Chủ máy" if mine else who(handle), body))
     return write_threads(dest / "_chat/imessage", "imessage", threads)
 
 
@@ -291,23 +286,22 @@ def export_whatsapp(dest: Path) -> int:
     base = dest / "_ios_files/AppDomainGroup-group.net.whatsapp.WhatsApp.shared"
     if not (base / "ChatStorage.sqlite").is_file():
         return 0
-    c = ro_sqlite(base / "ChatStorage.sqlite")
-    push = dict(c.execute("SELECT ZJID, ZPUSHNAME FROM ZWAPROFILEPUSHNAME"))
-    members = {pk: (nm or push.get(jid) or jid) for pk, nm, jid in c.execute("SELECT Z_PK, ZCONTACTNAME, ZMEMBERJID FROM ZWAGROUPMEMBER")}
     kinds = {1: "[Ảnh]", 2: "[Video]", 3: "[Tin nhắn thoại]", 4: "[Danh thiếp]", 5: "[Vị trí]", 7: "[Liên kết]", 8: "[Tệp]", 15: "[Sticker]"}
     threads: dict = {}
-    for sid, partner, jid, mdate, mine, mt, text, member, fromjid, path in c.execute("""
-            SELECT s.Z_PK, s.ZPARTNERNAME, s.ZCONTACTJID, m.ZMESSAGEDATE, m.ZISFROMME, m.ZMESSAGETYPE, m.ZTEXT,
-                   m.ZGROUPMEMBER, m.ZFROMJID, mi.ZMEDIALOCALPATH
-            FROM ZWAMESSAGE m JOIN ZWACHATSESSION s ON s.Z_PK = m.ZCHATSESSION LEFT JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM"""):
-        if mt in (6, 10) and not text:  # sự kiện nhóm / hệ thống không có chữ
-            continue
-        sender = "Chủ máy" if mine else members.get(member) or push.get(fromjid) or partner or fromjid or "?"
-        body = (f"{kinds.get(mt, '')} {text or ''}".strip()) or f"[Loại tin {mt}]"
-        if path and (base / "Message" / path).is_file():
-            body += f" ⟦{base / 'Message' / path}⟧"
-        threads.setdefault((sid, partner or jid or str(sid)), []).append(((mdate or 0) + APPLE_EPOCH, sender, body))
-    c.close()
+    with closing(ro_sqlite(base / "ChatStorage.sqlite")) as c:
+        push = dict(c.execute("SELECT ZJID, ZPUSHNAME FROM ZWAPROFILEPUSHNAME"))
+        members = {pk: (nm or push.get(jid) or jid) for pk, nm, jid in c.execute("SELECT Z_PK, ZCONTACTNAME, ZMEMBERJID FROM ZWAGROUPMEMBER")}
+        for sid, partner, jid, mdate, mine, mt, text, member, fromjid, path in c.execute("""
+                SELECT s.Z_PK, s.ZPARTNERNAME, s.ZCONTACTJID, m.ZMESSAGEDATE, m.ZISFROMME, m.ZMESSAGETYPE, m.ZTEXT,
+                       m.ZGROUPMEMBER, m.ZFROMJID, mi.ZMEDIALOCALPATH
+                FROM ZWAMESSAGE m JOIN ZWACHATSESSION s ON s.Z_PK = m.ZCHATSESSION LEFT JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM"""):
+            if mt in (6, 10) and not text:  # sự kiện nhóm / hệ thống không có chữ
+                continue
+            sender = "Chủ máy" if mine else members.get(member) or push.get(fromjid) or partner or fromjid or "?"
+            body = (f"{kinds.get(mt, '')} {text or ''}".strip()) or f"[Loại tin {mt}]"
+            if path and (base / "Message" / path).is_file():
+                body += f" ⟦{base / 'Message' / path}⟧"
+            threads.setdefault((sid, partner or jid or str(sid)), []).append(((mdate or 0) + APPLE_EPOCH, sender, body))
     return write_threads(dest / "_chat/whatsapp", "whatsapp", threads)
 
 
@@ -336,37 +330,35 @@ def export_wechat(dest: Path) -> int:
     names = {}
     wc = base / "WCDB_Contact.sqlite"
     if wc.is_file() and wc.read_bytes()[:16] == b"SQLite format 3\x00":
-        c = ro_sqlite(wc)
-        cols = [x[1] for x in c.execute("pragma table_info(Friend)")]
-        keep = [x for x in ("userName", "dbContactRemark", "dbContactProfile") if x in cols]
-        if keep and keep[0] == "userName":
-            for row in c.execute(f"SELECT {', '.join(keep)} FROM Friend"):
-                nm = next((_unzstd(v) for v in row[1:] if v), "")
-                if nm:
-                    names[str(row[0])] = names[hashlib.md5(str(row[0]).encode()).hexdigest()] = nm[:60]  # bảng Chat_<md5(userName)>
-        c.close()
+        with closing(ro_sqlite(wc)) as c:
+            cols = [x[1] for x in c.execute("pragma table_info(Friend)")]
+            keep = [x for x in ("userName", "dbContactRemark", "dbContactProfile") if x in cols]
+            if keep and keep[0] == "userName":
+                for row in c.execute(f"SELECT {', '.join(keep)} FROM Friend"):
+                    nm = next((_unzstd(v) for v in row[1:] if v), "")
+                    if nm:
+                        names[str(row[0])] = names[hashlib.md5(str(row[0]).encode()).hexdigest()] = nm[:60]
     threads: dict = {}
     for dbp in sorted(base.glob("message_*.sqlite")):
         with dbp.open("rb") as fh:
             if fh.read(16) != b"SQLite format 3\x00":
                 continue
-        c = ro_sqlite(dbp)
-        tabs = [t for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Chat%' AND name NOT LIKE 'ChatExt%'")]
-        for t in tabs:
-            h = t.removeprefix("Chat_")
-            title = names.get(h) or f"WeChat {h[:8]}"
-            for ctime, des, mtype, msg, mid in c.execute(f'SELECT CreateTime, Des, Type, Message, MesLocalID FROM "{t}" ORDER BY CreateTime'):
-                body = (msg or "").strip() if isinstance(msg, str) else _unzstd(msg)
-                label = _WX_TYPE.get(mtype, f"[Loại tin {mtype}]")
-                if mtype == 34:  # thoại: tệp .aud trong Audio/<md5 cuộc chat>/<MesLocalID>.aud
-                    aud = base.parent / "Audio" / h / f"{mid}.aud"
-                    label += f" ⟦{aud}⟧" if aud.is_file() else ""
-                who = "Chủ máy" if des == 0 else title  # WeChat iOS: Des 0 = mình gửi, 1 = nhận
-                if des == 1 and (m := re.match(r"^([\w-]+):\n", body)):  # nhóm: "wxid_x:\nnội dung"
-                    who, body = names.get(m[1], m[1]), body[m.end():]
-                body = f"{label} {body}".strip() or f"[Loại tin {mtype}]"
-                threads.setdefault((h, title), []).append((ctime or 0, who, body))
-        c.close()
+        with closing(ro_sqlite(dbp)) as c:
+            tabs = [t for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Chat%' AND name NOT LIKE 'ChatExt%'")]
+            for t in tabs:
+                h = t.removeprefix("Chat_")
+                title = names.get(h) or f"WeChat {h[:8]}"
+                for ctime, des, mtype, msg, mid in c.execute(f'SELECT CreateTime, Des, Type, Message, MesLocalID FROM "{t}" ORDER BY CreateTime'):
+                    body = (msg or "").strip() if isinstance(msg, str) else _unzstd(msg)
+                    label = _WX_TYPE.get(mtype, f"[Loại tin {mtype}]")
+                    if mtype == 34:  # thoại: tệp .aud trong Audio/<md5 cuộc chat>/<MesLocalID>.aud
+                        aud = base.parent / "Audio" / h / f"{mid}.aud"
+                        label += f" ⟦{aud}⟧" if aud.is_file() else ""
+                    who = "Chủ máy" if des == 0 else title  # WeChat iOS: Des 0 = mình gửi, 1 = nhận
+                    if des == 1 and (m := re.match(r"^([\w-]+):\n", body)):  # nhóm: "wxid_x:\nnội dung"
+                        who, body = names.get(m[1], m[1]), body[m.end():]
+                    body = f"{label} {body}".strip() or f"[Loại tin {mtype}]"
+                    threads.setdefault((h, title), []).append((ctime or 0, who, body))
     return write_threads(dest / "_chat/wechat", "wechat", threads)
 
 
