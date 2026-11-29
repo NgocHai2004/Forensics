@@ -1,0 +1,385 @@
+"""Android (ADB / AndroidQF-style) device detection and logical acquisition service."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from .common import DATA, PACKAGES, tree, write_text
+
+# Kéo dữ liệu điện thoại qua adb. adb server chạy trên host (giữ USB + uỷ quyền), container nối tới qua ADB_SERVER_SOCKET.
+ADB = os.environ.get("ADB", "adb")
+# Thư mục chung trong bộ nhớ máy; máy không root: nên dùng /sdcard (ảnh, video, tải về, ghi âm, media của app).
+PULL_PATHS = ["/sdcard/"]
+# Kéo song song nhiều luồng adb: adb pull hỏi-đáp từng tệp, hàng chục nghìn tệp nhỏ để USB rảnh giữa các tệp
+PULL_STREAMS = 3
+
+SIM_KEYS = (
+    "gsm.sim.state", "gsm.sim.operator.alpha", "gsm.sim.operator.numeric", "gsm.sim.sim_series",
+    "gsm.sim.iccidi", "gsm.sim.icc_id", "gsm.sim.phone", "gsm.sim.imei", "gsm.sim.meid",
+    "gsm.version.baseband", "gsm.operator.alpha", "persist.sys.oplus.simlockoperator", "sys.carrier_id1",
+)
+
+
+def adb_devices() -> list[dict]:
+    """Liệt kê thiết bị adb đang cắm + trạng thái (device/unauthorized/offline...). Dùng cho cảnh báo lỗi chủ động."""
+    try:
+        out = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    devs = []
+    for line in out.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) >= 2 and parts[0] and parts[1].strip():
+            devs.append({"serial": parts[0], "state": parts[1].strip()})
+    return devs
+
+
+def adb_phone() -> str | None:
+    """Serial của điện thoại đầu tiên đã cho phép gỡ lỗi (state 'device')."""
+    try:
+        out = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in out.splitlines()[1:]:
+        p = line.split()
+        if len(p) >= 2 and p[1] == "device":
+            return p[0]
+    return None
+
+
+def adb_ready(serial: str) -> str | None:
+    """Vì sao adb chưa đọc được máy này (None = sẵn sàng). Máy cắm ở chế độ sạc/MTP không hiện trong adb devices."""
+    st = {x["serial"].lower(): x["state"] for x in adb_devices()}.get(serial.lower())
+    if st == "device":
+        return None
+    if st is None:
+        return "Chưa bật Gỡ lỗi USB trên máy (Cài đặt → Tuỳ chọn nhà phát triển → Gỡ lỗi USB), rồi cắm lại cáp"
+    if st == "unauthorized":
+        return "Mở khoá máy và bấm Cho phép gỡ lỗi USB trên màn hình máy"
+    if st == "offline":
+        return "Máy offline: rút cáp cắm lại, hoặc tắt/bật Gỡ lỗi USB"
+    return f"adb: {st}"
+
+
+def adb_shell(serial: str, cmd: str, timeout: int = 60) -> str:
+    """Chạy lệnh adb shell, trả stdout (rỗng nếu lỗi). Không root, không xóa gì."""
+    try:
+        r = subprocess.run([ADB, "-s", serial, "shell", cmd], capture_output=True, text=True, timeout=timeout)
+        return r.stdout or ""
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def getprop_value(serial: str, key: str) -> str:
+    try:
+        return subprocess.run(
+            [ADB, "-s", serial, "shell", "getprop", key],
+            capture_output=True, text=True, timeout=15,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def sim_props(serial: str) -> dict[str, str]:
+    """Đọc thông tin SIM/IMEI qua getprop (không cần root). ICCID/số máy có thể trống: máy mới giấu."""
+    try:
+        out = subprocess.run([ADB, "-s", serial, "shell", "getprop"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    props: dict[str, str] = {}
+    for line in out.splitlines():
+        if "]: [" not in line:
+            continue
+        k, _, v = line.partition("]: [")
+        k = k.lstrip("[").strip()
+        v = v.rstrip("]").strip()
+        if k in SIM_KEYS and v and v != "ABSENT":
+            props[k] = v
+    return props
+
+
+def estimate_android(serial: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [ADB, "-s", serial, "shell", "du -sk /sdcard/ 2>/dev/null; find /sdcard/ -type f 2>/dev/null | wc -l"],
+        capture_output=True, text=True, timeout=600,
+    )
+
+
+def _units_from_du(out: str) -> list[str]:
+    """Dòng `du -sk` ("KB<TAB>tên") -> tên các mục, lớn trước để các luồng kéo xong gần cùng lúc."""
+    rows = [(int(kb), name) for kb, _, name in (line.partition("\t") for line in out.splitlines()) if kb.isdigit() and name]
+    return [name for _, name in sorted(rows, reverse=True)]
+
+
+def _pull_units(serial: str, dest: Path) -> list[tuple[str, Path]]:
+    """/sdcard chia theo từng mục; Android/ và Android/data/ tách sâu thêm một cấp (ảnh/tệp Zalo, Telegram... nằm ở đó).
+    Hợp các mục = toàn bộ /sdcard như trước. Không liệt kê được -> kéo cả /sdcard một luồng như cũ."""
+    sh = ('cd /sdcard/ && for x in * .[!.]* ..?* Android/* Android/data/*; do case "$x" in Android|Android/data) ;; '
+          '*) [ -e "$x" ] && du -sk "$x";; esac; done 2>/dev/null')
+    try:
+        out = subprocess.run([ADB, "-s", serial, "shell", sh], capture_output=True, text=True, timeout=600).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    return [(f"/sdcard/{n}", dest / "sdcard" / Path(n).parent) for n in _units_from_du(out)] or [("/sdcard/", dest)]
+
+
+def androidqf_collect(serial: str, dest: Path) -> None:
+    """Thu thập dữ liệu hệ thống phong phú như AndroidQF: getprop đầy đủ, settings,
+    danh sách gói, service/process, logcat, bugreport và bảng kê file kèm checksum.
+    Không cần root, không xóa dữ liệu trên máy."""
+    meta = dest / "_aqf"
+    meta.mkdir(exist_ok=True)
+    # 1) Toàn bộ system properties (SIM, IMEI, build, kernel...) -> như getprop.txt của AndroidQF
+    write_text(meta / "getprop.txt", adb_shell(serial, "getprop"))
+    # 2) Cấu hình settings — 3 bảng
+    for table in ("global", "secure", "system"):
+        write_text(meta / f"settings_{table}.txt", adb_shell(serial, f"settings list {table}"))
+    # 3) Danh sách gói đã cài + app thứ ba
+    write_text(meta / "packages.txt", adb_shell(serial, "pm list packages -f"))
+    # 4) Service & process đang chạy
+    write_text(meta / "services.txt", adb_shell(serial, "dumpsys activity services", 120))
+    write_text(meta / "processes.txt", adb_shell(serial, "ps -A -o USER,PID,PPID,NAME"))
+    # 5) logcat — 2000 dòng cuối (tránh file quá lớn)
+    write_text(meta / "logcat.txt", adb_shell(serial, "logcat -d -t 2000", 120))
+    # 6) dumpsys tổng thể (battery, wifi, bluetooth, telephony...)
+    write_text(meta / "dumpsys.txt", adb_shell(serial, "dumpsys", 180))
+    # 7) Danh bạ, Nhật ký cuộc gọi, Thông báo, SMS — nhanh, ưu tiên lấy trước bugreport
+    write_text(meta / "contacts.txt", adb_shell(serial, "content query --uri content://contacts/phones --projection display_name:number"))
+    write_text(meta / "call_log.txt", adb_shell(serial, "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'"))
+    write_text(meta / "notifications.txt", adb_shell(serial, "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120))
+    write_text(meta / "sms.txt", adb_shell(serial, "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120))
+    # 8) files.json — bảng kê file /sdcard (bỏ sha1sum để nhanh)
+    try:
+        out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 5000", 120)
+        rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
+        (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
+        pass
+    # 9) APK của app bên thứ ba — kéo song song 4 luồng
+    apk = meta / "apk"
+    apk.mkdir(exist_ok=True)
+    apks = []
+    for line in adb_shell(serial, "pm list packages -f -3").splitlines():
+        path, _, pkg = line.strip().removeprefix("package:").rpartition("=")
+        if path.endswith(".apk") and re.fullmatch(r"[\w.]+", pkg):
+            apks.append((path, apk / f"{pkg}.apk"))
+    if apks:
+        def _pull_apk(item):
+            try:
+                subprocess.run([ADB, "-s", serial, "pull", item[0], str(item[1])], capture_output=True, timeout=300)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            list(ex.map(_pull_apk, apks))
+    # 10) Bugreport đặt cuối cùng (mất nhiều thời gian nhất)
+    try:
+        subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")], capture_output=True, timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+class _TeeReader:
+    """Đọc 1 lượt từ stream vào tarfile đồng thời ghi song song ra file trên đĩa (tránh đọc/ghi 2 lần)."""
+    def __init__(self, src_f, dst_f):
+        self.src_f, self.dst_f = src_f, dst_f
+
+    def read(self, n=-1):
+        b = self.src_f.read(n)
+        if b:
+            self.dst_f.write(b)
+        return b
+
+
+def tar_stream(serial: str, dest: Path, st: dict, total: int,
+               arc_tf: tarfile.TarFile | None = None) -> tuple[int, int] | None:
+    """Stream tar trực tiếp qua adb exec-out cho /sdcard và thẻ nhớ ngoài (/storage/<UUID> nếu có).
+    Ghi song song ra dest và gói .tar đích trong 1 lượt đọc duy nhất."""
+    try:
+        has_tar = subprocess.run([ADB, "-s", serial, "shell", "command -v tar >/dev/null 2>&1"],
+                                 capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not has_tar:
+        return None
+
+    # Tìm thêm thẻ nhớ ngoài gắn trong máy Android (/storage/<UUID>, bỏ emulated/self)
+    sources: list[tuple[str, str]] = [("/sdcard", "sdcard")]
+    try:
+        vols = subprocess.run([ADB, "-s", serial, "shell", "ls -1 /storage 2>/dev/null"],
+                              capture_output=True, text=True, timeout=10).stdout.splitlines()
+        for v in vols:
+            v = v.strip()
+            if v and v not in ("emulated", "self", "sdcard0"):
+                sources.append((f"/storage/{v}", f"storage/{v}"))
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+    n = s = 0
+    last_ui = time.monotonic()
+    st.update(log="Đang kéo dữ liệu (stream tar qua USB)…")
+    for remote_dir, local_prefix in sources:
+        out_root = dest / local_prefix
+        out_root.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.Popen(
+            [ADB, "-s", serial, "exec-out", f"cd '{remote_dir}' && tar -cf - . 2>/dev/null"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        try:
+            with tarfile.open(fileobj=proc.stdout, mode="r|", bufsize=1 << 20) as tf:
+                for m in tf:
+                    rel = Path(m.name.lstrip("./"))
+                    if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+                        continue
+                    target = out_root / rel
+                    arc_name = f"{local_prefix}/{rel.as_posix()}"
+                    if m.isdir():
+                        target.mkdir(parents=True, exist_ok=True)
+                    elif m.isfile():
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        src_f = tf.extractfile(m)
+                        if src_f is None:
+                            continue
+                        with src_f, target.open("wb") as dst_f:
+                            if arc_tf is not None:
+                                ti = tarfile.TarInfo(name=arc_name)
+                                ti.size, ti.mtime, ti.mode = m.size, m.mtime, m.mode or 0o644
+                                arc_tf.addfile(ti, _TeeReader(src_f, dst_f))
+                            else:
+                                shutil.copyfileobj(src_f, dst_f, 1 << 20)
+                        if m.mtime:
+                            try:
+                                os.utime(target, (m.mtime, m.mtime))
+                            except OSError:
+                                pass
+                        n += 1
+                        s += m.size
+                        now = time.monotonic()
+                        if now - last_ui >= 0.5:
+                            st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
+                            last_ui = now
+        except (tarfile.TarError, OSError):
+            pass
+        finally:
+            if proc.stdout:
+                proc.stdout.close()
+            proc.wait(timeout=30)
+            if proc.stderr:
+                proc.stderr.close()
+
+    if n == 0:
+        return None
+    st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
+    return n, s
+
+
+def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, int, Path | None]:
+    """Thu thập dữ liệu Android qua ADB (sim.txt, /sdcard + thẻ nhớ, _aqf/).
+    Trả (files, bytes, streamed_tar_path_or_None)."""
+    sim = sim_props(serial)
+    if sim:
+        (dest / "sim.txt").write_text("\n".join(f"{k} = {v}" for k, v in sim.items()) + "\n", encoding="utf-8")
+    # Chỉ lấy du -sk để ước lượng %; bỏ find | wc -l để kéo ngay không chờ đếm file
+    out = subprocess.run([ADB, "-s", serial, "shell", "du -sk /sdcard/ 2>/dev/null"],
+                         capture_output=True, text=True, timeout=120).stdout.split()
+    total = int(out[0]) << 10 if out and out[0].isdigit() else 0
+    st.update(phase="pull", total_bytes=total, total_files=0, log="Đang kéo dữ liệu…")
+    base_n, base_s = tree(dest)  # kéo lại vào thư mục có sẵn file: chỉ tính phần mới
+    log = DATA / f"pull-{serial}.log"
+    n = s = 0
+    aqf_err: list = []
+
+    def aqf():  # thu thập hệ thống (getprop/dumpsys/bugreport/contacts/sms/apk) song song với pull
+        try:
+            androidqf_collect(serial, dest)
+        except Exception as e:  # noqa: BLE001 - thu thập phụ không được làm hỏng luồng chính
+            aqf_err.append(str(e)[:120])
+
+    aqf_t = threading.Thread(target=aqf, daemon=True)
+    aqf_t.start()
+
+    # Mở sẵn gói .tar đích để ghi song song trong 1 lượt đọc duy nhất nếu stream tar thành công
+    PACKAGES.mkdir(parents=True, exist_ok=True)
+    safe_case = "".join(c if c.isalnum() or c in "-_" else "_" for c in case)
+    arc_path = PACKAGES / f"{safe_case}-{time.strftime('%Y%m%d-%H%M%S')}.tar"
+    streamed = None
+    raw_arc = arc_tf = None
+    try:
+        raw_arc = arc_path.open("wb", buffering=1 << 20)
+        arc_tf = tarfile.open(fileobj=raw_arc, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20)
+        arc_tf.copybufsize = 1 << 20
+        streamed = tar_stream(serial, dest, st, total, arc_tf)
+        if streamed is None:
+            arc_tf.close(); arc_tf = None
+            raw_arc.close(); raw_arc = None
+            arc_path.unlink(missing_ok=True)
+    except Exception:
+        if arc_tf:
+            try: arc_tf.close()
+            except Exception: pass
+        if raw_arc:
+            try: raw_arc.close()
+            except Exception: pass
+        arc_path.unlink(missing_ok=True)
+        arc_tf = raw_arc = None
+        streamed = None
+
+    if streamed is not None:
+        n, s = streamed
+        last = f"Stream tar hoàn tất ({n:,} tệp)"
+    else:
+        todo, running, rcs = _pull_units(serial, dest), [], []
+        with log.open("w") as lf:  # ghi ra file, không dùng pipe: nhiều dòng lỗi quyền có thể làm đầy pipe và treo adb
+            while todo or running:
+                while todo and len(running) < PULL_STREAMS:
+                    remote, local = todo.pop(0)
+                    local.mkdir(parents=True, exist_ok=True)
+                    running.append(subprocess.Popen([ADB, "-s", serial, "pull", "-a", remote, str(local)],
+                                                    stdout=lf, stderr=subprocess.STDOUT))
+                time.sleep(2)
+                rcs += [p.returncode for p in running if p.poll() is not None]
+                running = [p for p in running if p.returncode is None]
+                n, s = (x - b for x, b in zip(tree(dest), (base_n, base_s)))
+                # du tính theo block nên lệch chút với kích thước thật: giữ 99% tới khi adb xong
+                st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
+        n, s = (x - b for x, b in zip(tree(dest), (base_n, base_s)))
+        last = (log.read_text(errors="replace").strip().splitlines() or [""])[-1][:200]
+        if any(rcs) and not n:  # mã lỗi khác 0 cũng xảy ra khi chỉ vài file bị chặn quyền: chỉ báo lỗi khi không kéo được gì
+            raise RuntimeError(last or "adb pull lỗi")
+
+    # rút cáp giữa chừng: adb lỗi nhưng đã kéo được một phần -> không đóng gói image thiếu như image đủ
+    if subprocess.run([ADB, "-s", serial, "get-state"], capture_output=True, text=True, timeout=15).stdout.strip() != "device":
+        if arc_tf:
+            try: arc_tf.close()
+            except Exception: pass
+        if raw_arc:
+            try: raw_arc.close()
+            except Exception: pass
+        arc_path.unlink(missing_ok=True)
+        raise RuntimeError("Mất kết nối với điện thoại giữa chừng (rút cáp?): cắm lại rồi đóng image lại")
+
+    if aqf_t.is_alive():
+        st.update(phase="pull", pct=100, log="Kéo xong; đang chờ thu thập dữ liệu hệ thống (bugreport)…")
+        aqf_t.join(timeout=900)
+    if aqf_err:
+        st.update(log=f"Kéo xong; thu thập hệ thống bỏ qua: {aqf_err[0]}")
+    n, s = (x - b for x, b in zip(tree(dest), (base_n, base_s)))  # tính cả _aqf
+    st.update(files=n, bytes=s, pct=100, log=last)
+
+    if arc_tf is not None and raw_arc is not None:
+        # Ghi nốt sim.txt và _aqf vào gói .tar đang mở (không phải đọc lại hàng chục GB từ dest/sdcard)
+        for extra in [dest / "sim.txt", *sorted((dest / "_aqf").rglob("*") if (dest / "_aqf").is_dir() else [])]:
+            if extra.is_file():
+                rel = str(extra.relative_to(dest)).replace("\\", "/")
+                arc_tf.add(str(extra), arcname=rel, recursive=False)
+        arc_tf.close()
+        raw_arc.close()
+        return n, s, arc_path
+
+    return n, s, None

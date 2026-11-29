@@ -26,10 +26,11 @@ from pydantic import BaseModel
 
 from . import indexer, llm, packaging, retrieval
 from .db import db, next_id
+from .services import android as android_svc, common as dev_common, ios as ios_svc, records as records_svc, usb as usb_svc
 from pymongo.errors import DuplicateKeyError
 
 app = FastAPI()
-DATA = Path(os.environ.get("MF_DATA", "./data")).resolve()
+DATA = dev_common.DATA
 conn = indexer.init_db(str(DATA / "index.db"))
 db.index_runs.update_many({"status": "running"}, {"$set": {"status": "error", "message": "bị ngắt", "finished_at": indexer.now()}})  # server chết giữa chừng -> không treo 'running'
 DIST = Path(__file__).parent / "static" / "dist"  # build React: cd web && npm run build
@@ -38,8 +39,8 @@ if (DIST / "assets").is_dir():
 lock = threading.Lock()  # ponytail: one global index lock; per-folder locks if parallel scans ever matter
 current_thread = None
 FileId = PathParam(ge=1, le=2**62)
-UPLOADS = DATA / "uploads"
-PACKAGES = DATA / "packages"
+UPLOADS = dev_common.UPLOADS
+PACKAGES = dev_common.PACKAGES
 UPLOAD_MAX = int(os.environ.get("UPLOAD_MAX_MB", "2048")) << 20
 MIN_FREE = 5 << 30  # chừa 5 GB cho SQLite WAL/ollama/docker
 
@@ -397,7 +398,7 @@ def list_devices(case: str):
         if not finished:  # chưa trích xuất xong: báo dữ liệu thô đã thu về để so với phần đã trích xuất
             key = (str(src), d["image_sha256"])
             if key not in _raw_cache:  # trang poll 2s; sau khi đóng image thư mục không đổi tới lúc trích xuất
-                _raw_cache[key] = _tree(src) if src.is_dir() else (0, 0)
+                _raw_cache[key] = dev_common.tree(src) if src.is_dir() else (0, 0)
             d["raw_count"], d["raw_size"] = _raw_cache[key]
     return r
 
@@ -496,33 +497,6 @@ def delete_file(req: FileDelReq):
     return _to_trash([r])
 
 
-# idVendor các hãng điện thoại phổ biến (nhận ở mọi chế độ USB, không cần adb).
-PHONE_VENDORS = {
-    "18d1",  # Google / Android
-    "04e8",  # Samsung
-    "2717",  # Xiaomi
-    "22d9",  # Oppo / Oplus / realme
-    "2d95",  # Vivo
-    "12d1",  # Huawei
-    "2a70",  # OnePlus
-    "05ac",  # Apple
-    "0fce",  # Sony
-    "1004",  # LG
-    "22b8",  # Motorola
-    "0bb4",  # HTC
-    "19d2",  # ZTE
-    "17ef",  # Lenovo
-    "0e8d",  # MediaTek (nhiều máy TQ)
-}
-
-
-def _usb_field(d: Path, name: str) -> str:
-    try:
-        return (d / name).read_text().strip()
-    except OSError:
-        return ""
-
-
 # --- Anh thuc te cua thiet bi: tra model chuan (adb/ideviceinfo) roi query DDG Images, cache xuong disk ---
 import urllib.request
 import urllib.parse
@@ -549,8 +523,7 @@ def _device_query(serial: str, ios: bool, name: str) -> str:
     """Tra ten thuong mai chinh xac (cho query search anh). Tra ve chuoi co the rong."""
     try:
         if ios and serial:  # chỉ hỏi đúng máy; không serial thì không hỏi (sẽ trả nhầm iPhone khác đang cắm)
-            pt = subprocess.run(["ideviceinfo", "-u", serial, "-k", "ProductType"],
-                                capture_output=True, text=True, timeout=30).stdout.strip()
+            pt = ios_svc.product_type(serial)
             if pt in IPAD_PT:
                 return IPAD_PT[pt]
             if pt in IPHONE_PT:
@@ -558,14 +531,9 @@ def _device_query(serial: str, ios: bool, name: str) -> str:
             if pt:
                 return "iPad" if pt.startswith("iPad") else pt
         elif serial:  # Android; iPhone đã rút cáp không được rơi vào đây (adb với serial iPhone -> tên rỗng)
-            def gp(k):
-                try:
-                    return subprocess.run(["adb", "-s", serial, "shell", "getprop", k], capture_output=True, text=True, timeout=15).stdout.strip()
-                except (OSError, subprocess.SubprocessError):
-                    return ""
-            brand = gp("ro.product.brand") or gp("ro.product.manufacturer")
-            model = gp("ro.product.model")
-            res = gp("ro.product.marketname") or _market_name(model) or (brand + " " + model).strip()
+            brand = android_svc.getprop_value(serial, "ro.product.brand") or android_svc.getprop_value(serial, "ro.product.manufacturer")
+            model = android_svc.getprop_value(serial, "ro.product.model")
+            res = android_svc.getprop_value(serial, "ro.product.marketname") or _market_name(model) or (brand + " " + model).strip()
             if res:
                 return res
     except (OSError, subprocess.SubprocessError):
@@ -733,157 +701,15 @@ def device_picture(serial: str = "", ios: bool = False, name: str = ""):
     return Response(content=fp.read_bytes(), media_type=ctype,
                     headers={"Cache-Control": "public, max-age=86400"})
 
-_disk_sig_cache: dict = {}
-
-
-def _disk_sig(block: str, size: int) -> str:
-    """8 ký tự hash của 64 KB đầu thẻ (MBR + boot sector có số serial phân vùng): đổi thẻ khác trong cùng khe -> khác thiết bị."""
-    k = (block, size)
-    if k not in _disk_sig_cache:
-        try:
-            with open(f"/dev/{block}", "rb") as f:  # chỉ đọc
-                _disk_sig_cache[k] = hashlib.sha1(f.read(65536)).hexdigest()[:8]
-        except OSError:
-            return ""  # chưa có quyền / thẻ lỗi: không cache, lần sau thử lại
-    return _disk_sig_cache[k]
-
-
-def _blk_size(b: Path) -> int:
-    try:
-        return int((b / "size").read_text()) * 512
-    except (OSError, ValueError):
-        return 0
-
-
-def _usb_disk_items(d: Path, name: str, serial: str, usb_id: str) -> list:
-    """Ổ khối của thiết bị USB lưu trữ: USB/ổ cứng 1 mục; đầu đọc thẻ mỗi khe 1 mục (khe trống size 0)."""
-    real = str(d.resolve()) + "/"
-    blocks = [b for b in sorted(Path("/sys/block").glob("sd*")) if str((b / "device").resolve()).startswith(real)]
-    out = []
-    for b in blocks or [None]:
-        size = _blk_size(b) if b else 0
-        if not size and b:
-            for k in [k for k in _disk_sig_cache if k[0] == b.name]:
-                _disk_sig_cache.pop(k)  # rút thẻ: quên chữ ký cũ
-        lun = (b / "device").resolve().name.rsplit(":", 1)[-1] if b else "0"
-        card = bool(b) and _usb_field(b, "removable") == "1"
-        sig = _disk_sig(b.name, size) if card and size else ""
-        gb = f"{size / 1e9:.0f} GB" if size else ""
-        slot = f" · khe {int(lun) + 1}" if len(blocks) > 1 and lun.isdigit() else ""
-        label = (f"Thẻ nhớ {gb}" if size else "Đầu đọc thẻ (trống)") + slot if card else f"{name} {gb}".strip()
-        out.append({"type": "hdd", "name": label[:60], "model": name[:60] or None,
-                    "serial": f"{serial or usb_id}:L{lun}" + (f":{sig}" if sig else ""), "usb_id": usb_id,
-                    "ios": False, "adb": None, "block": b.name if b else None, "size": size})
-    return out
-
-
-def _mmc_items() -> list:
-    """Khe thẻ SD gắn trong máy chủ (mmcblk): thẻ có số serial riêng (CID)."""
-    out = []
-    for b in sorted(Path("/sys/block").glob("mmcblk*")):
-        if "boot" in b.name or "rpmb" in b.name:
-            continue
-        size = _blk_size(b)
-        cid = _usb_field(b / "device", "serial") or b.name
-        out.append({"type": "hdd", "name": f"Thẻ nhớ {_usb_field(b / 'device', 'name')} {size / 1e9:.0f} GB".replace("  ", " ")[:60],
-                    "model": _usb_field(b / "device", "name") or None, "serial": f"mmc:{cid}", "usb_id": None,
-                    "ios": False, "adb": None, "block": b.name, "size": size})
-    return out
-
-
-def _disk_of(serial: str | None):
-    """Ổ USB / thẻ nhớ đang cắm có serial này (None nếu là điện thoại hoặc đã rút)."""
-    return next((x for x in usb_devices()["items"] if x["type"] == "hdd" and x["serial"] == serial and x.get("block")), None)
-
-
 @app.get("/api/usb")
 def usb_devices():
     """Thiết bị USB đang cắm trên máy chủ, đọc /sys (không cần adb). Chỉ trả điện thoại và ổ lưu trữ để tự điền form."""
-    root = Path("/sys/bus/usb/devices")
-    out = []
-    adb_state = {x["serial"].lower(): x["state"] for x in _adb_devices()}  # serial adb thường = serial USB
-    for d in sorted(root.glob("*")):
-        if ":" in d.name or not (d / "idVendor").exists():
-            continue  # bỏ interface, chỉ lấy node thiết bị
-        if _usb_field(d, "bDeviceClass") == "09":
-            continue  # hub
-        vendor = _usb_field(d, "idVendor").lower()
-        iface = {_usb_field(i, "bInterfaceClass") for i in d.glob(f"{d.name}:*")}
-        if "08" in iface:
-            dtype = "hdd"  # mass storage: USB/ổ cứng
-        elif vendor in PHONE_VENDORS or "06" in iface:
-            dtype = "phone"  # vendor điện thoại, hoặc MTP/PTP
-        else:
-            continue  # webcam, bluetooth, bàn phím, RGB...
-        product, maker = _usb_field(d, "product"), _usb_field(d, "manufacturer")
-        serial = _usb_field(d, "serial")
-        name = product or maker or f"USB {vendor}"
-        if maker and product and maker.split()[0].lower() not in product.lower():
-            name = f"{maker} {product}"
-        if dtype == "hdd":
-            out += _usb_disk_items(d, name.strip(), serial, f"{vendor}:{_usb_field(d, 'idProduct')}")
-            continue
-        out.append({"type": dtype, "name": name.strip()[:60], "model": product.strip()[:60] or None,
-                    "serial": serial[:40] or None, "usb_id": f"{vendor}:{_usb_field(d, 'idProduct')}",
-                    "ios": vendor == "05ac",
-                    # adb: device = đã bật gỡ lỗi USB và cho phép; unauthorized = chờ bấm Cho phép trên máy;
-                    # None = chỉ sạc/MTP, chưa bật gỡ lỗi USB (không đọc được gì qua adb)
-                    "adb": adb_state.get(serial.lower()) if dtype == "phone" else None})
-    return {"items": out + _mmc_items()}
+    return usb_svc.list_usb_devices(android_svc.adb_devices())
 
 
-# Kéo dữ liệu điện thoại qua adb. adb server chạy trên host (giữ USB + uỷ quyền), container nối tới qua ADB_SERVER_SOCKET.
-ADB = os.environ.get("ADB", "adb")
-# Thư mục chung trong bộ nhớ máy; máy không root: nên dùng /sdcard (ảnh, video, tải về, ghi âm, media của app).
-PULL_PATHS = ["/sdcard/"]
-# Kéo song song nhiều luồng adb: adb pull hỏi-đáp từng tệp, hàng chục nghìn tệp nhỏ để USB rảnh giữa các tệp
-PULL_STREAMS = 3
-
-
-def _units_from_du(out: str) -> list[str]:
-    """Dòng `du -sk` ("KB<TAB>tên") -> tên các mục, lớn trước để các luồng kéo xong gần cùng lúc."""
-    rows = [(int(kb), name) for kb, _, name in (line.partition("\t") for line in out.splitlines()) if kb.isdigit() and name]
-    return [name for _, name in sorted(rows, reverse=True)]
-
-
-def _pull_units(serial: str, dest: Path) -> list[tuple[str, Path]]:
-    """/sdcard chia theo từng mục; Android/ và Android/data/ tách sâu thêm một cấp (ảnh/tệp Zalo, Telegram... nằm ở đó).
-    Hợp các mục = toàn bộ /sdcard như trước. Không liệt kê được -> kéo cả /sdcard một luồng như cũ."""
-    sh = ('cd /sdcard/ && for x in * .[!.]* ..?* Android/* Android/data/*; do case "$x" in Android|Android/data) ;; '
-          '*) [ -e "$x" ] && du -sk "$x";; esac; done 2>/dev/null')
-    try:
-        out = subprocess.run([ADB, "-s", serial, "shell", sh], capture_output=True, text=True, timeout=600).stdout
-    except (OSError, subprocess.SubprocessError):
-        out = ""
-    return [(f"/sdcard/{n}", dest / "sdcard" / Path(n).parent) for n in _units_from_du(out)] or [("/sdcard/", dest)]
-# Trạng thái kéo theo từng thiết bị (key = vụ án/thiết bị) để nhiều máy chạy song song; serial chỉ cần khi đóng image.
-# stage: new (chưa) -> imaging (đang đóng image) -> imaged (đã gói+hash) -> extracting (đang trích) -> done
-# phase: count -> pull -> package -> index (đi qua các bước trong 1 stage)
-_pull_lock = threading.Lock()
-pull_states: dict[str, dict] = {}
-
-
-def _dev_state(case: str, device: str) -> dict:
-    with _pull_lock:
-        return pull_states.setdefault(f"{case}/{device}", {
-            "running": False, "case": case, "device": device, "serial": None, "stage": "new",
-            "phase": None, "files": 0, "total_files": 0, "bytes": 0, "total_bytes": 0,
-            "pct": 0, "done": False, "error": None, "log": "", "image_sha256": None, "image_name": None,
-        })
-
-
-def _all_states() -> dict[str, dict]:
-    with _pull_lock:
-        return {k: dict(v) for k, v in pull_states.items()}
-
-
-def _claim(case: str, device: str, serial: str | None = None):
-    """Giữ chỗ trước khi chạy luồng: bấm 2 lần không được 2 luồng ghi chung một thư mục / kéo cùng một máy."""
-    st = _dev_state(case, device)
-    with _pull_lock:
-        if st["running"] or (serial and any(s["running"] and s["serial"] == serial for s in pull_states.values())):
-            raise HTTPException(409, "thiết bị đang chạy, chờ xong")
-        st["running"] = True
+_dev_state = dev_common.dev_state
+_all_states = dev_common.all_states
+_claim = dev_common.claim
 
 
 class ImageReq(BaseModel):
@@ -895,151 +721,6 @@ class PullReq(BaseModel):
     case: str
     device: str
     serial: str | None = None
-
-
-def _adb_devices() -> list[dict]:
-    """Liệt kê thiết bị adb đang cắm + trạng thái (device/unauthorized/offline...). Dùng cho cảnh báo lỗi chủ động."""
-    try:
-        out = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
-    devs = []
-    for line in out.splitlines()[1:]:
-        parts = line.split()
-        if len(parts) >= 2 and parts[0] and parts[1].strip():
-            devs.append({"serial": parts[0], "state": parts[1].strip()})
-    return devs
-
-
-def _adb_phone() -> str | None:
-    """Serial của điện thoại đầu tiên đã cho phép gỡ lỗi (state 'device')."""
-    try:
-        out = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    for line in out.splitlines()[1:]:
-        p = line.split()
-        if len(p) >= 2 and p[1] == "device":
-            return p[0]
-    return None
-
-
-_SIM_KEYS = ("gsm.sim.state", "gsm.sim.operator.alpha", "gsm.sim.operator.numeric", "gsm.sim.sim_series",
-             "gsm.sim.iccidi", "gsm.sim.icc_id", "gsm.sim.phone", "gsm.sim.imei", "gsm.sim.meid",
-             "gsm.version.baseband", "gsm.operator.alpha", "persist.sys.oplus.simlockoperator", "sys.carrier_id1")
-
-
-def _sim_props(serial: str) -> dict[str, str]:
-    """Đọc thông tin SIM/IMEI qua getprop (không cần root). ICCID/số máy có thể trống: máy mới giấu."""
-    try:
-        out = subprocess.run([ADB, "-s", serial, "shell", "getprop"],
-                             capture_output=True, text=True, timeout=20).stdout
-    except (OSError, subprocess.SubprocessError):
-        return {}
-    props: dict[str, str] = {}
-    for line in out.splitlines():
-        if "]: [" not in line:
-            continue
-        k, _, v = line.partition("]: [")
-        k = k.lstrip("[").strip()
-        v = v.rstrip("]").strip()
-        if k in _SIM_KEYS and v and v != "ABSENT":
-            props[k] = v
-    return props
-
-
-def _tree(p: Path) -> tuple[int, int]:
-    """(số file, tổng byte) trong thư mục; đo lại liên tục để tính % khi adb đang ghi."""
-    n = s = 0
-    for root, _, fs in os.walk(p):
-        for f in fs:
-            try:
-                s += os.lstat(os.path.join(root, f)).st_size
-                n += 1
-            except OSError:
-                pass
-    return n, s
-
-
-def _adb_shell(serial: str, cmd: str, timeout: int = 60) -> str:
-    """Chạy lệnh adb shell, trả stdout (rỗng nếu lỗi). Không root, không xóa gì."""
-    try:
-        r = subprocess.run([ADB, "-s", serial, "shell", cmd],
-                           capture_output=True, text=True, timeout=timeout)
-        return r.stdout or ""
-    except (OSError, subprocess.SubprocessError):
-        return ""
-
-
-def _androidqf_collect(serial: str, dest: Path):
-    """Thu thập dữ liệu hệ thống phong phú như AndroidQF: getprop đầy đủ, settings,
-    danh sách gói, service/process, logcat, bugreport và bảng kê file kèm checksum.
-    Không cần root, không xóa dữ liệu trên máy."""
-    meta = dest / "_aqf"
-    meta.mkdir(exist_ok=True)
-    # 1) Toàn bộ system properties (SIM, IMEI, build, kernel...) -> như getprop.txt của AndroidQF
-    _write(meta / "getprop.txt", _adb_shell(serial, "getprop"))
-    # 2) Cấu hình settings — 3 bảng
-    for table in ("global", "secure", "system"):
-        _write(meta / f"settings_{table}.txt", _adb_shell(serial, f"settings list {table}"))
-    # 3) Danh sách gói đã cài + app thứ ba
-    _write(meta / "packages.txt", _adb_shell(serial, "pm list packages -f"))
-    # 4) Service & process đang chạy
-    _write(meta / "services.txt", _adb_shell(serial, "dumpsys activity services", 120))
-    _write(meta / "processes.txt", _adb_shell(serial, "ps -A -o USER,PID,PPID,NAME"))
-    # 5) logcat — 2000 dòng cuối (tránh file quá lớn)
-    _write(meta / "logcat.txt", _adb_shell(serial, "logcat -d -t 2000", 120))
-    # 6) dumpsys tổng thể (battery, wifi, bluetooth, telephony...)
-    _write(meta / "dumpsys.txt", _adb_shell(serial, "dumpsys", 180))
-    # 7) Danh bạ, Nhật ký cuộc gọi, Thông báo, SMS — nhanh, ưu tiên lấy trước bugreport
-    _write(meta / "contacts.txt", _adb_shell(serial, "content query --uri content://contacts/phones --projection display_name:number"))
-    _write(meta / "call_log.txt", _adb_shell(serial, "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'"))
-    _write(meta / "notifications.txt", _adb_shell(serial, "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120))
-    _write(meta / "sms.txt", _adb_shell(serial, "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120))
-    # 8) files.json — bảng kê file /sdcard (bỏ sha1sum để nhanh)
-    try:
-        out = _adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 5000", 120)
-        rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
-        (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
-    except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
-        pass
-    # 9) APK của app bên thứ ba — kéo song song 4 luồng
-    apk = meta / "apk"
-    apk.mkdir(exist_ok=True)
-    apks = []
-    for line in _adb_shell(serial, "pm list packages -f -3").splitlines():
-        path, _, pkg = line.strip().removeprefix("package:").rpartition("=")
-        if path.endswith(".apk") and re.fullmatch(r"[\w.]+", pkg):
-            apks.append((path, apk / f"{pkg}.apk"))
-    if apks:
-        def _pull_apk(item):
-            try:
-                subprocess.run([ADB, "-s", serial, "pull", item[0], str(item[1])], capture_output=True, timeout=300)
-            except (OSError, subprocess.SubprocessError):
-                pass
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            list(ex.map(_pull_apk, apks))
-    # 10) Bugreport đặt cuối cùng (mất nhiều thời gian nhất)
-    try:
-        subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")],
-                       capture_output=True, timeout=300)
-    except (OSError, subprocess.SubprocessError):
-        pass
-
-
-def _write(p: Path, text: str):
-    if text.strip():
-        p.write_text(text, encoding="utf-8")
-
-
-def _is_ios(serial: str) -> bool:
-    """Thiết bị có phải iPhone/iPad (có trong idevice_id - libimobiledevice)."""
-    try:
-        out = subprocess.run(["idevice_id", "-l"], capture_output=True, text=True, timeout=15).stdout
-    except (OSError, subprocess.SubprocessError):
-        return False
-    tgt = serial.upper().replace("-", "")
-    return any(tgt in s.upper().replace("-", "") for s in out.split())
 
 
 def _parse_estimate(ios: bool, out: str) -> dict:
@@ -1056,663 +737,31 @@ def _parse_estimate(ios: bool, out: str) -> dict:
 _est_cache: dict = {}  # shortcut: theo serial, không hết hạn; dữ liệu máy đổi nhiều thì thêm TTL
 
 
-def _adb_ready(serial: str) -> str | None:
-    """Vì sao adb chưa đọc được máy này (None = sẵn sàng). Máy cắm ở chế độ sạc/MTP không hiện trong adb devices."""
-    st = {x["serial"].lower(): x["state"] for x in _adb_devices()}.get(serial.lower())
-    if st == "device":
-        return None
-    if st is None:
-        return "Chưa bật Gỡ lỗi USB trên máy (Cài đặt → Tuỳ chọn nhà phát triển → Gỡ lỗi USB), rồi cắm lại cáp"
-    if st == "unauthorized":
-        return "Mở khoá máy và bấm Cho phép gỡ lỗi USB trên màn hình máy"
-    if st == "offline":
-        return "Máy offline: rút cáp cắm lại, hoặc tắt/bật Gỡ lỗi USB"
-    return f"adb: {st}"
-
-
 @app.get("/api/device/estimate")
 def device_estimate(serial: str):
     """Dự kiến dữ liệu lấy được từ máy đang cắm, trước khi đóng image."""
     if serial in _est_cache:
         return _est_cache[serial]
-    if disk := _disk_of(serial):  # ổ USB / thẻ nhớ: chỉ phần đang dùng (không chép vùng trống)
+    if disk := usb_svc.disk_of(serial, android_svc.adb_devices()):  # ổ USB / thẻ nhớ: chỉ phần đang dùng (không chép vùng trống)
         if not disk["size"]:
             raise HTTPException(503, "Khe chưa có thẻ nhớ")
-        _est_cache[serial] = r = {"bytes": _disk_used(f"/dev/{disk['block']}", disk["size"]), "files": None}
+        _est_cache[serial] = r = {"bytes": usb_svc.disk_used(f"/dev/{disk['block']}", disk["size"]), "files": None}
         return r
-    ios = _is_ios(serial)
+    ios = ios_svc.is_ios(serial)
     if not ios:
-        why = _adb_ready(serial)
+        why = android_svc.adb_ready(serial)
         if why:
             raise HTTPException(503, why)
     try:
-        cmd = (["ideviceinfo", "-u", serial, "-q", "com.apple.disk_usage"] if ios else
-               [ADB, "-s", serial, "shell", "du -sk /sdcard/ 2>/dev/null; find /sdcard/ -type f 2>/dev/null | wc -l"])
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        r = ios_svc.estimate_ios(serial) if ios else android_svc.estimate_android(serial)
     except (OSError, subprocess.SubprocessError) as e:
-        raise HTTPException(503, _short_err(str(e)))
+        raise HTTPException(503, dev_common.short_err(str(e)))
     if r.returncode:
-        raise HTTPException(503, _short_err(r.stderr or r.stdout))
+        raise HTTPException(503, dev_common.short_err(r.stderr or r.stdout))
     est = _parse_estimate(ios, r.stdout)
     if est["bytes"]:
         _est_cache[serial] = est
     return est
-
-
-def _short_err(e: str) -> str:
-    """Lỗi adb/idevice thô -> câu ngắn cho người dùng; lỗi lạ giữ nguyên."""
-    low = e.lower()
-    if "unauthorized" in low:
-        return "Chưa cho phép gỡ lỗi USB trên thiết bị"
-    if any(k in low for k in ("not found", "offline", "no devices", "no device", "device not", "closed")):
-        return "Không kết nối được thiết bị"
-    return e[:300]
-
-
-_REIMAGED: set = set()
-
-
-def _ios_fresh(dest: Path) -> None:
-    """Cắm lại máy: backup cũ (chưa mã hoá) chuyển sang DATA/.old (giữ làm chứng cứ, không index),
-    xoá cây tên thật để dựng lại từ backup mới; _extract_worker dọn index của các thư mục này."""
-    bd = dest / "_ios_backup"
-    if not (bd.is_dir() and any(bd.iterdir())):
-        return
-    old = DATA / ".old" / dest.relative_to(UPLOADS) / f"ios_backup_{time.strftime('%Y%m%d-%H%M%S')}"
-    old.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(bd), str(old))
-    for d in ("_ios_files", "_chat", "_records", "_ios_crash"):
-        p = dest / d
-        if p.exists():
-            shutil.rmtree(p)
-    _REIMAGED.add(str(dest))
-    print(f"backup cũ -> {old}")
-
-
-def _idb(serial: str, *args: str, timeout: int = 180) -> subprocess.CompletedProcess:
-    return subprocess.run(["idevicebackup2", "-u", serial, *args], capture_output=True, text=True, timeout=timeout)
-
-
-def _ios_collect(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, int]:
-    """iPhone: iTunes backup đầy đủ qua idevicebackup2 (không jailbreak, không xoá gì trên máy).
-    Bật mã hoá backup tạm thời để có thêm Keychain/Safari/Health, backup xong tắt lại; mật khẩu ghi vào biên bản phiên.
-    Kèm crash report (-k: giữ nguyên bản trên máy)."""
-    _ios_fresh(dest)
-    bd = dest / "_ios_backup"
-    bd.mkdir(parents=True, exist_ok=True)
-    pw = None
-    will = subprocess.run(["ideviceinfo", "-u", serial, "-q", "com.apple.mobile.backup", "-k", "WillEncrypt"],
-                          capture_output=True, text=True, timeout=30).stdout.strip()
-    if will == "true":
-        st.update(log="Máy đã có mật khẩu backup của chủ máy: backup sẽ mã hoá bằng mật khẩu đó, cần hỏi chủ máy để giải mã")
-    else:
-        pw = secrets.token_urlsafe(12)
-        if sess_id is not None:  # ghi trước khi bật: lỡ treo giữa chừng vẫn còn mật khẩu để tắt
-            db.sessions.update_one({"id": sess_id}, {"$set": {"backup_password": pw, "backup_encryption": "on"}})
-        st.update(phase="pull", log="Bật mã hoá backup tạm thời — nhập mật mã khoá màn hình trên iPhone nếu máy hỏi…")
-        if _idb(serial, "encryption", "on", pw, str(bd)).returncode:
-            pw = None
-            if sess_id is not None:
-                db.sessions.update_one({"id": sess_id}, {"$set": {"backup_password": None, "backup_encryption": "failed"}})
-    try:
-        st.update(phase="pull", log="Đang backup iPhone (giữ màn hình mở khoá, đã tin tưởng máy này)…", pct=0, files=0, bytes=0)
-        has_prev = any(bd.glob("*/Manifest.db"))
-        cmd_ios = ["idevicebackup2", "-u", serial, "backup", *([] if has_prev else ["--full"]), str(bd)]
-        r = subprocess.run(cmd_ios,
-                           capture_output=True, text=True, timeout=9000)
-        tail = " ".join((r.stdout or "").strip().splitlines()[-12:]) or (r.stderr or "")[:200]
-        if r.returncode:
-            raise RuntimeError(f"idevicebackup2 lỗi ({r.returncode}): {tail}")
-    finally:
-        if pw:  # trả máy về như cũ
-            off = _idb(serial, "encryption", "off", pw, str(bd))
-            if sess_id is not None:
-                db.sessions.update_one({"id": sess_id}, {"$set": {"backup_encryption": "still_on" if off.returncode else "off"}})
-    try:
-        info = subprocess.run(["ideviceinfo", "-u", serial], capture_output=True, text=True, timeout=30).stdout
-        if info:
-            (dest / "_ios_info.txt").write_text(info, encoding="utf-8")
-        st.update(log="Đang lấy crash report (giữ nguyên trên máy)…")
-        (dest / "_ios_crash").mkdir(exist_ok=True)
-        subprocess.run(["idevicecrashreport", "-u", serial, "-k", str(dest / "_ios_crash")], capture_output=True, timeout=600)
-    except (OSError, subprocess.SubprocessError):
-        pass
-    n, s = _tree(dest)
-    st.update(phase="pull", files=n, bytes=s, pct=100, log=f"iPhone backup xong: {n} file, {s} bytes")
-    return n, s
-
-
-def _nska(raw: bytes) -> dict:
-    """Giải NSKeyedArchiver (plist Zalo lưu bạn bè/nhóm) -> dict khoá -> giá trị chuỗi/số."""
-    d = plistlib.loads(raw)
-    objs = d["$objects"]
-    root = objs[d["$top"]["root"].data]
-    return {k: objs[v.data] if isinstance(v, plistlib.UID) else v for k, v in root.items() if k != "$class"}
-
-
-_ZALO_TYPE = {3: "[Ảnh]", 4: "[Ảnh]", 6: "[Tin nhắn thoại]", 10: "[Sticker]", 12: "[Liên kết]", 18: "[Vị trí]",
-              19: "[Video]", 22: "[Tệp]", 32: "[Danh thiếp]", 33: "[Danh thiếp]"}
-_ZALO_PART = 45000  # < indexer.MAX_TEXT: mỗi phần hiện đủ trên trang vụ án; tìm kiếm vẫn trên toàn bộ chunk
-
-
-def _zalo_export(dest: Path) -> int:
-    """Zalo iOS (backup có chat_dbs/<tài khoản>/<cuộc chat>.db, bảng ChatContent): xuất mỗi cuộc chat ra
-    _chat/zalo/zalo_<tên>.txt dạng 'thời gian | người gửi | cuộc chat | nội dung' để index + hiện thành hội thoại.
-    Chỉ đọc (mode=ro) trên bản sao trong _ios_files. Trả số tin nhắn."""
-    z = dest / "_ios_files" / "AppDomain-vn.com.vng.zingalo" / "Documents" / "chat_dbs"
-    if not z.is_dir():
-        return 0
-    names: dict[str, str] = {}  # id bạn bè / nhóm -> tên
-    for g in ("zfriends", "zgroups"):
-        for p in (dest / "_ios_files").glob(f"AppDomainGroup-group.{g}.vn.com.vng.zingalo/Library/Preferences/*.plist"):
-            for k, v in plistlib.loads(p.read_bytes()).items():
-                try:
-                    o = _nska(v) if isinstance(v, bytes) else {}
-                except Exception:  # noqa: BLE001 - mục hỏng: bỏ qua, dùng ID
-                    continue
-                nid = str(o.get("zaloId") or o.get("zaloid") or o.get("groupid") or k.rsplit("_", 1)[-1])
-                nm = o.get("contactName") or o.get("displayName") or o.get("groupName") or o.get("aliasname")
-                if isinstance(nm, str) and nm.strip():
-                    names[nid] = nm.strip()
-    out = dest / "_chat" / "zalo"
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    total = 0
-    for dbp in sorted(z.glob("*/*.db")):
-        me, tid = dbp.parent.name, dbp.stem
-        grp = tid.startswith("group_")
-        rid = tid.removeprefix("group_")
-        title = names.get(rid) or (f"Nhóm {rid}" if grp else f"ID {rid}")
-        try:
-            c = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
-            rows = c.execute("SELECT SenderId, TimeStamp, MsgType, MsgContent, BinNet, LocalPath FROM ChatContent ORDER BY TimeStamp").fetchall()
-            c.close()
-        except sqlite3.Error:
-            continue
-        media: dict[str, str] = {}  # tên tệp không đuôi -> đường dẫn, trong thư mục tệp của cuộc chat
-        for d in {z.parent / me / rid, z.parent / me / tid}:
-            for p in d.rglob("*") if d.is_dir() else ():
-                if p.is_file():
-                    media.setdefault(p.name.split(".")[0], str(p))
-        lines = []
-        for sender, ts, mt, text, bn, lp in rows:
-            who = "Chủ máy" if str(sender) == me else names.get(str(sender), f"ID {sender}")
-            t = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime((ts or 0) / 1000 + 7 * 3600))  # giờ Việt Nam
-            body = (text or "").strip()
-            if mt != 0 or not body:
-                label = _ZALO_TYPE.get(mt, "")
-                if mt == 18 and bn:
-                    m = re.search(rb'"latitude":([-\d.]+),"longitude":([-\d.]+)', bn)
-                    label += f" {float(m[1]):.6f}, {float(m[2]):.6f}" if m else ""
-                body = f"{label} {body}".strip() or f"[Loại tin {mt}]"
-                hit = next((media[t.decode()] for t in re.findall(rb"1[0-9A-Z]{8}_[0-9A-Z]{6}", bn or b"") if t.decode() in media),
-                           media.get(Path(lp).name.split(".")[0]) if lp else None)
-                if hit:
-                    body += f" ⟦{hit}⟧"
-            lines.append(f"{t} | {who} | {title} | {' '.join(body.split())}")
-        if not lines:
-            continue
-        total += len(lines)
-        safe = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", title)[:60]
-        parts, cur, size = [], [], 0
-        for ln in lines:
-            if cur and size + len(ln) > _ZALO_PART:
-                parts.append(cur)
-                cur, size = [], 0
-            cur.append(ln)
-            size += len(ln) + 1
-        parts.append(cur)
-        for i, part in enumerate(parts, 1):
-            suf = f"_p{i}" if len(parts) > 1 else ""
-            (out / f"zalo_{safe}_{me}_{tid}{suf}.txt").write_text(
-                "Thời gian | Từ | Tới | Nội dung\n" + "\n".join(part) + "\n", encoding="utf-8")
-    return total
-
-
-# ---- Bộ đọc CSDL app/hệ thống -> tệp văn bản trong _chat/<app>/ (hội thoại) và _records/ (danh bạ, cuộc gọi, ghi chú).
-# Cùng định dạng 'Thời gian | Từ | Tới | Nội dung' như _zalo_export để trang vụ án hiện thành khung chat.
-_APPLE_EPOCH = 978307200  # 2001-01-01 UTC
-
-
-def _vn(ts: float) -> str:
-    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(ts + 7 * 3600))
-
-
-def _ro(p: Path):
-    return sqlite3.connect(f"file:{p}?mode=ro", uri=True)
-
-
-def _safe(s: str) -> str:
-    return re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", s)[:60]
-
-
-def _write_parts(stem: Path, header: str, lines: list) -> None:
-    """Ghi stem.txt, quá ~45.000 ký tự thì stem_p1.txt, stem_p2.txt… (index chỉ giữ 50.000 ký tự mỗi tệp)."""
-    parts, cur, size = [], [], 0
-    for ln in lines:
-        if cur and size + len(ln) > _ZALO_PART:
-            parts.append(cur)
-            cur, size = [], 0
-        cur.append(ln)
-        size += len(ln) + 1
-    parts.append(cur)
-    for i, part in enumerate(parts, 1):
-        (stem.parent / f"{stem.name}{f'_p{i}' if len(parts) > 1 else ''}.txt").write_text(
-            header + "\n" + "\n".join(part) + "\n", encoding="utf-8")
-
-
-def _write_threads(out: Path, app: str, threads: dict) -> int:
-    """threads: {(khoá, tiêu đề): [(ts, người gửi, nội dung)]} -> mỗi hội thoại 1+ tệp."""
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    total = 0
-    for (key, title), msgs in threads.items():
-        lines = [f"{_vn(ts)} | {who} | {title} | {' '.join(str(body).split())}" for ts, who, body in sorted(msgs, key=lambda m: m[0])]
-        if lines:
-            total += len(lines)
-            _write_parts(out / f"{app}_{_safe(title)}_{_safe(str(key))}", "Thời gian | Từ | Tới | Nội dung", lines)
-    return total
-
-
-def _attr_text(blob: bytes | None) -> str:
-    """iMessage iOS 16+: chữ nằm trong attributedBody (typedstream) khi cột text rỗng."""
-    if not blob:
-        return ""
-    i = blob.find(b"NSString")
-    if i < 0:
-        return ""
-    j = blob.find(b"+", i)
-    if j < 0:
-        return ""
-    n, k = blob[j + 1], j + 2
-    if n == 0x81:
-        n, k = int.from_bytes(blob[k:k + 2], "little"), k + 2
-    return blob[k:k + n].decode("utf-8", "replace")
-
-
-def _imessage_export(dest: Path) -> int:
-    db = dest / "_ios_files/HomeDomain/Library/SMS/sms.db"
-    if not db.is_file():
-        return 0
-    c = _ro(db)
-    names = {}
-    ab = dest / "_ios_files/HomeDomain/Library/AddressBook/AddressBook.sqlitedb"
-    if ab.is_file():
-        a = _ro(ab)
-        for first, last, org, num in a.execute(
-                "SELECT p.First, p.Last, p.Organization, v.value FROM ABPerson p JOIN ABMultiValue v ON v.record_id = p.ROWID WHERE v.property = 3"):
-            nm = " ".join(x for x in (last, first) if x) or org
-            if nm and num:
-                names[re.sub(r"\D", "", num)[-9:]] = nm
-        a.close()
-
-    def who(h):
-        return names.get(re.sub(r"\D", "", h or "")[-9:], h) if re.search(r"\d{6}", h or "") else (h or "?")
-    threads: dict = {}
-    for cid, ident, disp, svc, mdate, mine, handle, text, body, att in c.execute("""
-            SELECT ch.ROWID, ch.chat_identifier, ch.display_name, ch.service_name, m.date, m.is_from_me, h.id, m.text,
-                   m.attributedBody, m.cache_has_attachments
-            FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID JOIN chat ch ON ch.ROWID = j.chat_id
-            LEFT JOIN handle h ON h.ROWID = m.handle_id WHERE m.associated_message_type = 0"""):
-        ts = (mdate / 1e9 if mdate > 1e12 else mdate) + _APPLE_EPOCH
-        body = (text or _attr_text(body) or "").replace("￼", "").strip() or ("[Tệp đính kèm]" if att else "[Tin trống]")
-        title = disp or who(ident)
-        threads.setdefault((f"{svc}_{cid}", f"{title}"), []).append((ts, "Chủ máy" if mine else who(handle), body))
-    c.close()
-    return _write_threads(dest / "_chat/imessage", "imessage", threads)
-
-
-def _whatsapp_export(dest: Path) -> int:
-    base = dest / "_ios_files/AppDomainGroup-group.net.whatsapp.WhatsApp.shared"
-    if not (base / "ChatStorage.sqlite").is_file():
-        return 0
-    c = _ro(base / "ChatStorage.sqlite")
-    push = dict(c.execute("SELECT ZJID, ZPUSHNAME FROM ZWAPROFILEPUSHNAME"))
-    members = {pk: (nm or push.get(jid) or jid) for pk, nm, jid in c.execute("SELECT Z_PK, ZCONTACTNAME, ZMEMBERJID FROM ZWAGROUPMEMBER")}
-    kinds = {1: "[Ảnh]", 2: "[Video]", 3: "[Tin nhắn thoại]", 4: "[Danh thiếp]", 5: "[Vị trí]", 7: "[Liên kết]", 8: "[Tệp]", 15: "[Sticker]"}
-    threads: dict = {}
-    for sid, partner, jid, mdate, mine, mt, text, member, fromjid, path in c.execute("""
-            SELECT s.Z_PK, s.ZPARTNERNAME, s.ZCONTACTJID, m.ZMESSAGEDATE, m.ZISFROMME, m.ZMESSAGETYPE, m.ZTEXT,
-                   m.ZGROUPMEMBER, m.ZFROMJID, mi.ZMEDIALOCALPATH
-            FROM ZWAMESSAGE m JOIN ZWACHATSESSION s ON s.Z_PK = m.ZCHATSESSION LEFT JOIN ZWAMEDIAITEM mi ON mi.Z_PK = m.ZMEDIAITEM"""):
-        if mt in (6, 10) and not text:  # sự kiện nhóm / hệ thống không có chữ
-            continue
-        sender = "Chủ máy" if mine else members.get(member) or push.get(fromjid) or partner or fromjid or "?"
-        body = (f"{kinds.get(mt, '')} {text or ''}".strip()) or f"[Loại tin {mt}]"
-        if path and (base / "Message" / path).is_file():
-            body += f" ⟦{base / 'Message' / path}⟧"
-        threads.setdefault((sid, partner or jid or str(sid)), []).append(((mdate or 0) + _APPLE_EPOCH, sender, body))
-    c.close()
-    return _write_threads(dest / "_chat/whatsapp", "whatsapp", threads)
-
-
-_WX_TYPE = {1: "", 3: "[Ảnh]", 34: "[Tin nhắn thoại]", 43: "[Video]", 47: "[Sticker]", 49: "[Chia sẻ]",
-            10000: "", 10002: "[Thông báo]"}
-
-
-def _unzstd(blob) -> str:
-    """WeChat iOS nén nội dung tin ảnh/video/link/sticker bằng zstd (28 b5 2f fd). Trả đoạn chữ đọc được dài nhất."""
-    if isinstance(blob, str):
-        return blob
-    b = bytes(blob or b"")
-    if b[:4] == b"\x28\xb5\x2f\xfd":
-        try:
-            import zstandard
-            b = zstandard.ZstdDecompressor().decompress(b, max_output_size=1 << 20)
-        except Exception:  # noqa: BLE001 - WeChat nén bằng từ điển riêng nằm trong app, backup không có
-            return "[Nội dung nén, cần từ điển WeChat]"
-    txt = b.decode("utf-8", "replace")
-    runs = re.findall(r"[^\x00-\x08\x0e-\x1f�]{3,}", txt)  # bỏ rác nhị phân, giữ đoạn chữ
-    return max(runs, key=len).strip() if runs else ""
-
-
-def _wechat_export(dest: Path) -> int:
-    """WeChat iOS: Documents/<tài khoản>/DB/message_*.sqlite, mỗi cuộc chat một bảng Chat_<mã>.
-    Chữ, ảnh/video/sticker/link (giải nén zstd), tin thoại (.aud) — chỉ đọc."""
-    base = next(iter((dest / "_ios_files").glob("AppDomain-com.tencent.xin/Documents/*/DB")), None)
-    if base is None or not list(base.glob("message_*.sqlite")):
-        return 0
-    names = {}
-    wc = base / "WCDB_Contact.sqlite"
-    if wc.is_file() and wc.read_bytes()[:16] == b"SQLite format 3\x00":
-        c = _ro(wc)
-        cols = [x[1] for x in c.execute("pragma table_info(Friend)")]
-        keep = [x for x in ("userName", "dbContactRemark", "dbContactProfile") if x in cols]
-        if keep and keep[0] == "userName":
-            for row in c.execute(f"SELECT {', '.join(keep)} FROM Friend"):
-                nm = next((_unzstd(v) for v in row[1:] if v), "")
-                if nm:
-                    names[str(row[0])] = names[hashlib.md5(str(row[0]).encode()).hexdigest()] = nm[:60]  # bảng Chat_<md5(userName)>
-        c.close()
-    threads: dict = {}
-    for dbp in sorted(base.glob("message_*.sqlite")):
-        with dbp.open("rb") as fh:
-            if fh.read(16) != b"SQLite format 3\x00":
-                continue
-        c = _ro(dbp)
-        tabs = [t for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'Chat%' AND name NOT LIKE 'ChatExt%'")]
-        for t in tabs:
-            h = t.removeprefix("Chat_")
-            title = names.get(h) or f"WeChat {h[:8]}"
-            for ctime, des, mtype, msg, mid in c.execute(f'SELECT CreateTime, Des, Type, Message, MesLocalID FROM "{t}" ORDER BY CreateTime'):
-                body = (msg or "").strip() if isinstance(msg, str) else _unzstd(msg)
-                label = _WX_TYPE.get(mtype, f"[Loại tin {mtype}]")
-                if mtype == 34:  # thoại: tệp .aud trong Audio/<md5 cuộc chat>/<MesLocalID>.aud
-                    aud = base.parent / "Audio" / h / f"{mid}.aud"
-                    label += f" ⟦{aud}⟧" if aud.is_file() else ""
-                who = "Chủ máy" if des == 0 else title  # WeChat iOS: Des 0 = mình gửi, 1 = nhận
-                if des == 1 and (m := re.match(r"^([\w-]+):\n", body)):  # nhóm: "wxid_x:\nnội dung"
-                    who, body = names.get(m[1], m[1]), body[m.end():]
-                body = f"{label} {body}".strip() or f"[Loại tin {mtype}]"
-                threads.setdefault((h, title), []).append((ctime or 0, who, body))
-        c.close()
-    return _write_threads(dest / "_chat/wechat", "wechat", threads)
-
-
-def _records_export(dest: Path) -> int:
-    """Danh bạ (iOS AddressBook / Android contacts.txt), cuộc gọi (Android call_log.txt), ghi chú (iOS Notes)
-    -> _records/danh_ba.txt, cuoc_goi.txt, ghi_chu/*.txt (định dạng mà trang vụ án đã đọc được)."""
-    out = dest / "_records"
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir()
-    n = 0
-    rows = []
-    ab = dest / "_ios_files/HomeDomain/Library/AddressBook/AddressBook.sqlitedb"
-    if ab.is_file():
-        a = _ro(ab)
-        people: dict = {}
-        for pid, first, last, org, prop, val in a.execute(
-                "SELECT p.ROWID, p.First, p.Last, p.Organization, v.property, v.value FROM ABPerson p "
-                "LEFT JOIN ABMultiValue v ON v.record_id = p.ROWID"):
-            e = people.setdefault(pid, [" ".join(x for x in (last, first) if x) or org or "?", [], []])
-            if prop == 3 and val:
-                e[1].append(val)
-            elif prop == 4 and val:
-                e[2].append(val)
-        a.close()
-        rows += [f"{nm} | {', '.join(ph)} | {', '.join(em)}" for nm, ph, em in people.values()]
-    aqf = dest / "_aqf/contacts.txt"
-    if aqf.is_file():
-        for m in re.finditer(r"display_name=(.*?), number=(.*)", aqf.read_text(errors="replace")):
-            rows.append(f"{m[1].strip()} | {m[2].strip()} | ")
-    if rows:
-        _write_parts(out / "danh_ba", "Tên | Số điện thoại | Email", rows)
-        n += len(rows)
-    calls = []
-    cl = dest / "_aqf/call_log.txt"
-    if cl.is_file():
-        kind = {"1": "gọi đến", "2": "gọi đi", "3": "nhỡ", "4": "thư thoại", "5": "từ chối", "6": "chặn"}
-        for m in re.finditer(r"date=(\d+), number=(.*?), type=(\d+), duration=(\d+), name=(.*)", cl.read_text(errors="replace")):
-            nm = m[5].strip()
-            who_ = f"{nm} ({m[2]})" if nm and nm != "NULL" else m[2]
-            calls.append(f"{_vn(int(m[1]) / 1000)} | {who_} | {kind.get(m[3], m[3])} | {m[4]}")
-    if calls:
-        _write_parts(out / "cuoc_goi", "Thời gian | Số | Hướng | Thời lượng", calls)
-        n += len(calls)
-    ns = dest / "_ios_files/AppDomainGroup-group.com.apple.notes/NoteStore.sqlite"
-    if ns.is_file():
-        import gzip
-        c = _ro(ns)
-        (out / "ghi_chu").mkdir()
-        for pk, title, mod, data in c.execute(
-                "SELECT o.Z_PK, o.ZTITLE1, o.ZMODIFICATIONDATE1, d.ZDATA FROM ZICCLOUDSYNCINGOBJECT o "
-                "JOIN ZICNOTEDATA d ON d.ZNOTE = o.Z_PK WHERE d.ZDATA IS NOT NULL AND COALESCE(o.ZISPASSWORDPROTECTED, 0) = 0"):
-            try:
-                raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
-            except OSError:
-                continue
-            # protobuf Note: lấy đoạn chữ UTF-8 dài nhất trong bản ghi là đủ để đọc + tìm kiếm
-            txt = max(re.findall(rb"[^\x00-\x08\x0e-\x1f]{2,}", raw), key=len, default=b"").decode("utf-8", "replace")
-            (out / "ghi_chu" / f"ghi_chu_{pk}_{_safe(title or 'Không tên')}.txt").write_text(
-                f"{title or ''}\nSửa lần cuối: {_vn((mod or 0) + _APPLE_EPOCH)}\n\n{txt.strip()}\n", encoding="utf-8")
-            n += 1
-        c.close()
-    return n
-
-
-def _ios_files(dest: Path, case: str, device: str) -> int:
-    """Backup iPhone lưu file theo hash: dựng lại cây _ios_files/<domain>/<relativePath> để index có tên thật.
-    Backup thường -> hardlink (không tốn chỗ, giữ mtime); backup mã hoá -> giải mã bằng mật khẩu trong biên bản phiên."""
-    out, n = dest / "_ios_files", 0
-    for man in (dest / "_ios_backup").glob("*/Manifest.db"):
-        root = man.parent
-        if plistlib.loads((root / "Manifest.plist").read_bytes()).get("IsEncrypted"):
-            sess = db.sessions.find_one({"case_name": case, "device": device, "backup_password": {"$ne": None}}, sort=[("id", -1)])
-            if not sess:
-                raise RuntimeError("Backup iPhone đã mã hoá nhưng biên bản phiên không có mật khẩu")
-            from iphone_backup_decrypt import EncryptedBackup
-            n += EncryptedBackup(backup_directory=str(root), passphrase=sess["backup_password"]).extract_files(
-                domain_like='%', output_folder=str(out), preserve_folders=True, domain_subfolders=True) or 0
-            continue
-        c = sqlite3.connect(f"file:{man}?mode=ro", uri=True)
-        try:
-            rows = c.execute("SELECT fileID, domain, relativePath FROM Files WHERE flags = 1").fetchall()
-        finally:
-            c.close()
-        for fid, domain, rel in rows:
-            src, rp = root / fid[:2] / fid, Path(domain or "_", rel or fid)
-            if rp.is_absolute() or ".." in rp.parts or not src.is_file():
-                continue
-            tgt = out / rp
-            try:
-                tgt.parent.mkdir(parents=True, exist_ok=True)
-                if not tgt.exists():
-                    try:
-                        os.link(src, tgt)
-                    except OSError:
-                        shutil.copy2(src, tgt)
-                n += 1
-            except OSError:  # trùng tên file/thư mục trong cây gốc: bỏ file đó, bản hash vẫn còn trong _ios_backup
-                pass
-    return n
-
-
-_MMLS_ROW = re.compile(r"^\d+:\s+\d+(?::\d+)?\s+(\d+)\s+\d+\s+(\d+)\s+(.*)$")  # slot DOS "000:001" / GPT "000"
-
-
-def _disk_parts(src: str, size: int) -> list:
-    """Phân vùng trên ổ (mmls): [(offset sector, số byte)]; không có bảng phân vùng -> cả ổ là 1 hệ tệp.
-    shortcut: coi sector = 512 B; ổ 4Kn cần đọc dòng "Units are in" của mmls."""
-    r = subprocess.run(["mmls", src], capture_output=True, text=True, timeout=300)
-    rows = (_MMLS_ROW.match(l.strip()) for l in r.stdout.splitlines())
-    return [(m[1], int(m[2]) * 512) for m in rows if m] or [(None, size)]
-
-
-def _disk_used(src: str, size: int) -> int:
-    """Byte đang dùng trên ổ, không mount: fsstat từng phân vùng = tổng - trống.
-    shortcut: chỉ ext2/3/4 và FAT32 có số trống; hệ tệp khác (exFAT, NTFS...) tính cả phân vùng, cần chính xác thì đọc bitmap."""
-    used = 0
-    for off, length in _disk_parts(src, size):
-        out = subprocess.run(["fsstat", *(["-o", off] if off else []), src], capture_output=True, text=True, timeout=120).stdout
-        for keys in (("Block Range", "Free Blocks", "Block Size"),  # ext2/3/4
-                     ("Total Range", "Free Sector Count (FS Info)", "Sector Size")):  # FAT32
-            ms = [re.search(rf"^{re.escape(k)}:\s*(?:\d+ - )?(\d+)", out, re.M) for k in keys]
-            if all(ms):
-                end, free, unit = (int(x[1]) for x in ms)
-                used += (end + 1 - free) * unit
-                break
-        else:
-            used += length
-    return used
-
-
-def _disk_collect(disk: dict, dest: Path, st: dict) -> tuple[int, int]:
-    """Ổ USB / thẻ nhớ: chỉ lấy tệp, không chép vùng trống. The Sleuth Kit đọc thẳng /dev/<ổ> (O_RDONLY, không mount):
-    mỗi phân vùng -> _disk_files/p<n>/, -e: cả tệp đã xoá còn metadata. Sau đó đóng gói tar + SHA-256 như điện thoại.
-    Không có bản nguyên khối (.dd) nên về sau không carving vùng trống được."""
-    src = f"/dev/{disk['block']}"
-    subprocess.run(["blockdev", "--setro", src], capture_output=True)  # có quyền thì khoá ghi thêm ở kernel
-    parts, total = _disk_parts(src, disk["size"]), _disk_used(src, disk["size"])
-    out = dest / "_disk_files"
-    if out.exists():
-        shutil.rmtree(out)  # lần trước lỗi giữa chừng: lấy lại từ đầu
-    st.update(phase="pull", total_bytes=total, total_files=0, log="Đang lấy tệp trên ổ (không chép vùng trống)…")
-    stop = threading.Event()
-
-    def watch():
-        while not stop.wait(2):
-            n, s = _tree(out)
-            st.update(files=n, bytes=s, pct=min(99, s * 100 // total) if total else 0,
-                      log=f"Đang lấy tệp: {s / 2**30:.1f} / ~{total / 2**30:.1f} GB")
-    threading.Thread(target=watch, daemon=True).start()
-    try:
-        def _recover_part(item):
-            i, (off, _) = item
-            d = out / f"p{i}"
-            d.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["tsk_recover", "-e", *(["-o", off] if off else []), src, str(d)], capture_output=True, timeout=6 * 3600)
-        with ThreadPoolExecutor(max_workers=min(4, max(1, len(parts)))) as ex:
-            list(ex.map(_recover_part, enumerate(parts, 1)))
-    finally:
-        stop.set()
-    if not Path(src).exists():
-        raise RuntimeError("Ổ / thẻ nhớ bị rút giữa chừng: cắm lại rồi đóng image lại")
-    n, s = _tree(out)
-    if not n:
-        raise RuntimeError("Không lấy được tệp nào: ổ trống hoặc hệ tệp không hỗ trợ")
-    info = {"device": src, "name": disk["name"], "model": disk.get("model"), "serial": disk["serial"], "size": disk["size"],
-            "used_estimate": total, "partitions": [{"offset_sector": o, "bytes": b} for o, b in parts],
-            "method": "tsk_recover -e từng phân vùng: tệp hiện có + tệp đã xoá còn metadata; không chép vùng trống",
-            "created_at": indexer.now()}
-    (dest / "_disk_info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
-    return n, s
-
-
-class _TeeReader:
-    """Đọc 1 lượt từ stream vào tarfile đồng thời ghi song song ra file trên đĩa (tránh đọc/ghi 2 lần)."""
-    def __init__(self, src_f, dst_f):
-        self.src_f, self.dst_f = src_f, dst_f
-
-    def read(self, n=-1):
-        b = self.src_f.read(n)
-        if b:
-            self.dst_f.write(b)
-        return b
-
-
-def _android_tar_stream(serial: str, dest: Path, st: dict, total: int,
-                        arc_tf: tarfile.TarFile | None = None) -> tuple[int, int] | None:
-    """Stream tar trực tiếp qua adb exec-out cho /sdcard và thẻ nhớ ngoài (/storage/<UUID> nếu có).
-    Ghi song song ra dest và gói .tar đích trong 1 lượt đọc duy nhất."""
-    try:
-        has_tar = subprocess.run([ADB, "-s", serial, "shell", "command -v tar >/dev/null 2>&1"],
-                                 capture_output=True, timeout=10).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if not has_tar:
-        return None
-
-    # Tìm thêm thẻ nhớ ngoài gắn trong máy Android (/storage/<UUID>, bỏ emulated/self)
-    sources: list[tuple[str, str]] = [("/sdcard", "sdcard")]
-    try:
-        vols = subprocess.run([ADB, "-s", serial, "shell", "ls -1 /storage 2>/dev/null"],
-                              capture_output=True, text=True, timeout=10).stdout.splitlines()
-        for v in vols:
-            v = v.strip()
-            if v and v not in ("emulated", "self", "sdcard0"):
-                sources.append((f"/storage/{v}", f"storage/{v}"))
-    except (OSError, subprocess.SubprocessError):
-        pass
-
-    n = s = 0
-    last_ui = time.monotonic()
-    st.update(log="Đang kéo dữ liệu (stream tar qua USB)…")
-    for remote_dir, local_prefix in sources:
-        out_root = dest / local_prefix
-        out_root.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.Popen(
-            [ADB, "-s", serial, "exec-out", f"cd '{remote_dir}' && tar -cf - . 2>/dev/null"],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-        try:
-            with tarfile.open(fileobj=proc.stdout, mode="r|", bufsize=1 << 20) as tf:
-                for m in tf:
-                    rel = Path(m.name.lstrip("./"))
-                    if not rel.parts or rel.is_absolute() or ".." in rel.parts:
-                        continue
-                    target = out_root / rel
-                    arc_name = f"{local_prefix}/{rel.as_posix()}"
-                    if m.isdir():
-                        target.mkdir(parents=True, exist_ok=True)
-                    elif m.isfile():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        src_f = tf.extractfile(m)
-                        if src_f is None:
-                            continue
-                        with src_f, target.open("wb") as dst_f:
-                            if arc_tf is not None:
-                                ti = tarfile.TarInfo(name=arc_name)
-                                ti.size, ti.mtime, ti.mode = m.size, m.mtime, m.mode or 0o644
-                                arc_tf.addfile(ti, _TeeReader(src_f, dst_f))
-                            else:
-                                shutil.copyfileobj(src_f, dst_f, 1 << 20)
-                        if m.mtime:
-                            try:
-                                os.utime(target, (m.mtime, m.mtime))
-                            except OSError:
-                                pass
-                        n += 1
-                        s += m.size
-                        now = time.monotonic()
-                        if now - last_ui >= 0.5:
-                            st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
-                            last_ui = now
-        except (tarfile.TarError, OSError):
-            pass
-        finally:
-            if proc.stdout:
-                proc.stdout.close()
-            proc.wait(timeout=30)
-            if proc.stderr:
-                proc.stderr.close()
-
-    if n == 0:
-        return None
-    st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
-    return n, s
 
 
 def _acquire_worker(serial: str, case: str, device: str, dest: Path):
@@ -1727,117 +776,22 @@ def _acquire_worker(serial: str, case: str, device: str, dest: Path):
         sess_id = next_id("sessions")
         db.sessions.insert_one({"id": sess_id, "case_name": case, "device": device, "operator": None, "started_at": indexer.now(),
                                 "finished_at": None, "files": 0, "bytes": 0, "status": "running", "error": None})
-        if disk := _disk_of(serial):  # ổ USB / thẻ nhớ: chỉ lấy tệp (không chép vùng trống), đóng gói tar như điện thoại
-            n, s = _disk_collect(disk, dest, st)
-        elif _is_ios(serial):
-            n, s = _ios_collect(serial, dest, st, sess_id)
+        if disk := usb_svc.disk_of(serial, android_svc.adb_devices()):  # ổ USB / thẻ nhớ: chỉ lấy tệp (không chép vùng trống), đóng gói tar như điện thoại
+            n, s = usb_svc.collect_disk(disk, dest, st)
+        elif ios_svc.is_ios(serial):
+            n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
         else:
-            sim = _sim_props(serial)
-            if sim:
-                (dest / "sim.txt").write_text("\n".join(f"{k} = {v}" for k, v in sim.items()) + "\n", encoding="utf-8")
-            # Chỉ lấy du -sk để ước lượng %; bỏ find | wc -l để kéo ngay không chờ đếm file
-            out = subprocess.run([ADB, "-s", serial, "shell", "du -sk /sdcard/ 2>/dev/null"],
-                                 capture_output=True, text=True, timeout=120).stdout.split()
-            total = int(out[0]) << 10 if out and out[0].isdigit() else 0
-            st.update(phase="pull", total_bytes=total, total_files=0, log="Đang kéo dữ liệu…")
-            base_n, base_s = _tree(dest)  # kéo lại vào thư mục có sẵn file: chỉ tính phần mới
-            log = DATA / f"pull-{serial}.log"
-            n = s = 0
-            aqf_err: list = []
-
-            def aqf():  # thu thập hệ thống (getprop/dumpsys/bugreport/contacts/sms/apk) song song với pull
-                try:
-                    _androidqf_collect(serial, dest)
-                except Exception as e:  # noqa: BLE001 - thu thập phụ không được làm hỏng luồng chính
-                    aqf_err.append(str(e)[:120])
-            aqf_t = threading.Thread(target=aqf, daemon=True)
-            aqf_t.start()
-
-            # Mở sẵn gói .tar đích để ghi song song trong 1 lượt đọc duy nhất nếu stream tar thành công
-            PACKAGES.mkdir(parents=True, exist_ok=True)
-            safe_case = "".join(c if c.isalnum() or c in "-_" else "_" for c in case)
-            arc_path = PACKAGES / f"{safe_case}-{time.strftime('%Y%m%d-%H%M%S')}.tar"
-            streamed = None
-            raw_arc = arc_tf = None
-            try:
-                raw_arc = arc_path.open("wb", buffering=1 << 20)
-                arc_tf = tarfile.open(fileobj=raw_arc, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20)
-                arc_tf.copybufsize = 1 << 20
-                streamed = _android_tar_stream(serial, dest, st, total, arc_tf)
-                if streamed is None:
-                    arc_tf.close(); arc_tf = None
-                    raw_arc.close(); raw_arc = None
-                    arc_path.unlink(missing_ok=True)
-            except Exception:
-                if arc_tf:
-                    try: arc_tf.close()
-                    except Exception: pass
-                if raw_arc:
-                    try: raw_arc.close()
-                    except Exception: pass
-                arc_path.unlink(missing_ok=True)
-                arc_tf = raw_arc = None
-                streamed = None
-
-            if streamed is not None:
-                n, s = streamed
-                last = f"Stream tar hoàn tất ({n:,} tệp)"
-            else:
-                todo, running, rcs = _pull_units(serial, dest), [], []
-                with log.open("w") as lf:  # ghi ra file, không dùng pipe: nhiều dòng lỗi quyền có thể làm đầy pipe và treo adb
-                    while todo or running:
-                        while todo and len(running) < PULL_STREAMS:
-                            remote, local = todo.pop(0)
-                            local.mkdir(parents=True, exist_ok=True)
-                            running.append(subprocess.Popen([ADB, "-s", serial, "pull", "-a", remote, str(local)],
-                                                            stdout=lf, stderr=subprocess.STDOUT))
-                        time.sleep(2)
-                        rcs += [p.returncode for p in running if p.poll() is not None]
-                        running = [p for p in running if p.returncode is None]
-                        n, s = (x - b for x, b in zip(_tree(dest), (base_n, base_s)))
-                        # du tính theo block nên lệch chút với kích thước thật: giữ 99% tới khi adb xong
-                        st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
-                n, s = (x - b for x, b in zip(_tree(dest), (base_n, base_s)))
-                last = (log.read_text(errors="replace").strip().splitlines() or [""])[-1][:200]
-                if any(rcs) and not n:  # mã lỗi khác 0 cũng xảy ra khi chỉ vài file bị chặn quyền: chỉ báo lỗi khi không kéo được gì
-                    raise RuntimeError(last or "adb pull lỗi")
-            # rút cáp giữa chừng: adb lỗi nhưng đã kéo được một phần -> không đóng gói image thiếu như image đủ
-            if subprocess.run([ADB, "-s", serial, "get-state"], capture_output=True, text=True, timeout=15).stdout.strip() != "device":
-                if arc_tf:
-                    try: arc_tf.close()
-                    except Exception: pass
-                if raw_arc:
-                    try: raw_arc.close()
-                    except Exception: pass
-                arc_path.unlink(missing_ok=True)
-                raise RuntimeError("Mất kết nối với điện thoại giữa chừng (rút cáp?): cắm lại rồi đóng image lại")
-            if aqf_t.is_alive():
-                st.update(phase="pull", pct=100, log="Kéo xong; đang chờ thu thập dữ liệu hệ thống (bugreport)…")
-                aqf_t.join(timeout=900)
-            if aqf_err:
-                st.update(log=f"Kéo xong; thu thập hệ thống bỏ qua: {aqf_err[0]}")
-            n, s = (x - b for x, b in zip(_tree(dest), (base_n, base_s)))  # tính cả _aqf
-            st.update(files=n, bytes=s, pct=100, log=last)
-
-            if arc_tf is not None and raw_arc is not None:
-                # Ghi nốt sim.txt và _aqf vào gói .tar đang mở (không phải đọc lại hàng chục GB từ dest/sdcard)
-                for extra in [dest / "sim.txt", *sorted((dest / "_aqf").rglob("*") if (dest / "_aqf").is_dir() else [])]:
-                    if extra.is_file():
-                        rel = str(extra.relative_to(dest)).replace("\\", "/")
-                        arc_tf.add(str(extra), arcname=rel, recursive=False)
-                arc_tf.close()
-                raw_arc.close()
+            n, s, arc_path = android_svc.collect_android(serial, case, dest, st)
+            if arc_path is not None:
                 row_id = next_id("packages")
-                arc = arc_path
                 db.packages.insert_one({
-                    "id": row_id, "case_name": case, "source": str(dest), "name": arc.name,
-                    "size": arc.stat().st_size, "sha256": "", "status": "done", "error": None,
-                    "log": f"Xong (stream): {arc.name} ({arc.stat().st_size:,} bytes)", "created_at": indexer.now(),
+                    "id": row_id, "case_name": case, "source": str(dest), "name": arc_path.name,
+                    "size": arc_path.stat().st_size, "sha256": "", "status": "done", "error": None,
+                    "log": f"Xong (stream): {arc_path.name} ({arc_path.stat().st_size:,} bytes)", "created_at": indexer.now(),
                 })
-                pkg = db.packages.find_one({"id": row_id})
                 st.update(stage="imaged", phase=None, running=False, done=True, pct=100,
-                          image_sha256="", image_name=arc.name,
-                          log=f"Đã đóng image: {arc.name} ({arc.stat().st_size:,} bytes)")
+                          image_sha256="", image_name=arc_path.name,
+                          log=f"Đã đóng image: {arc_path.name} ({arc_path.stat().st_size:,} bytes)")
                 if sess_id is not None:
                     db.sessions.update_one({"id": sess_id}, {"$set": {"status": "done", "bytes": s, "finished_at": indexer.now()}})
                 return
@@ -1856,7 +810,7 @@ def _acquire_worker(serial: str, case: str, device: str, dest: Path):
         if sess_id is not None:
             db.sessions.update_one({"id": sess_id}, {"$set": {"status": "done", "bytes": s, "finished_at": indexer.now()}})
     except Exception as e:  # noqa: BLE001
-        msg = _short_err(str(e))
+        msg = dev_common.short_err(str(e))
         st.update(running=False, phase=None, stage="new", error=msg, log=f"Lỗi: {msg[:200]}")
         if sess_id is not None:
             db.sessions.update_one({"id": sess_id}, {"$set": {"status": "error", "error": str(e)[:200], "finished_at": indexer.now()}})
@@ -1873,20 +827,16 @@ def _extract_worker(case: str, device: str, dest: Path):
                       log=f"Đang trích xuất {done:,}/{total:,} tệp…")
         if (dest / "_ios_backup").is_dir():
             st.update(log="Đang dựng lại tên tệp iPhone từ Manifest.db…")
-            _ios_files(dest, case, device)
+            ios_svc.reconstruct_files(dest, case, device)
             st.update(log="Đang đọc tin nhắn Zalo, iMessage, WhatsApp…")
-            for fn in (_zalo_export, _imessage_export, _whatsapp_export, _wechat_export):
-                try:
-                    fn(dest)
-                except Exception as e:  # noqa: BLE001 - một bộ đọc lỗi không chặn trích xuất
-                    print(f"{fn.__name__} lỗi: {e}")
+            ios_svc.export_chats(dest)
             c = _rconn()  # bỏ bản index cũ theo tên hash (indexer giờ bỏ qua _ios_backup)
             like = f"{dest}/_ios_backup/%"
             c.execute("DELETE FROM chunks WHERE file_id IN (SELECT id FROM files WHERE path LIKE ?)", (like,))
             c.execute("DELETE FROM files WHERE path LIKE ?", (like,))
             c.commit()
-        if str(dest) in _REIMAGED:  # thu thập lại: bỏ index cũ của các thư mục vừa dựng lại
-            _REIMAGED.discard(str(dest))
+        if str(dest) in dev_common.REIMAGED:  # thu thập lại: bỏ index cũ của các thư mục vừa dựng lại
+            dev_common.REIMAGED.discard(str(dest))
             c = _rconn()
             for d in ("_ios_files", "_chat", "_records"):
                 like = f"{dest}/{d}/%"
@@ -1894,9 +844,9 @@ def _extract_worker(case: str, device: str, dest: Path):
                 c.execute("DELETE FROM files WHERE path LIKE ?", (like,))
             c.commit()
         try:  # danh bạ / cuộc gọi / ghi chú: cả iPhone và Android (_aqf)
-            _records_export(dest)
+            records_svc.export_records(dest)
         except Exception as e:  # noqa: BLE001
-            print(f"_records_export lỗi: {e}")
+            print(f"export_records lỗi: {e}")
         # giai đoạn 1 (không AI): hash, metadata, ảnh thu nhỏ, văn bản -> xem chứng cứ được ngay; AI chạy nền (_ai_loop)
         indexer.scan(str(dest), str(DATA), progress, case, device, ai=False)
         st.update(stage="done", phase=None, running=False, done=True, pct=100, log="Đã trích xuất xong; AI phân tích chạy nền")
@@ -1941,7 +891,7 @@ def _start_ai_loop():
 @app.get("/api/phone/status")
 def phone_status():
     """Trạng thái kết nối thiết bị ADB (cảnh báo chủ động): device sẵn sàng, unauthorized/offline = lỗi cần chú ý."""
-    devs = _adb_devices()
+    devs = android_svc.adb_devices()
     bad = [d for d in devs if d["state"] != "device"]
     return {"devices": devs, "bad": bad}
 
@@ -1949,37 +899,18 @@ def phone_status():
 @app.get("/api/disk")
 def block_devices():
     """Ổ đĩa vật lý máy chủ (NVMe/M.2, SATA, USB) đọc từ /sys/block. Chỉ nhận diện model/serial/dung lượng, không đọc nội dung."""
-    out = []
-    for b in sorted(Path("/sys/block").glob("*")):
-        if b.name.startswith("loop") or b.name.startswith("ram") or b.name.startswith("fd"):
-            continue
-        try:
-            size = int((b / "size").read_text().strip()) * 512
-        except (OSError, ValueError):
-            continue
-        dev = b / "device"
-        rd = lambda n: (lambda f: f.read_text().strip() if f else "")((dev / n) if (dev / n).exists() else None)
-        transport = rd("transport") or ("usb" if "usb" in str(dev.resolve()) else ("sata" if b.name.startswith("sd") else "unknown"))
-        parts = sorted(x.name for x in b.glob(f"{b.name}p*"))
-        out.append({
-            "name": b.name, "size": size,
-            "model": rd("model").strip()[:60] or None,
-            "serial": rd("serial").strip()[:40] or None,
-            "transport": transport,
-            "partitions": len(parts),
-        })
-    return {"disks": out}
+    return usb_svc.list_block_devices()
 
 
 @app.get("/api/phone/sim")
 def phone_sim(serial: str | None = None):
     """Thông tin: SIM/IMEI của thiết bị đang cắm (qua getprop, không cần root). serial bắt buộc khi nhiều thiết bị."""
     if not serial:
-        serial = _adb_phone()
+        serial = android_svc.adb_phone()
     _track_phone(serial)
     if not serial:
         raise HTTPException(400, "Chưa có điện thoại nào cho phép gỡ lỗi USB. Bấm 'Cho phép' trên màn hình điện thoại rồi thử lại.")
-    return {"serial": serial, "props": _sim_props(serial)}
+    return {"serial": serial, "props": android_svc.sim_props(serial)}
 
 
 class DeviceActionReq(BaseModel):
@@ -1989,7 +920,7 @@ class DeviceActionReq(BaseModel):
 
 
 def _resolve_serial(serial: str | None) -> str:
-    serial = serial or _adb_phone()
+    serial = serial or android_svc.adb_phone()
     if not serial:
         raise HTTPException(400, "Chưa có điện thoại nào cho phép gỡ lỗi USB. Bấm 'Cho phép' trên màn hình điện thoại rồi thử lại.")
     return serial
@@ -2025,10 +956,10 @@ def device_image(req: DeviceActionReq):
     case, device = clean_name(req.case), clean_name(req.device)
     _not_extracted(case, device)
     serial = _resolve_serial(req.serial)
-    disk = _disk_of(serial)
+    disk = usb_svc.disk_of(serial, android_svc.adb_devices())
     if disk and not disk["size"]:
         raise HTTPException(400, "Khe chưa có thẻ nhớ")
-    need = MIN_FREE + (2 * _disk_used(f"/dev/{disk['block']}", disk["size"]) if disk else 0)  # tệp lấy ra + bản tar
+    need = MIN_FREE + (2 * usb_svc.disk_used(f"/dev/{disk['block']}", disk["size"]) if disk else 0)  # tệp lấy ra + bản tar
     if shutil.disk_usage(DATA).free < need:
         raise HTTPException(507, f"ổ dữ liệu không đủ chỗ (cần {need / 2**30:.0f} GB trống)")
     _ensure_device(case, device, serial, "hdd" if disk else "phone")
