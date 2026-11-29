@@ -8,7 +8,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .. import indexer
+from data_pipeline.etl import indexer
 from .common import tree
 
 # idVendor các hãng điện thoại phổ biến (nhận ở mọi chế độ USB, không cần adb).

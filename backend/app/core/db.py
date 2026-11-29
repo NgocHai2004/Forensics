@@ -8,10 +8,7 @@ from pgvector.psycopg import register_vector
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "postgresql://mf:mf_forensic@localhost:5432/mf",
-)
+from .config import DATABASE_URL
 
 _pool_lock = threading.Lock()
 _pool: ConnectionPool | None = None

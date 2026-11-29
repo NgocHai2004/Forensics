@@ -1,66 +1,104 @@
 # Mobile Forensic
 
-Index thư mục chứng cứ (ảnh, video, ghi âm, Word/Excel/PowerPoint cũ và mới, PDF, txt/csv/json) thành các đoạn chữ có vị trí,
-rồi hỏi đáp tiếng Việt bằng AI chạy hoàn toàn trên máy này. Câu trả lời trích nguồn dạng `[#id@vị trí]`
-(giây của video/ghi âm, `trang N`, `slide N`, `Sheet dòng N`).
+Hệ thống điều tra kỹ thuật số (Digital Forensics) và khai thác chứng cứ đa phương tiện (ảnh, video, ghi âm, tài liệu Office, PDF, trích xuất dữ liệu thiết bị Android/iOS/USB) kết hợp hỏi đáp thông minh RRF (FTS + pgvector) và AI LLM chạy nội bộ (On-Premise).
 
-Máy chạy: `vibotics-laptop@100.96.177.83` (Ubuntu, RTX 5090 24 GB), thư mục `~/mobile-forensic`. Web: http://100.96.177.83:8000
+Câu trả lời trích nguồn chính xác dạng `[#id@vị trí]` (giây của video/ghi âm, `trang N`, `slide N`, `Sheet dòng N`).
 
-## Kiến trúc
+---
 
-Docker Compose, 3 container, `restart: unless-stopped` (tự chạy lại khi lỗi hoặc reboot máy):
+## 1. Cấu trúc dự án
 
-| service | container | việc | cổng |
+Dự án được phân tách rõ ràng theo chuẩn 3 tầng công nghệ (Backend - Data Pipeline - Frontend) giúp triển khai, mở rộng và bảo trì dễ dàng:
+
+```text
+Forensics/
+├── frontend/                  # Tầng Giao diện người dùng: React + Vite + Tailwind + Nginx
+│   ├── src/                   # Components, Dashboard, Chat, Case Management, Device View
+│   ├── nginx.conf             # Reverse proxy định tuyến /api, /file, /thumb sang backend
+│   └── Dockerfile
+├── backend/                   # Tầng API & Nghiệp vụ điều tra
+│   ├── app/
+│   │   ├── api/               # Router endpoints: cases, devices, files, chat, graph, auth, system
+│   │   ├── core/              # config.py, db.py (PostgreSQL pool + pgvector), security.py
+│   │   ├── services/          # acquisition (Android, iOS, USB, physical records), packaging, cds_sync
+│   │   └── main.py            # FastAPI entrypoint (~60 dòng), khởi tạo lifespan & include routers
+│   ├── alembic/               # Quản lý version & migration schema PostgreSQL
+│   ├── tests/                 # pytest kiểm tra API & parsers
+│   ├── Dockerfile
+│   └── requirements.txt
+├── data_pipeline/             # Tầng Kỹ nghệ Dữ liệu & AI/ML
+│   ├── etl/                   # indexer.py, parsers (pdf, office, media), chunker, embedder
+│   ├── rag/                   # retrieval.py (FTS + pgvector + Reciprocal Rank Fusion) + llm.py
+│   ├── asr/                   # faster-whisper GPU service (:9001)
+│   ├── convert/               # LibreOffice doc/xls/ppt -> docx/xlsx/pptx service (:9002)
+│   ├── mf_fast/               # Rust crawler quét hệ thống file cực nhanh (multithreaded walk)
+│   ├── Dockerfile
+│   └── start.sh
+├── data/                      # Lưu trữ dữ liệu cố định (Postgres data, uploads, thumbs, whisper models)
+├── docker-compose.yml         # Khởi chạy toàn bộ hệ thống
+└── README.md
+```
+
+---
+
+## 2. Kiến trúc & Dịch vụ Docker
+
+Hệ thống gồm 4 container chính chạy mạng nội bộ Docker:
+
+| Dịch vụ | Container | Vai trò | Cổng |
 |---|---|---|---|
-| `fe` | `mf-fe` | nginx: giao diện React, chuyển `/api`, `/file`, `/thumb` sang be | 8000 (mở ra LAN) |
-| `be` | `mf-be` | FastAPI: index, tìm kiếm, hỏi đáp; DB SQLite `data/index.db` | 8000 (chỉ mạng compose) |
-| `ai` | `mf-ai` | faster-whisper large-v3 (GPU) giọng nói → chữ; LibreOffice doc/xls/ppt → docx/xlsx/pptx | 9001, 9002 (chỉ mạng compose) |
-| — | `ollama` (dùng chung với AnythingLLM) | `qwen3-vl-32k` mô tả ảnh/khung hình + trả lời; `bge-m3` embedding | 11434 |
+| `fe` | `mf-fe` | Nginx reverse proxy & React SPA frontend | `8000` (mở ra mạng LAN/Host) |
+| `be` | `mf-be` | FastAPI Backend: API điều tra, trích xuất Android/iOS/USB, xuất gói hồ sơ | `8000` (nội bộ mạng docker) |
+| `postgres`| `mf-postgres`| PostgreSQL 16 + pgvector: lưu cases, devices, sessions, files, chunks & vectors | `5432` |
+| `ai` | `mf-ai` | faster-whisper large-v3 (GPU) + LibreOffice chuyển đổi tài liệu | `9001`, `9002` (mạng docker) |
+| *(host)* | `ollama` | Container Ollama có sẵn trên máy host: `qwen3-vl-32k` (LLM) & `bge-m3` (embeddings) | `11434` |
 
-Luồng index (`app/indexer.py`): mỗi file → chữ → các đoạn ~1000 ký tự trong bảng `chunks` (+ FTS5) → embedding bge-m3.
-- Ảnh: qwen3-vl mô tả + đọc chữ. Video: ASR + khung hình đổi cảnh (≤ 30) qua qwen3-vl. Ghi âm: ASR.
-- Office cũ: convert rồi đọc như Office mới. Excel: theo dòng, giữ số, ngày ra ISO. PDF scan: render trang → qwen3-vl.
+---
 
-Luồng hỏi (`app/retrieval.py`, `app/main.py` `/api/ask`): FTS5 + cosine gộp RRF → ~30 đoạn → qwen3-vl trả lời
-→ chỉ nhận trích dẫn trỏ tới đoạn đã gửi.
+## 3. An toàn Dữ liệu Thiết bị (Strict Read-Only)
 
-Contract chi tiết: `docs/CONTRACT-multimodal.md`. Tài liệu cũ: `docs/01`–`05`.
+Tất cả các module thu thập chứng cứ (Android, iOS, USB/SD card, Physical disks) tuân thủ nghiêm ngặt nguyên tắc điều tra tư pháp:
+- **Không bao giờ xóa hoặc chỉnh sửa dữ liệu trên thiết bị đích**.
+- **Android**: Sử dụng ADB stream (`adb exec-out tar`) hoặc đọc qua Unix socket; đối với thiết bị đã root chỉ dùng lệnh đọc (`su -c id` và copy luồng), không can thiệp write hay xoá app.
+- **iOS**: Sử dụng libimobiledevice (`idevicebackup2`, `idevicecrashreport -k`) sao lưu dữ liệu sang thư mục tạm, không kích hoạt xoá hay cài ứng dụng ngoài.
+- **USB / Block Devices**: Linux `device_cgroup_rules` cấu hình quyền đọc (`r`) duy nhất (`b 8:* r`, `b 179:* r`), container bị chặn ở mức kernel không thể ghi đè phân vùng.
 
-## Vận hành (SSH vào máy)
+---
 
+## 4. Hướng dẫn Vận hành & Triển khai
+
+### 4.1. Chuẩn bị
+Tạo file môi trường từ `.env.example`:
 ```bash
-cd ~/mobile-forensic
-docker compose ps                     # trạng thái 3 container
-docker compose logs -f be             # log (fe / be / ai)
-docker compose up -d --build          # triển khai code mới (chỉ build lại phần đổi)
-docker compose up -d --build fe       # chỉ giao diện
-docker compose restart ai             # khởi động lại một container
+cp .env.example .env
+chmod 600 .env
 ```
 
-Container `ollama`, `anythingllm`, `n8n_*` không thuộc dự án: đừng restart/xóa.
-
-Cấu hình: `.env` (chép từ `.env.example`, `chmod 600`) cho LLM; các biến còn lại nằm trong `docker-compose.yml`
-(`INDEX_WORKERS`, `LLM_TEXT_BUDGET`, `EMBED_MODEL`, `ASR_URL`, `CONVERT_URL`). Tùy chọn: `UPLOAD_MAX_MB` (2048), `ASR_MAX_HOURS` (6).
-Giới hạn RAM: app 6 GB, asr 12 GB, convert 4 GB.
-
-Chứng cứ: `./sample` → `/evidence/sample`, `/mnt/casehdd16tb` → `/evidence/case` (chỉ đọc). Chỉ index được thư mục dưới
-`/evidence` hoặc file tải lên (`data/uploads`). Dữ liệu: `data/` (index.db, thumbs, converted, models Whisper ~3 GB).
-
-## Sự cố đã gặp
-
-- **AI trả lời chậm 1–2 phút**: Ollama mất GPU, chạy CPU. Kiểm tra `docker exec ollama ollama ps` → cột PROCESSOR phải là `100% GPU`.
-  Nếu là `CPU`: `docker restart ollama`.
-- **File cũ chưa có đoạn**: DB từ bản trước được nâng cấp tự động; file chưa chia đoạn sẽ được index lại ở lần scan kế tiếp.
-- Máy khởi động lại: dịch vụ chỉ tự lên nếu đã chạy `pm2 save && pm2 startup` (cần sudo, chưa làm).
-
-## Kiểm tra
-
+### 4.2. Khởi chạy toàn bộ hệ thống
 ```bash
-docker compose run --rm --no-deps app python -m app.indexer     # self-check indexer (in OK)
-docker compose run --rm --no-deps app python -m app.retrieval   # self-check truy hồi (in retrieval OK)
+# Build và chạy ngầm tất cả container
+docker compose up -d --build
+
+# Xem log các dịch vụ
+docker compose logs -f be postgres ai
+
+# Kiểm tra trạng thái
+docker compose ps
 ```
 
-## Chưa có
+### 4.3. Chạy Migration Database (Alembic)
+Khi container `be` và `postgres` đã khởi động:
+```bash
+docker compose exec be alembic upgrade head
+```
 
-Xác thực phía máy chủ (đăng nhập chỉ ở trình duyệt, đừng mở cổng 8000 ra Internet); trang Thiết bị Android / Ứng dụng /
-Cloud / Phân tích là placeholder; chưa có parser DB chat (Zalo...); chưa dùng git.
+### 4.4. Chạy Kiểm thử (Unit Tests)
+```bash
+docker compose exec be pytest tests/ -v
+```
+
+---
+
+## 5. Truy cập Ứng dụng
+- Giao diện web: `http://<IP_MAY_CHU>:8000`
+- Tài liệu API (Swagger UI): `http://<IP_MAY_CHU>:8000/api/docs` (hoặc qua Nginx proxy)

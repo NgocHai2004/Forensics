@@ -11,7 +11,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from ..db import get_conn
+from ..core.db import get_conn
 from .common import APPLE_EPOCH, DATA, REIMAGED, UPLOADS, ro_sqlite, safe_name, tree, vn_time, write_parts, write_threads
 
 _ZALO_TYPE = {

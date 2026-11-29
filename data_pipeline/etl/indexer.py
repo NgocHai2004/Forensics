@@ -20,7 +20,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
-from .db import get_conn, init_schema
+from app.core.db import get_conn, init_schema
 from datetime import datetime, timedelta
 from io import BytesIO, StringIO
 
@@ -513,7 +513,7 @@ def _update_run(run_id: int, **fields) -> None:
 
 def scan(folder, data_dir, progress=None, collection=None, device=None, ai=True):
     """Quét thư mục chứng cứ và lưu metadata + chunks vào PostgreSQL."""
-    from . import llm
+    from data_pipeline.rag import llm
 
     init_schema()
     if collection:
@@ -570,7 +570,7 @@ def scan(folder, data_dir, progress=None, collection=None, device=None, ai=True)
                 _update_run(run_id, done=idx_i)
         if ai:
             try:
-                from . import retrieval
+                from data_pipeline.rag import retrieval
                 with get_conn() as conn:
                     retrieval.embed_pending(conn)
             except Exception as e:
@@ -602,7 +602,7 @@ def ai_queue(conn):
 
 def ai_pass(data_dir, collection, device, progress=None):
     """Giai đoạn 2 cho một máy: AI mô tả ảnh/OCR, ASR, chuyển đổi tài liệu cho tệp ai_pending = 1."""
-    from . import llm
+    from data_pipeline.rag import llm
 
     w = "collection IS NOT DISTINCT FROM %s AND device IS NOT DISTINCT FROM %s"
     prio = " OR ".join(["path LIKE %s"] * len(AI_FIRST))

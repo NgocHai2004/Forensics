@@ -18,7 +18,7 @@ x-gpu: &gpu
 
 services:
   fe:
-    build: ./web
+    build: ./frontend
     container_name: mf-fe
     restart: unless-stopped
     mem_limit: 256m
@@ -48,7 +48,9 @@ services:
       start_period: 15s
 
   be:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: mf-be
     restart: unless-stopped
     mem_limit: 6g              # chặn file độc làm OOM cả máy GPU
@@ -88,8 +90,8 @@ services:
 
   ai:
     build:
-      context: .
-      dockerfile: ai/Dockerfile
+      context: ./data_pipeline
+      dockerfile: Dockerfile
     container_name: mf-ai
     restart: unless-stopped
     init: true                # chuyển SIGTERM cho start.sh khi docker stop
