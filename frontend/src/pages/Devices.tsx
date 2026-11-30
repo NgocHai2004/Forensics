@@ -537,7 +537,18 @@ export default function Devices() {
     if (!caseName) return
     setErr('')
     try {
-      if (stage === 'imaged' || stage === 'partial' || stage === 'error') {
+      if (stage === 'new') {
+        if (!c.usb) return
+        const ready = !!(c.usb.ios || c.usb.adb === 'device' || (c.usb.type === 'hdd' && c.usb.size))
+        if (!ready || !c.serial) {
+          setErr(c.usb.type === 'hdd'
+            ? L('Chưa có thẻ nhớ trong khe', 'No memory card inserted')
+            : L(`Thiết bị "${c.name}" chưa bật Gỡ lỗi USB / Tin cậy máy tính`, `Device "${c.name}" has not enabled USB Debugging / Trust Computer`))
+          return
+        }
+        await api.deviceImage(caseName, c.name, c.serial)
+        notify(L(`Bắt đầu thu thập & đóng gói "${c.name}"`, `Started acquisition for "${c.name}"`))
+      } else if (stage === 'imaged' || stage === 'partial' || stage === 'error') {
         await api.deviceExtract(caseName, c.name)
         notify(L(`Bắt đầu trích xuất dữ liệu "${c.name}"`, `Started extraction for "${c.name}"`))
       } else if (stage === 'done') {
@@ -922,16 +933,17 @@ export default function Devices() {
             const doneStyle = !st?.error && stage === 'done'
               ? (theme === 'dark' ? 'border-emerald-500/45 bg-emerald-950/35' : 'border-emerald-400/60 bg-emerald-50/80')
               : 'border-line bg-card'
+            const clickable = openable || (!!c.usb && !isBusy) || (!isBusy && (stage === 'imaged' || stage === 'partial' || stage === 'error'))
 
             return (
               <div
                 key={c.name}
                 tabIndex={0}
                 aria-describedby={`dv-detail-${i}`}
-                role={openable ? 'link' : undefined}
-                onClick={openable ? () => act(c, 'done') : undefined}
-                onKeyDown={openable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, 'done') } } : undefined}
-                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
+                role={openable ? 'link' : clickable ? 'button' : undefined}
+                onClick={clickable ? () => act(c, openable ? 'done' : stage) : undefined}
+                onKeyDown={clickable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, openable ? 'done' : stage) } } : undefined}
+                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${clickable ? 'cursor-pointer' : ''}`}
               >
                 {c.usb && <span aria-hidden="true" className="usb-ring" />}
                 {/* Header: Ảnh + Tên + Nút Sửa/Xoá/Hành động phụ cùng hàng */}
