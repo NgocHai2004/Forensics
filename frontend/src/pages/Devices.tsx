@@ -815,7 +815,7 @@ export default function Devices() {
                   <span className="inline-flex items-center gap-2"><ListTree size={16} className="text-[#00b8ff]" />{L('Loại tệp', 'File Types')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{totalN.toLocaleString(isVi ? 'vi' : 'en')} {L('tệp', 'files')}</span>
                 </p>
-                <ul className="flex flex-1 flex-col justify-between gap-1.5">
+                <ul className="flex flex-1 flex-col justify-start gap-2 pt-0.5">
                   {(types.length ? types : FILE_TYPES.slice(0, 5).map(t => ({ ...t, n: 0, size: 0 }))).map(t => (
                     <li key={t.key} className={`grid grid-cols-[7.5rem_1fr_4.2rem] items-center gap-2 text-xs ${t.n === 0 ? 'opacity-45' : ''}`}
                       title={`${t.label}: ${t.n.toLocaleString('vi')} tệp · ${fmtSize(t.size)}`}>
@@ -837,7 +837,7 @@ export default function Devices() {
                   <span className="inline-flex items-center gap-2"><PieChart size={16} className="text-[#00b8ff]" />{L('Dung lượng', 'Device Storage')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{fmtSize(totalSize)}</span>
                 </p>
-                <ul className="flex flex-1 flex-col justify-around gap-1.5">
+                <ul className="flex flex-1 flex-col justify-start gap-2 pt-0.5">
                   {(() => {
                     const storageRows = perDev.length
                       ? perDev.slice(0, 6)
