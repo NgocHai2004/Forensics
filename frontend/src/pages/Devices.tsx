@@ -922,26 +922,6 @@ export default function Devices() {
             const doneStyle = !st?.error && stage === 'done'
               ? (theme === 'dark' ? 'border-emerald-500/45 bg-emerald-950/35' : 'border-emerald-400/60 bg-emerald-50/80')
               : 'border-line bg-card'
-            const badgeCls = st?.error || stage === 'error'
-              ? 'border-rose-500/40 bg-rose-500/15 text-rose-500'
-              : stage === 'done'
-              ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-500'
-              : isBusy
-              ? 'border-[#00b8ff]/45 bg-[#00b8ff]/15 text-[#00b8ff] animate-pulse'
-              : stage === 'imaged' || stage === 'partial'
-              ? 'border-amber-500/45 bg-amber-500/15 text-amber-500'
-              : 'border-slate-400/30 bg-slate-500/10 text-muted'
-            const badgeText = st?.error || stage === 'error'
-              ? L('Lỗi', 'Error')
-              : stage === 'done'
-              ? L('Hoàn tất', 'Complete')
-              : isBusy
-              ? `${st?.pct ?? 0}%`
-              : stage === 'imaged'
-              ? L('Có image', 'Imaged')
-              : stage === 'partial'
-              ? L('Thu dở', 'Partial')
-              : L('Chưa đóng', 'New')
 
             return (
               <div
@@ -954,7 +934,7 @@ export default function Devices() {
                 className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
               >
                 {c.usb && <span aria-hidden="true" className="usb-ring" />}
-                {/* Tầng 1 (Header): Ảnh + Tên + Kết nối + 1 Badge trạng thái rõ chữ */}
+                {/* Header: Ảnh + Tên + Nút Sửa/Xoá/Hành động phụ cùng hàng */}
                 <div className="flex items-start gap-2">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-slate-50 text-primary">
                     <DeviceThumb
@@ -965,15 +945,40 @@ export default function Devices() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-display text-xs font-bold text-navy" title={c.name}>{c.name}</h3>
+                    <div className="flex items-center justify-between gap-1">
+                      <h3 className="truncate font-display text-xs font-bold text-navy" title={c.name}>{c.name}</h3>
+                      <div className="flex shrink-0 items-center gap-0.5" onClick={e => e.stopPropagation()}>
+                        {isBusy && st && (
+                          <span className="rounded px-1 text-[10px] font-semibold text-[#00b8ff] tabular-nums">{st.pct}%</span>
+                        )}
+                        {(stage === 'imaged' || stage === 'partial' || stage === 'error') && (
+                          <IconBtn disabled={!caseName} onClick={() => act(c, stage)} label={`${isVi ? cfg.btn : cfg.enBtn} ${c.name}`} tip={isVi ? cfg.btn : cfg.enBtn}>
+                            {stage === 'error' ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                          </IconBtn>
+                        )}
+                        {isIos && c.usb && c.serial && stage === 'imaged' && (
+                          <IconBtn disabled={!caseName} onClick={(e) => reacquire(c, e)} label={`Thu thập lại (backup mã hoá) ${c.name}`}
+                            tip="Thu thập lại (backup mã hoá): lấy thêm Keychain, Safari, cuộc gọi, Wi-Fi, Health.">
+                            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                          </IconBtn>
+                        )}
+                        {c.dev && (
+                          <>
+                            <IconBtn disabled={isBusy} onClick={e => openRename(c.name, e)} label={`${L('Sửa tên', 'Rename')} ${c.name}`} tip={L('Sửa tên thiết bị', 'Rename device')}>
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </IconBtn>
+                            <IconBtn disabled={isBusy} onClick={e => openDelete(c.name, e)} label={`${L('Xoá', 'Delete')} ${c.name}`} tip={L('Xoá thiết bị khỏi vụ án', 'Delete device from case')}>
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </IconBtn>
+                          </>
+                        )}
+                      </div>
+                    </div>
                     <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.usb ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
                       {c.usb ? L('Đang cắm', 'Connected') : L('Đã rút', 'Offline')} · {c.usb?.type === 'hdd' || c.dev?.type === 'hdd' ? 'USB' : isIos ? 'iOS' : 'Android'}
                     </p>
                   </div>
-                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${badgeCls}`}>
-                    {badgeText}
-                  </span>
                 </div>
 
                 {/* Tầng 2 (Body): Tóm tắt nhanh OS/Dữ liệu + Dãy icon dữ liệu */}
@@ -1222,49 +1227,6 @@ export default function Devices() {
                     </p>
                   )}
                 </div>
-
-                {/* Tầng 3 (Footer): Thanh thao tác (chỉ hiện khi đã có image/trích xuất/lỗi hoặc có nút sửa/xoá) */}
-                {(stage !== 'new' && stage !== 'imaging' || c.dev) && (
-                <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2" onClick={e => e.stopPropagation()}>
-                  {stage !== 'new' && stage !== 'imaging' ? (
-                  <button
-                    type="button"
-                    disabled={!caseName || isBusy}
-                    onClick={e => { e.stopPropagation(); act(c, stage) }}
-                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
-                      st?.error || stage === 'error'
-                        ? 'border-rose-500/45 bg-rose-500/15 text-rose-500 hover:bg-rose-500/25'
-                        : stage === 'done'
-                        ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-500 hover:bg-emerald-500/30'
-                        : isBusy
-                        ? 'border-[#00b8ff]/45 bg-[#00b8ff]/15 text-[#00b8ff]'
-                        : 'border-amber-500/45 bg-amber-500/15 text-amber-500 hover:bg-amber-500/25'
-                    }`}
-                  >
-                    {st?.error || stage === 'error' ? <RotateCcw size={13} /> : stage === 'done' ? <CheckCircle2 size={13} /> : <Play size={13} />}
-                    <span className="truncate">{isVi ? cfg.btn : cfg.enBtn}</span>
-                  </button>
-                  ) : <span className="text-[11px] text-muted">{isBusy ? `${st?.pct ?? 0}%` : ''}</span>}
-                  <div className="flex shrink-0 items-center gap-1">
-                    {isIos && c.usb && c.serial && stage === 'imaged' && (
-                      <IconBtn disabled={!caseName} onClick={(e) => reacquire(c, e)} label={`Thu thập lại (backup mã hoá) ${c.name}`}
-                        tip="Thu thập lại (backup mã hoá): lấy thêm Keychain, Safari, cuộc gọi, Wi-Fi, Health.">
-                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                      </IconBtn>
-                    )}
-                    {c.dev && (
-                      <>
-                        <IconBtn disabled={isBusy} onClick={e => openRename(c.name, e)} label={`${L('Sửa tên', 'Rename')} ${c.name}`} tip={L('Sửa tên thiết bị', 'Rename device')}>
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </IconBtn>
-                        <IconBtn disabled={isBusy} onClick={e => openDelete(c.name, e)} label={`${L('Xoá', 'Delete')} ${c.name}`} tip={L('Xoá thiết bị khỏi vụ án', 'Delete device from case')}>
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </IconBtn>
-                      </>
-                    )}
-                  </div>
-                </div>
-                )}
               </div>
             )
           })}
