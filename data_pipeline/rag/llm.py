@@ -1,11 +1,13 @@
-"""Mọi lệnh gọi Claude. Xem docs/02-contract-web-v1.md."""
+"""Mọi lệnh gọi LLM (Claude / Ollama Anthropic-compatible API)."""
 import base64
 import json
 import os
+import threading
 
 import anthropic
 
 MODEL = os.environ.get("LLM_MODEL", "claude-fable-5-1")
+_client_lock = threading.Lock()
 _client = None
 
 
@@ -13,13 +15,26 @@ class LLMError(Exception):
     pass
 
 
-def _call(system, messages, max_tokens):
-    """Một lệnh messages.create; trả (stop_reason, text). Lỗi SDK -> LLMError."""
+def _get_client():
     global _client
     if _client is None:
-        _client = anthropic.Anthropic()
+        with _client_lock:
+            if _client is None:
+                _client = anthropic.Anthropic()
+    return _client
+
+
+def _call(system, messages, max_tokens):
+    """Một lệnh messages.create; trả (stop_reason, text). Lỗi SDK -> LLMError."""
+    client = _get_client()
     try:
-        r = _client.messages.create(model=MODEL, max_tokens=max_tokens, extra_body={"temperature": 0.2}, system=system, messages=messages)
+        r = client.messages.create(
+            model=MODEL,
+            max_tokens=max_tokens,
+            extra_body={"temperature": 0.2},
+            system=system,
+            messages=messages,
+        )
     except anthropic.APIStatusError as e:
         raise LLMError(f"API {e.status_code}: {e.message}") from None
     except anthropic.APIConnectionError as e:
@@ -28,9 +43,8 @@ def _call(system, messages, max_tokens):
         return "refusal", ""
     if r.stop_reason not in ("end_turn", "max_tokens"):
         raise LLMError(f"stop_reason={r.stop_reason}")
-    if r.stop_reason == "max_tokens":
-        return "max_tokens", "".join(b.text for b in r.content if b.type == "text")
-    return "end_turn", "".join(b.text for b in r.content if b.type == "text")
+    text = "".join(b.text for b in r.content if b.type == "text")
+    return r.stop_reason, text
 
 
 def _json(text):
@@ -47,13 +61,27 @@ def _json(text):
 def describe_image(jpeg_bytes: bytes) -> dict:
     stop, text = _call(
         "Bạn mô tả ảnh cho hệ thống lập chỉ mục. Chỉ trả về một JSON object, không giải thích, không fence.",
-        [{"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
-                                         "data": base64.standard_b64encode(jpeg_bytes).decode()}},
-            {"type": "text", "text": 'Trả JSON: {"caption": "mô tả tiếng Việt 1-3 câu", '
-                                     '"ocr_text": "toàn bộ chữ nhìn thấy trong ảnh, \\"\\" nếu không có", '
-                                     '"tags": ["3-10 từ khóa tiếng Việt chữ thường"]}'},
-        ]}],
+        [{
+            "role": "user",
+            "content": [
+                {
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": "image/jpeg",
+                        "data": base64.standard_b64encode(jpeg_bytes).decode(),
+                    },
+                },
+                {
+                    "type": "text",
+                    "text": (
+                        'Trả JSON: {"caption": "mô tả tiếng Việt 1-3 câu", '
+                        '"ocr_text": "toàn bộ chữ nhìn thấy trong ảnh, \\"\\" nếu không có", '
+                        '"tags": ["3-10 từ khóa tiếng Việt chữ thường"]}'
+                    ),
+                },
+            ],
+        }],
         4000,
     )
     if stop == "refusal":
@@ -84,20 +112,24 @@ def extract_keywords(question: str) -> list[str]:
 
 
 ANSWER_TOKENS = int(os.environ.get("LLM_ANSWER_TOKENS", "2000"))
-TEXT_BUDGET = int(os.environ.get("LLM_TEXT_BUDGET", "50000"))  # tổng ký tự ngữ cảnh mỗi câu hỏi; model local 32k token
+TEXT_BUDGET = int(os.environ.get("LLM_TEXT_BUDGET", "50000"))
+
+
+def _clean_cell(v) -> str:
+    return " ".join(str(v or "").split()).replace("|", "/")
 
 
 def answer(question: str, chunks: list[dict], history: list[dict], catalog=(), counts=None) -> tuple[str, list[dict]]:
-    """chunks: kết quả retrieval.search (tốt nhất trước); catalog: danh mục rút gọn cho câu hỏi tổng quan.
-    Trả (câu trả lời, các chunk thực sự gửi đi trong ngân sách) để chỉ nhận trích dẫn từ đó."""
-    clean = lambda v: " ".join(str(v or "").split()).replace("|", "/")  # một dòng một đoạn, không giả dòng được
-    lines = [f"#{f['id']} | {f['kind']} | {clean(f['name'])} | {f.get('taken_at') or f.get('mtime')}" for f in catalog]
+    """chunks: kết quả retrieval.search; catalog: danh mục rút gọn cho câu hỏi tổng quan."""
+    lines = [f"#{f['id']} | {f['kind']} | {_clean_cell(f['name'])} | {f.get('taken_at') or f.get('mtime')}" for f in catalog]
     if counts:
         lines.insert(0, "Số file theo loại: " + ", ".join(f"{k} {n}" for k, n in counts.items()))
     used, sent = sum(len(x) + 1 for x in lines), []
     for c in chunks:
-        line = (f"#{c['file_id']}{'@' + clean(c['loc']) if c['loc'] else ''} | {c['kind']} | {clean(c['name'])} | "
-                f"{c.get('taken_at') or c.get('mtime')} | {clean(c['text'])[:2000]}")
+        line = (
+            f"#{c['file_id']}{'@' + _clean_cell(c['loc']) if c['loc'] else ''} | {c['kind']} | "
+            f"{_clean_cell(c['name'])} | {c.get('taken_at') or c.get('mtime')} | {_clean_cell(c['text'])[:2000]}"
+        )
         if used + len(line) > TEXT_BUDGET:
             break
         used += len(line) + 1
@@ -113,28 +145,7 @@ def answer(question: str, chunks: list[dict], history: list[dict], catalog=(), c
         "<data>\n" + "\n".join(lines) + "\n</data>"
     )
     messages = [{"role": m["role"], "content": m["content"]} for m in history] + [{"role": "user", "content": question}]
-    # 2000 token ~ 1 trang tiếng Việt, ~45 s trên GPU. 16000 để model local lặp vô tận tới trần (6 phút/câu, 13/11).
     stop, text = _call(system, messages, ANSWER_TOKENS)
-    if stop == "max_tokens":  # model viết quá dài / lặp: giữ phần đã có, báo người dùng hỏi hẹp hơn
+    if stop == "max_tokens":
         text = text.rstrip() + "\n\n(Câu trả lời quá dài nên đã bị cắt. Hãy hỏi cụ thể hơn, ví dụ theo app, theo ngày.)"
     return ("(model từ chối trả lời)" if stop == "refusal" else text), sent
-
-
-if __name__ == "__main__":
-    import io
-    from PIL import Image, ImageDraw
-
-    im = Image.new("RGB", (300, 200), "white")
-    d = ImageDraw.Draw(im)
-    d.rectangle((20, 20, 120, 100), fill="red")
-    d.text((150, 150), "XIN CHAO", fill="black")
-    buf = io.BytesIO()
-    im.save(buf, "JPEG", quality=85)
-    print(describe_image(buf.getvalue()))
-    print(extract_keywords("ảnh nào có xe máy màu đỏ chụp tháng 10"))
-    a, _ = answer("có ảnh nào có chữ không?", [{
-        "file_id": 7, "loc": None, "kind": "image", "name": "a.jpg", "taken_at": None, "mtime": "2026-10-01T10:00:00",
-        "text": "ảnh có dòng chữ XIN CHAO trên nền trắng\nXIN CHAO"}], [])
-    print(a)
-    assert "[#7]" in a
-    print("OK")

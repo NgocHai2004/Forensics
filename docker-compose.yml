@@ -1,8 +1,8 @@
-# Mobile Forensic: 3 container, Docker tự khởi động lại (cả khi reboot máy). Quản lý bằng docker compose, xem README.
-#   fe  nginx: giao diện React + chuyển /api,/file,/thumb sang be     -> cổng 8000 (mở ra LAN)
-#   be  FastAPI: index, tìm kiếm, hỏi đáp; files/chunks (FTS5 + embedding) ở SQLite ./data/index.db
-#   mongo  hồ sơ: vụ án, thiết bị, người dùng, phiên kéo, audit, gói chứng cứ -> cổng 27018 (27017 để trống cho dự án khác)
-#   ai  faster-whisper (giọng nói -> chữ, GPU) :9001 + LibreOffice (doc/xls/ppt -> docx/xlsx/pptx) :9002
+# Mobile Forensic: Docker Compose cho Linux, tự khởi động lại. Quản lý bằng docker compose, xem README.
+#   fe       nginx: giao diện React + chuyển /api,/file,/thumb sang be -> cổng 8000
+#   be       FastAPI: index, tìm kiếm, hỏi đáp, thu thập thiết bị
+#   postgres PostgreSQL 16 + pgvector: toàn bộ hồ sơ (cases, devices, sessions, packages, audit) + files/chunks (FTS + vector)
+#   ai       faster-whisper (giọng nói -> chữ, GPU) :9001 + LibreOffice (doc/xls/ppt -> docx/xlsx/pptx) :9002
 # LLM + embedding chạy ở container "ollama" có sẵn trên máy (dự án n8n, dùng chung với AnythingLLM).
 x-volumes: &vols
   - ./data:/data
@@ -18,7 +18,7 @@ x-gpu: &gpu
 
 services:
   fe:
-    build: ./web
+    build: ./frontend
     container_name: mf-fe
     restart: unless-stopped
     mem_limit: 256m
@@ -27,29 +27,36 @@ services:
     depends_on:
       - be
 
-  mongo:
-    image: mongo:7
-    container_name: mf-mongo
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: mf-postgres
     restart: unless-stopped
-    mem_limit: 1g
-    command: --wiredTigerCacheSizeGB 0.5
+    mem_limit: 2g
+    environment:
+      - POSTGRES_DB=mf
+      - POSTGRES_USER=mf
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-mf_forensic}
     ports:
-      - "27018:27017"
+      - "5432:5432"
     volumes:
-      - ./data/mongo:/data/db
+      - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
-      interval: 30s
-      start_period: 20s
+      test: ["CMD-SHELL", "pg_isready -U mf -d mf"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
 
   be:
-    build: .
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: mf-be
     restart: unless-stopped
     mem_limit: 6g              # chặn file độc làm OOM cả máy GPU
     env_file: .env            # token proxy cũ; environment bên dưới ghi đè để dùng model local
     depends_on:
-      mongo:
+      postgres:
         condition: service_healthy
     environment:              # quay lại Claude qua proxy: xóa 3 dòng ANTHROPIC_*/LLM_MODEL này
       - ANTHROPIC_BASE_URL=http://host.docker.internal:11434   # Ollama sẵn có trên host (container "ollama", dùng chung với anythingllm)
@@ -63,7 +70,7 @@ services:
       - OLLAMA_URL=http://host.docker.internal:11434
       - EMBED_MODEL=bge-m3
       - ADB_SERVER_SOCKET=tcp:host.docker.internal:5037   # adb server chạy trên host (giữ USB + uỷ quyền); container chỉ là client
-      - MONGO_URL=mongodb://mongo:27017/mf
+      - DATABASE_URL=postgresql://mf:${POSTGRES_PASSWORD:-mf_forensic}@postgres:5432/mf
     volumes:
       - ./data:/data
       - /mnt/casehdd16tb:/evidence/case:ro
@@ -83,8 +90,8 @@ services:
 
   ai:
     build:
-      context: .
-      dockerfile: ai/Dockerfile
+      context: ./data_pipeline
+      dockerfile: Dockerfile
     container_name: mf-ai
     restart: unless-stopped
     init: true                # chuyển SIGTERM cho start.sh khi docker stop

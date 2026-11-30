@@ -10,7 +10,7 @@ ENV LD_LIBRARY_PATH=/usr/local/lib/python3.12/site-packages/nvidia/cublas/lib:/u
     HF_HOME=/data/models/whisper PYTHONUNBUFFERED=1
 COPY asr/server.py /asr.py
 COPY convert/server.py /convert.py
-COPY ai/start.sh /start.sh
+COPY start.sh /start.sh
 EXPOSE 9001 9002
 # healthy chỉ khi cả hai dịch vụ trả lời; whisper large-v3 nạp lâu nên start-period dài
 HEALTHCHECK --interval=30s --start-period=600s CMD python -c "import urllib.request as u;u.urlopen('http://127.0.0.1:9001/health');u.urlopen('http://127.0.0.1:9002/health')"

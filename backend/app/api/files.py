@@ -1,0 +1,378 @@
+"""Evidence files browsing, stats, upload, indexing, and serving endpoints."""
+import json
+import os
+import re
+import shutil
+import threading
+from pathlib import Path
+
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from pydantic import BaseModel
+
+from data_pipeline.etl import indexer
+from data_pipeline.rag import llm
+
+from ..core.config import DATA, MIN_FREE, UPLOAD_MAX, UPLOADS, allowed, clean_name
+from ..core.db import get_conn
+from ..services import acquisition, common as dev_common
+from .deps import FileId, audit, to_trash, with_urls
+
+router = APIRouter()
+
+
+class IndexReq(BaseModel):
+    folder: str
+    collection: str | None = None
+    device: str | None = None
+
+
+class FileDelReq(BaseModel):
+    case: str
+    id: int
+
+
+_STORE_CASE = """CASE
+  WHEN STRPOS(path, '/_chat/') > 0 THEN 'chat'
+  WHEN STRPOS(path, '/_aqf/') > 0 OR name = 'sim.txt' THEN 'system'
+  WHEN LOWER(LTRIM(ext, '.')) = 'apk' THEN 'apk'
+  WHEN LOWER(LTRIM(ext, '.')) IN ('zip','rar','7z','tar','gz','tgz','bz2','xz') THEN 'archive'
+  WHEN LOWER(LTRIM(ext, '.')) IN ('sqlite','sqlite3','db','plist','json','xml') THEN 'appdata'
+  ELSE kind END"""
+_STORE_SQL = "SELECT " + _STORE_CASE + " AS k, COUNT(*) AS n, COALESCE(SUM(size), 0) AS size FROM files WHERE collection = %s {dev} {cloud} GROUP BY k"
+STORE_KEYS = ("chat", "image", "video", "audio", "document", "archive", "apk", "appdata", "system", "other")
+_CLOUD_SQL = "AND (" + " OR ".join(
+    f"LOWER(path) LIKE '%%{k}%%'"
+    for k in ("cloud", "dropbox", "onedrive", "skydrive", "mobile documents", "com.google.android.apps.docs", "com.google.android.apps.photos")
+) + ")"
+
+OBJ_KW = {
+    "person": ("người", "khuôn mặt", "trẻ em", "học sinh", "phụ nữ", "đàn ông", "em bé", "selfie", "khẩu trang", "đám đông"),
+    "vehicle": ("xe máy", "ô tô", "xe hơi", "xe tải", "xe đạp", "biển số", "phương tiện"),
+    "qr": ("qr", "mã vạch", "barcode"),
+    "paper": ("tài liệu", "văn bản", "giấy tờ", "hóa đơn", "biên lai", "căn cước", "cccd", "chứng minh", "hợp đồng"),
+    "money": ("chuyển tiền", "giao dịch", "ngân hàng", "momo", "thanh toán", "số tiền", "tiền mặt", "pos"),
+    "screen": ("màn hình", "giao diện", "ứng dụng", "đăng nhập", "mật khẩu", "app"),
+}
+OBJ_KEYS = (*OBJ_KW, "gps", "text", "other")
+
+_APPS = (
+    ("zingalo", "Zalo"), ("zalo", "Zalo"), ("facebook.messenger", "Messenger"), ("facebook.orca", "Messenger"),
+    ("facebook", "Facebook"), ("telegram", "Telegram"), ("whatsapp", "WhatsApp"), ("tencent.xin", "WeChat"),
+    ("wechat", "WeChat"), ("tencent.mm", "WeChat"), ("linecorp", "LINE"), ("naver.line", "LINE"),
+    ("instagram", "Instagram"), ("musically", "TikTok"), ("zhiliaoapp", "TikTok"), ("tiktok", "TikTok"),
+    ("viber", "Viber"), ("skype", "Skype"), ("imessage", "Tin nhắn iMessage"),
+)
+_SRC_RE = re.compile(r"/_ios_files/([^/]+)/|/sdcard/(?:Android/(?:data|media|obb)/([^/]+)/|([^/]+)/)")
+
+
+def _objs(tags, ocr, lat):
+    try:
+        t = json.loads(tags or "[]")
+    except ValueError:
+        t = []
+    t = "\n".join(str(x).lower() for x in t) if isinstance(t, list) else ""
+    o = (ocr or "").lower()
+    hit = [k for k, kw in OBJ_KW.items() if any(w in (f"{t}\n{o}" if k == "qr" else t) for w in kw)]
+    if lat is not None:
+        hit.append("gps")
+    if o.strip():
+        hit.append("text")
+    return hit or ["other"]
+
+
+def _src(path: str) -> str:
+    if dk := re.search(r"/_disk_files/p\d+/(?:([^/]+)/)?", path):
+        return {"dcim": "Camera / Ảnh", "$orphanfiles": "Tệp đã xoá"}.get((dk[1] or "").lower(), dk[1] or "Thư mục gốc")
+    if "/_records/" in path:
+        return "Ghi chú" if "/_records/ghi_chu/" in path else "Danh bạ & Cuộc gọi"
+    if c := re.search(r"/_chat/([^/]+)/", path):
+        return next((label for k, label in _APPS if k in c[1].lower()), c[1])
+    m = _SRC_RE.search(path)
+    if not m:
+        return "Khác"
+    ios, pkg, top = m.groups()
+    sid = (ios or pkg or top).lower()
+    for k, label in _APPS:
+        if k in sid:
+            return label
+    if ios:
+        if sid == "camerarolldomain":
+            return "Camera / Ảnh"
+        if sid == "mediadomain" and "/library/sms/" in path.lower():
+            return "Tin nhắn iMessage"
+        if not sid.startswith("appdomain"):
+            return "Hệ thống iOS"
+        return re.sub(r"^appdomain(group|plugin)?-(group\.)?", "", sid)
+    if pkg:
+        return pkg
+    return {"dcim": "Camera / Ảnh", "download": "Tải về"}.get(sid, top)
+
+
+def _scan_files(collection, device, store, cloud, q, date_from, date_to, src=None):
+    if store and store not in STORE_KEYS:
+        raise HTTPException(400, "store không hợp lệ")
+    w, a = ["collection = %s"], [collection]
+    for cond, v in (
+        ("device = %s", device),
+        ("substr(COALESCE(taken_at, mtime), 1, 10) >= %s", date_from),
+        ("substr(COALESCE(taken_at, mtime), 1, 10) <= %s", date_to),
+    ):
+        if v:
+            w.append(cond)
+            a.append(v)
+    if store == "other":
+        known = [k for k in STORE_KEYS if k != "other"]
+        w.append(f"({_STORE_CASE}) != ALL(%s)")
+        a.append(known)
+    elif store:
+        w.append(f"({_STORE_CASE}) = %s")
+        a.append(store)
+    sql = (
+        f"SELECT id, kind, tags, ocr_text, lat, path, name, caption, substr(text_content, 1, 160) AS snippet "
+        f"FROM files WHERE {' AND '.join(w)} {_CLOUD_SQL if cloud else ''} ORDER BY COALESCE(taken_at, mtime) DESC"
+    )
+    ql = (q or "").strip().lower()
+    with get_conn() as c:
+        rows = c.execute(sql, a).fetchall()
+    for r in rows:
+        if ql and not any(ql in (s or "").lower() for s in (r["ocr_text"], r["name"], r["caption"], r["snippet"])):
+            continue
+        s = _src(r["path"])
+        if src and s != src:
+            continue
+        yield r["id"], (_objs(r["tags"], r["ocr_text"], r["lat"]) if r["kind"] in ("image", "video") else None), s
+
+
+@router.get("/api/stats")
+def stats():
+    with get_conn() as c:
+        return indexer.stats(c)
+
+
+@router.get("/api/files")
+def files(
+    kind: str | None = None,
+    q: str | None = None,
+    collection: str | None = None,
+    device: str | None = None,
+    page: int = Query(1, ge=1),
+    limit: int = Query(60, ge=1, le=200),
+):
+    with get_conn() as c:
+        r = indexer.list_files(c, kind, q, page, limit, collection, device)
+    r["items"] = [with_urls(f) for f in r["items"]]
+    return r
+
+
+@router.get("/api/files/stats")
+def files_stats(collection: str, device: str | None = None, cloud: bool = False):
+    by = {k: {"n": 0, "size": 0} for k in STORE_KEYS}
+    with get_conn() as c:
+        rows = c.execute(
+            _STORE_SQL.format(dev="AND device = %s" if device else "", cloud=_CLOUD_SQL if cloud else ""),
+            [collection] + ([device] if device else []),
+        ).fetchall()
+    for r in rows:
+        k = r["k"]
+        by[k if k in by else "other"] = {"n": r["n"], "size": r["size"]}
+    return {"by": by, "n": sum(x["n"] for x in by.values()), "size": sum(x["size"] for x in by.values())}
+
+
+@router.get("/api/files/objects")
+def files_objects(
+    collection: str, device: str | None = None, store: str | None = None, cloud: bool = False,
+    q: str | None = None, date_from: str | None = None, date_to: str | None = None, src: str | None = None,
+):
+    c = dict.fromkeys((*OBJ_KEYS, "all"), 0)
+    for _, objs, _s in _scan_files(collection, device, store, cloud, q, date_from, date_to, src):
+        if objs:
+            c["all"] += 1
+            for k in objs:
+                c[k] += 1
+    return c
+
+
+@router.get("/api/files/apps")
+def files_apps(collection: str, device: str | None = None, cloud: bool = False):
+    w, a = "collection = %s", [collection]
+    if device:
+        w, a = w + " AND device = %s", a + [device]
+    out: dict[str, dict] = {}
+    with get_conn() as c:
+        rows = c.execute(f"SELECT path, size, {_STORE_CASE} AS k FROM files WHERE {w} {_CLOUD_SQL if cloud else ''}", a).fetchall()
+    for r in rows:
+        o = out.setdefault(_src(r["path"]), {"n": 0, "size": 0, "by": {}})
+        k = r["k"] if r["k"] in STORE_KEYS else "other"
+        x = o["by"].setdefault(k, [0, 0])
+        x[0] += 1
+        x[1] += r["size"] or 0
+        o["n"] += 1
+        o["size"] += r["size"] or 0
+    return sorted(
+        ({"src": s, **o} for s, o in out.items()),
+        key=lambda r: (not ("chat" in r["by"] or r["src"] == "Danh bạ & Cuộc gọi"), -r["n"]),
+    )
+
+
+@router.get("/api/files/sources")
+def files_sources(
+    collection: str, device: str | None = None, store: str | None = None, obj: str | None = None,
+    cloud: bool = False, q: str | None = None, date_from: str | None = None, date_to: str | None = None,
+):
+    c: dict[str, int] = {}
+    for _, objs, s in _scan_files(collection, device, store, cloud, q, date_from, date_to):
+        if not obj or obj in (objs or ()):
+            c[s] = c.get(s, 0) + 1
+    return sorted(c.items(), key=lambda x: -x[1])
+
+
+@router.get("/api/files/browse")
+def files_browse(
+    collection: str, device: str | None = None, store: str | None = None, obj: str | None = None,
+    cloud: bool = False, q: str | None = None, date_from: str | None = None, date_to: str | None = None,
+    src: str | None = None, page: int = Query(1, ge=1), limit: int = Query(200, ge=1, le=200),
+):
+    if obj and obj not in OBJ_KEYS:
+        raise HTTPException(400, "obj không hợp lệ")
+    ids = [i for i, objs, _s in _scan_files(collection, device, store, cloud, q, date_from, date_to, src) if not obj or obj in (objs or ())]
+    pick = ids[(page - 1) * limit:page * limit]
+    rows: dict[int, dict] = {}
+    if pick:
+        with get_conn() as c:
+            rows = {r["id"]: r for r in c.execute("SELECT * FROM files WHERE id = ANY(%s)", (pick,)).fetchall()}
+    return {"items": [with_urls(rows[i]) for i in pick if i in rows], "total": len(ids), "page": page, "limit": limit}
+
+
+@router.get("/api/files/{file_id}")
+def file_detail(file_id: int = FileId):
+    with get_conn() as c:
+        f = indexer.get_file(c, file_id)
+    if not f:
+        raise HTTPException(404, "không có file")
+    return with_urls(f)
+
+
+@router.post("/api/files/delete")
+def delete_file(req: FileDelReq):
+    with acquisition.scan_lock:
+        if acquisition.is_scan_running() or any(s["running"] for s in dev_common.all_states().values()):
+            raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
+        with get_conn() as c:
+            r = c.execute("SELECT path, thumb FROM files WHERE collection=%s AND id=%s", (req.case, req.id)).fetchone()
+            if not r:
+                raise HTTPException(404, "không có tài liệu")
+            c.execute("DELETE FROM files WHERE id=%s", (req.id,))
+            audit(c, "file.delete", f"{req.case}/{req.id}")
+    return to_trash([(r["path"], r["thumb"])])
+
+
+@router.post("/api/index")
+def start_index(req: IndexReq):
+    folder = Path(req.folder.replace("\x00", "").strip()).resolve()
+    if not req.folder.strip() or not folder.is_dir():
+        raise HTTPException(400, "thư mục không tồn tại")
+    if not allowed(folder):
+        raise HTTPException(400, "chỉ index thư mục dưới /evidence hoặc thư mục tải lên")
+    col = (req.collection or "").strip()[:60] or None
+    if req.device:
+        with get_conn() as c:
+            if not col or req.device not in [d["name"] for d in indexer.devices(c, col)["items"]]:
+                raise HTTPException(400, "thiết bị không thuộc vụ án")
+    return acquisition.start_scan(folder, col, device=req.device or None)
+
+
+@router.post("/api/upload")
+def upload(collection: str = Form(...), device: str | None = Form(None), files: list[UploadFile] = File([])):
+    collection = clean_name(collection)
+    if not collection:
+        raise HTTPException(400, "thiếu tên bộ dữ liệu")
+    if not files:
+        raise HTTPException(400, "chưa chọn file")
+    if device:
+        with get_conn() as c:
+            if device not in [d["name"] for d in indexer.devices(c, collection)["items"]]:
+                raise HTTPException(400, "thiết bị không thuộc vụ án")
+    if shutil.disk_usage(DATA).free < MIN_FREE:
+        raise HTTPException(507, "ổ dữ liệu sắp đầy (< 5 GB trống)")
+    uploads = UPLOADS
+    folder = uploads / collection / device if device else uploads / collection
+    folder.mkdir(parents=True, exist_ok=True)
+    saved_paths: list[str] = []
+    for f in files:
+        parts = [p for p in (clean_name(x) for x in (f.filename or "").replace("\\", "/").split("/")) if p] or ["file"]
+        sub, name = folder.joinpath(*parts[:-1]), parts[-1]
+        stem, ext = os.path.splitext(name)
+        dest, n = sub / name, 1
+        while dest.exists():
+            n += 1
+            dest = sub / f"{stem}_{n}{ext}"
+        if not dest.resolve().is_relative_to(uploads):
+            raise HTTPException(400, "tên file không hợp lệ")
+        sub.mkdir(parents=True, exist_ok=True)
+        size = 0
+        with dest.open("wb") as out:
+            while buf := f.file.read(1 << 20):
+                size += len(buf)
+                if size > UPLOAD_MAX:
+                    break
+                out.write(buf)
+        if size > UPLOAD_MAX:
+            dest.unlink()
+            raise HTTPException(413, f"{name} vượt quá {UPLOAD_MAX >> 20} MB")
+        saved_paths.append(str(dest))
+    with get_conn() as c:
+        indexer.ensure_case(c, collection)
+    try:
+        r = acquisition.start_scan(
+            folder, collection, f"đã lưu {len(files)} file vào {folder}, nhưng đang index; bấm Index lại sau", device or None
+        )
+    except HTTPException as e:
+        if e.status_code != 409:
+            raise
+
+        def _index_uploaded():
+            with get_conn() as c:
+                for p in saved_paths:
+                    try:
+                        indexer.index_one(c, llm, p, str(DATA), collection, device or None, ai=False)
+                    except Exception:
+                        pass
+
+        threading.Thread(target=_index_uploaded, daemon=True).start()
+        r = {"status": "started", "folder": str(folder)}
+    return {"saved": len(files), **r}
+
+
+@router.get("/api/index/status")
+def index_status():
+    return indexer.last_run() or {"status": "idle"}
+
+
+@router.get("/file/{file_id}")
+def serve_file(file_id: int = FileId):
+    with get_conn() as c:
+        f = indexer.get_file(c, file_id)
+    p = Path(f["path"]).resolve() if f else None
+    if not p or not allowed(p) or not p.is_file():
+        raise HTTPException(404, "file không tồn tại")
+    return FileResponse(p, headers={"Content-Security-Policy": "sandbox"})
+
+
+@router.get("/api/fileref")
+def file_ref(p: str, thumb: bool = False):
+    with get_conn() as c:
+        r = c.execute("SELECT id, thumb FROM files WHERE path = %s", (p,)).fetchone()
+    if not r:
+        raise HTTPException(404, "tệp chưa được index")
+    return RedirectResponse(f"/thumb/{r['id']}" if thumb and r["thumb"] else f"/file/{r['id']}")
+
+
+@router.get("/thumb/{file_id}")
+def serve_thumb(file_id: int = FileId):
+    with get_conn() as c:
+        f = indexer.get_file(c, file_id)
+    p = DATA / f["thumb"] if f and f["thumb"] else None
+    if not p or not p.is_file():
+        raise HTTPException(404, "không có thumbnail")
+    return FileResponse(p)

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, MouseEvent, ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FolderPlus, FolderCog, X, ChevronLeft, ChevronRight, ChevronDown, HardDrive, Smartphone, Layers, Files, AlertTriangle, Plus, LogOut, Download, Play, RotateCcw, KeyRound, RefreshCw, ShieldCheck, Shield, ShieldAlert, ShieldOff, History, Pencil, Trash2, Eye, FolderOpen, BarChart3, PieChart, ListTree, CheckCircle2 } from 'lucide-react'
+import { FolderPlus, FolderCog, X, ChevronLeft, ChevronRight, ChevronDown, HardDrive, Smartphone, Layers, Files, AlertTriangle, Plus, LogOut, Play, RotateCcw, KeyRound, RefreshCw, History, Pencil, Trash2, Eye, FolderOpen, BarChart3, PieChart, ListTree, CheckCircle2, Activity } from 'lucide-react'
 import { logout } from '../auth'
 import { DeviceThumb } from '../components/DeviceThumb'
 import { useI18n } from '../i18n'
@@ -80,7 +80,7 @@ function IconBtn({ label, tip, disabled, onClick, children }: {
         {children}
       </button>
       <span id={id} role="tooltip"
-        className="invisible absolute bottom-full right-0 z-30 w-max max-w-56 rounded-md bg-navy px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
+        className="invisible pointer-events-none absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-[#0a1f44] px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-xl border border-white/20 transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
         {tip}
       </span>
     </span>
@@ -491,7 +491,7 @@ export default function Devices() {
   }
 
   // 20 thẻ/trang = 4 hàng x 5 cột (dashboard biểu đồ ở trên); số trang giảm khi bớt máy thì kẹp về trang cuối
-  const PAGE = 15
+  const PAGE = 16
   const pages = Math.max(1, Math.ceil(cards.length / PAGE))
   const pg = Math.min(page, pages - 1)
 
@@ -520,18 +520,6 @@ export default function Devices() {
     }
   })
 
-  const startImage = async (c: Card, e: MouseEvent) => {
-    e.stopPropagation()
-    if (!caseName || !c.serial) return
-    setErr('')
-    try {
-      await api.deviceImage(caseName, c.name, c.serial)
-      notify(L(`Bắt đầu thu thập & đóng gói "${c.name}"`, `Started acquisition for "${c.name}"`))
-    } catch (err) {
-      setErr((err as Error).message)
-    }
-  }
-
   // Thu thập lại iPhone: backup mã hoá lần này lấy thêm Keychain, Safari, nhật ký cuộc gọi, Wi-Fi, Health
   const reacquire = async (c: Card, e: MouseEvent) => {
     e.stopPropagation()
@@ -549,7 +537,18 @@ export default function Devices() {
     if (!caseName) return
     setErr('')
     try {
-      if (stage === 'imaged' || stage === 'partial' || stage === 'error') {
+      if (stage === 'new') {
+        if (!c.usb) return
+        const ready = !!(c.usb.ios || c.usb.adb === 'device' || (c.usb.type === 'hdd' && c.usb.size))
+        if (!ready || !c.serial) {
+          setErr(c.usb.type === 'hdd'
+            ? L('Chưa có thẻ nhớ trong khe', 'No memory card inserted')
+            : L(`Thiết bị "${c.name}" chưa bật Gỡ lỗi USB / Tin cậy máy tính`, `Device "${c.name}" has not enabled USB Debugging / Trust Computer`))
+          return
+        }
+        await api.deviceImage(caseName, c.name, c.serial)
+        notify(L(`Bắt đầu thu thập & đóng gói "${c.name}"`, `Started acquisition for "${c.name}"`))
+      } else if (stage === 'imaged' || stage === 'partial' || stage === 'error') {
         await api.deviceExtract(caseName, c.name)
         notify(L(`Bắt đầu trích xuất dữ liệu "${c.name}"`, `Started extraction for "${c.name}"`))
       } else if (stage === 'done') {
@@ -561,7 +560,7 @@ export default function Devices() {
   }
 
   return (
-    <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full text-ink flex flex-col`}>
+    <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       {/* Header: cùng kiểu thanh menu trang chứng cứ (CaseDetail ROW 1) */}
       <header className="sticky top-0 z-30 shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
         <div className="flex h-11 items-center justify-between px-3">
@@ -580,11 +579,11 @@ export default function Devices() {
               value={caseName}
               onChange={e => pickCase(e.target.value)}
               title={L("Chọn vụ án / dự án", "Select case / project")}
-              className="inline-flex items-center max-w-[220px] rounded bg-white/10 hover:bg-white/20 text-white px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none "
+              className="inline-flex items-center max-w-[220px] rounded bg-[#0c223c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#0a1f44] [&>option]:text-white"
             >
-              {!cases?.length && <option value="">{L("Chưa có vụ án", "No cases yet")}</option>}
+              {!cases?.length && <option value="" className="bg-[#0a1f44] text-white">{L("Chưa có vụ án", "No cases yet")}</option>}
               {cases?.map(c => (
-                <option key={c.name} value={c.name}>{c.name}</option>
+                <option key={c.name} value={c.name} className="bg-[#0a1f44] text-white">{c.name}</option>
               ))}
             </select>
             <button
@@ -630,8 +629,8 @@ export default function Devices() {
 
       {/* Trang vừa 1 màn hình, không cuộn: biểu đồ cao vừa đủ, danh sách thiết bị (2 hàng x 5 cột) giãn lấp phần còn lại;
           cửa sổ quá thấp thì chỉ vùng này cuộn */}
-      <main className="flex w-full min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6 lg:px-8 py-2">
-        <div className="mb-2.5">
+      <main className="flex w-full min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden px-4 sm:px-6 lg:px-8 py-2">
+        <div className="mb-2 shrink-0">
 
         {cases?.length === 0 && (
           <div className="card mb-5 flex items-center justify-between gap-3 p-4 text-sm text-muted border-amber-200 bg-amber-50">
@@ -662,7 +661,7 @@ export default function Devices() {
           const totalSize = fsUse?.size ?? allDevList.reduce((s, d) => s + (d.size ?? 0), 0)
           // 1) vòng tròn: thiết bị theo trạng thái (toàn hệ thống)
           const status = [
-            { label: L('Đã trích xuất', 'Extracted'), color: '#00b8ff', n: devStates.filter(x => !x.st?.error && x.stage === 'done').length },
+            { label: L('Đã trích xuất', 'Extracted'), color: '#10b981', n: devStates.filter(x => !x.st?.error && x.stage === 'done').length },
             { label: L('Đã có image', 'Imaged'), color: '#fbbf24', n: devStates.filter(x => !x.st?.error && (x.stage === 'imaged' || x.stage === 'partial')).length },
             { label: L('Đang xử lý', 'Processing'), color: '#3b82f6', n: devStates.filter(x => !x.st?.error && (x.stage === 'imaging' || x.stage === 'extracting')).length },
             { label: L('Lỗi', 'Error'), color: '#f43f5e', n: devStates.filter(x => x.st?.error || x.stage === 'error').length },
@@ -676,8 +675,8 @@ export default function Devices() {
           const perDev = allDevList.filter(d => d.count).map(d => ({ name: d.name, size: d.size ?? 0, n: d.count })).sort((a, b) => b.size - a.size)
           const maxDev = Math.max(1, ...perDev.map(d => d.size))
           const isDark = theme === 'dark'
-          const H = `mb-2 flex items-center justify-between text-sm font-semibold ${isDark ? 'text-white' : 'text-navy'}`
-          const CARD = `flex flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-sky-300/60 bg-white/80' : 'border-line bg-card'}`
+          const H = `mb-1.5 flex items-center justify-between text-sm font-semibold ${isDark ? 'text-white' : 'text-navy'}`
+          const CARD = `flex flex-col rounded-2xl border p-2.5 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-sky-300/60 bg-white/80' : 'border-line bg-card'}`
           const barTrack = isDark ? 'bg-slate-800/80' : 'bg-slate-200/80'
           const allDevs = (cases ?? []).reduce((s, c) => s + c.device_count, 0) || allDevList.length
           const allFiles = (cases ?? []).reduce((s, c) => s + c.count, 0) || totalN
@@ -720,12 +719,12 @@ export default function Devices() {
             },
           ]
           return (
-            <section aria-label={L("Thống kê", "Statistics")} className="space-y-2.5">
-              <dl className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            <section aria-label={L("Thống kê", "Statistics")} className="space-y-2">
+              <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {sysKpis.map((item, idx) => (
                   <div
                     key={item.k}
-                    className={`relative overflow-hidden rounded-2xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
+                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
                   >
                     <div className="relative z-10 flex items-center gap-3.5">
                       {idx === 3 ? (
@@ -743,7 +742,7 @@ export default function Devices() {
                       )}
                       <div className="min-w-0 flex-1">
                         <dt className={`text-xs font-medium ${isDark ? 'text-slate-300' : 'text-muted'}`}>{item.k}</dt>
-                        <dd className={`font-display text-2xl sm:text-3xl font-bold tabular-nums leading-tight ${isDark ? 'text-white' : 'text-navy'}`}>{item.v}</dd>
+                        <dd className={`font-display text-xl sm:text-2xl font-bold tabular-nums leading-tight ${isDark ? 'text-white' : 'text-navy'}`}>{item.v}</dd>
                         <dd className={`mt-0.5 truncate text-[11px] ${isDark ? 'text-slate-400' : 'text-muted'}`}>{item.sub}</dd>
                       </div>
                     </div>
@@ -755,15 +754,15 @@ export default function Devices() {
                 ))}
               </dl>
 
-              <div className="grid gap-2.5 lg:grid-cols-3">
+              <div className="grid gap-2 lg:grid-cols-3">
               <div className={CARD}>
                 <p className={H}>
-                  <span className="inline-flex items-center gap-2"><BarChart3 size={16} className="text-[#00b8ff]" />{L('Thiết bị theo trạng thái', 'Devices by Status')}</span>
+                  <span className="inline-flex items-center gap-2"><BarChart3 size={16} className="text-[#00b8ff]" />{L('Trạng thái', 'Device Status')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{devTotalCount} {L('máy', 'devices')} · {usb.length} {L('đang cắm', 'connected')}</span>
                 </p>
-                <div className="flex flex-1 items-center justify-around gap-4 py-1">
-                  <div className="relative h-28 w-28 shrink-0">
-                    <svg viewBox="0 0 36 36" className="h-28 w-28 -rotate-90 drop-shadow-[0_0_10px_rgba(0,184,255,0.2)]" role="img"
+                <div className="flex flex-1 items-center justify-around gap-4 py-0.5">
+                  <div className="relative h-24 w-24 shrink-0">
+                    <svg viewBox="0 0 36 36" className="h-24 w-24 -rotate-90 drop-shadow-[0_0_10px_rgba(0,184,255,0.2)]" role="img"
                       aria-label={status.map(s => `${s.label} ${s.n}`).join(', ')}>
                       <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5.5" stroke={isDark ? 'rgb(255 255 255 / 0.08)' : 'rgb(148 163 184 / 0.2)'} />
                       {status.map(s => {
@@ -795,6 +794,8 @@ export default function Devices() {
                     ? 'border-rose-500/35 bg-rose-500/10 text-rose-400'
                     : busyCount > 0
                     ? 'border-[#00b8ff]/35 bg-[#00b8ff]/10 text-[#00b8ff]'
+                    : doneCount > 0
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500'
                     : 'border-[#00b8ff]/35 bg-[#00b8ff]/10 text-[#00b8ff]'
                 }`}>
                   <span className="font-medium">
@@ -810,20 +811,19 @@ export default function Devices() {
 
               <div className={CARD}>
                 <p className={H}>
-                  <span className="inline-flex items-center gap-2"><ListTree size={16} className="text-[#00b8ff]" />{L('Tệp theo loại', 'Files by Type')}</span>
+                  <span className="inline-flex items-center gap-2"><ListTree size={16} className="text-[#00b8ff]" />{L('Loại tệp', 'File Types')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{totalN.toLocaleString(isVi ? 'vi' : 'en')} {L('tệp', 'files')}</span>
                 </p>
-                <ul className="flex flex-1 flex-col justify-between gap-1.5">
-                  {!types.length && <li className="m-auto text-xs text-muted">{L('Chưa có tệp trích xuất', 'No extracted files yet')}</li>}
-                  {types.map(t => (
-                    <li key={t.key} className="grid grid-cols-[7.5rem_1fr_4.2rem] items-center gap-2 text-xs"
+                <ul className="flex flex-1 flex-col justify-start gap-2 pt-0.5">
+                  {(types.length ? types : FILE_TYPES.slice(0, 5).map(t => ({ ...t, n: 0, size: 0 }))).map(t => (
+                    <li key={t.key} className={`grid grid-cols-[7.5rem_1fr_4.2rem] items-center gap-2 text-xs ${t.n === 0 ? 'opacity-45' : ''}`}
                       title={`${t.label}: ${t.n.toLocaleString('vi')} tệp · ${fmtSize(t.size)}`}>
                       <span className={`flex items-center gap-1.5 truncate ${isDark ? 'text-slate-200' : 'text-muted'}`}>
                         <span className="h-2 w-2 rounded-full shrink-0" style={{ background: t.color }} aria-hidden="true" />
                         <span className="truncate">{isVi ? t.label : t.en}</span>
                       </span>
                       <span className={`h-2.5 overflow-hidden rounded-full ${barTrack}`}>
-                        <span className="block h-full rounded-full transition-all duration-300" style={{ width: `${Math.max(2, (100 * t.n) / maxType)}%`, background: t.color }} />
+                        <span className="block h-full rounded-full transition-all duration-300" style={{ width: `${t.n > 0 ? Math.max(2, (100 * t.n) / maxType) : 0}%`, background: t.color }} />
                       </span>
                       <span className={`text-right font-semibold tabular-nums ${isDark ? 'text-white' : 'text-ink'}`}>{t.n.toLocaleString('vi')}</span>
                     </li>
@@ -833,22 +833,29 @@ export default function Devices() {
 
               <div className={CARD}>
                 <p className={H}>
-                  <span className="inline-flex items-center gap-2"><PieChart size={16} className="text-[#00b8ff]" />{L('Dung lượng theo thiết bị', 'Storage by Device')}</span>
+                  <span className="inline-flex items-center gap-2"><PieChart size={16} className="text-[#00b8ff]" />{L('Dung lượng', 'Device Storage')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{fmtSize(totalSize)}</span>
                 </p>
-                <ul className="flex flex-1 flex-col justify-around gap-1.5">
-                  {!perDev.length && <li className="m-auto text-xs text-muted">{L('Chưa có dữ liệu thiết bị', 'No device data yet')}</li>}
-                  {perDev.slice(0, 8).map(d => (
-                    <li key={d.name} className="grid grid-cols-[8rem_1fr_4.5rem] items-center gap-2 text-xs"
-                      title={`${d.name}: ${fmtSize(d.size)} · ${d.n.toLocaleString('vi')} tệp`}>
-                      <span className={`truncate ${isDark ? 'text-slate-200' : 'text-muted'}`}>{d.name}</span>
-                      <span className={`h-2.5 overflow-hidden rounded-full ${barTrack}`}>
-                        <span className="block h-full rounded-full bg-gradient-to-r from-[#0284c7] to-[#00d4ff] transition-all duration-300" style={{ width: `${Math.max(2, (100 * d.size) / maxDev)}%` }} />
-                      </span>
-                      <span className={`text-right font-semibold tabular-nums ${isDark ? 'text-white' : 'text-ink'}`}>{fmtSize(d.size)}</span>
-                    </li>
-                  ))}
-                  {perDev.length > 8 && <li className="text-[10px] text-muted">và {perDev.length - 8} thiết bị khác</li>}
+                <ul className="flex flex-1 flex-col justify-start gap-2 pt-0.5">
+                  {(() => {
+                    const storageRows = perDev.length
+                      ? perDev.slice(0, 6)
+                      : cards.slice(0, 5).map(c => ({ name: c.name, size: 0, n: 0 }))
+                    if (!storageRows.length) {
+                      return <li className="m-auto text-xs text-muted">{L('Chưa có thiết bị nào', 'No devices yet')}</li>
+                    }
+                    return storageRows.map(d => (
+                      <li key={d.name} className={`grid grid-cols-[8rem_1fr_4.5rem] items-center gap-2 text-xs ${d.size === 0 ? 'opacity-50' : ''}`}
+                        title={`${d.name}: ${fmtSize(d.size)} · ${d.n.toLocaleString('vi')} tệp`}>
+                        <span className={`truncate ${isDark ? 'text-slate-200' : 'text-muted'}`}>{d.name}</span>
+                        <span className={`h-2.5 overflow-hidden rounded-full ${barTrack}`}>
+                          <span className="block h-full rounded-full bg-gradient-to-r from-[#0284c7] to-[#00d4ff] transition-all duration-300" style={{ width: `${d.size > 0 ? Math.max(2, (100 * d.size) / maxDev) : 0}%` }} />
+                        </span>
+                        <span className={`text-right font-semibold tabular-nums ${isDark ? 'text-white' : 'text-ink'}`}>{fmtSize(d.size)}</span>
+                      </li>
+                    ))
+                  })()}
+                  {perDev.length > 6 && <li className="text-[10px] text-muted">và {perDev.length - 6} thiết bị khác</li>}
                 </ul>
               </div>
               </div>
@@ -857,34 +864,35 @@ export default function Devices() {
         })()}
         </div>
 
-        <div className={`flex flex-1 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_350px]">
+        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
         {!cards.length && (
-          <div className="card mb-4 p-10 text-center text-muted border-dashed border-2">
-            <Smartphone className="mx-auto h-12 w-12 text-muted/40 mb-3" />
+          <div className="card m-auto max-w-lg p-8 text-center text-muted border-dashed border-2">
+            <Smartphone className="mx-auto h-11 w-11 text-muted/40 mb-2.5" />
             <p className="font-medium text-ink">{L("Chưa có thiết bị nào trong vụ án", "No devices in this case yet")}</p>
-            <p className="text-xs text-muted mt-1 max-w-md mx-auto">
-              Kết nối điện thoại vào cổng USB của hệ thống, bật chế độ Gỡ lỗi USB (USB Debugging) hoặc tin cậy máy tính (với iOS), hệ thống sẽ tự đóng image (SHA-256) và trích xuất.
+            <p className="text-xs text-muted mt-1">
+              {L('Kết nối điện thoại hoặc USB vào máy chủ, bật Gỡ lỗi USB (Android) hoặc Tin cậy máy tính (iOS) để bắt đầu thu thập chỉ đọc.', 'Connect a phone or USB drive, enable USB Debugging (Android) or Trust Computer (iOS) to start read-only acquisition.')}
             </p>
           </div>
         )}
 
-        {/* Danh sách thiết bị: 20 thẻ/trang = đúng 4 hàng x 5 cột, chia đều chiều cao còn lại; di chuột/focus vào thẻ để xem chi tiết */}
+        {/* Danh sách thiết bị: lưới thích ứng theo số lượng máy, thẻ 3 tầng gọn gàng */}
         {cards.length > 0 && (
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
                 <FolderOpen size={15} className="text-[#00b8ff]" aria-hidden="true" />
-                <span>{L('Danh sách thiết bị của vụ án', 'Case Devices')}</span>
+                <span>{L('Thiết bị vụ án', 'Case Devices')}</span>
                 <span className="text-[#00b8ff]">{caseName}</span>
                 <span className={`text-xs font-normal ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>({cards.length})</span>
               </h3>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${usb.length ? 'border-[#00b8ff]/40 bg-[#00b8ff]/15 text-[#00b8ff]' : theme === 'dark' ? 'border-white/15 bg-white/10 text-slate-300' : 'border-slate-300 bg-slate-100 text-slate-600'}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${usb.length ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500' : theme === 'dark' ? 'border-white/15 bg-white/10 text-slate-300' : 'border-slate-300 bg-slate-100 text-slate-600'}`}
                 title="Devices connected"
               >
                 <HardDrive size={12} aria-hidden="true" />
-                <span className={`h-1.5 w-1.5 rounded-full ${usb.length ? 'bg-[#00b8ff] animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
-                {usb.length > 0 ? `${L('Kết nối', 'Connected')}: ${usb.length}` : L('Không kết nối', 'No connection')}
+                <span className={`h-1.5 w-1.5 rounded-full ${usb.length ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
+                {usb.length > 0 ? `${L('Đang cắm', 'Connected')}: ${usb.length}` : L('Không kết nối', 'No connection')}
               </span>
             </div>
             <button
@@ -899,17 +907,15 @@ export default function Devices() {
             </button>
           </div>
         )}
-        <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 lg:grid-rows-[repeat(3,1fr)]">
+        <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-y-auto lg:overflow-visible pr-0.5 md:grid-cols-3 lg:grid-cols-4">
           {cards.slice(pg * PAGE, (pg + 1) * PAGE).map((c, i) => {
             const st = states[`${caseName}\n${c.name}`]
             const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
             const isBusy = stage === 'imaging' || stage === 'extracting'
             const openable = stage === 'done' || stage === 'extracting' // đang trích xuất vẫn bấm vào xem phần đã trích được
-            const unplugged = stage === 'new' && !c.usb
             const imageName = c.dev?.image_name || st?.image_name
             const serialDisplay = c.dev?.info?.serial || c.serial || c.usb?.serial || c.dev?.serial || null
             const isIos = c.usb ? !!c.usb.ios : (c.name.toLowerCase().includes('iphone') || c.name.toLowerCase().includes('ipad'))
-            const canImage = !!(c.usb?.ios || c.usb?.adb === 'device' || (c.usb?.type === 'hdd' && c.usb.size))
             const cfg = STAGE_CONFIG[stage]
             // đóng image lỗi (stage quay về 'new' kèm lỗi) cũng viền đỏ như trích xuất lỗi
             // lần chạy gần nhất lỗi (vd không kết nối được thiết bị) thì viền đỏ, kể cả máy đã trích xuất xong từ trước
@@ -924,21 +930,25 @@ export default function Devices() {
               ['IMEI', inf.imei], [L('Số điện thoại', 'Phone'), inf.phone], [L('Nhà mạng', 'Carrier'), inf.sim], [L('Bản build', 'Build'), inf.build],
             ]
 
+            const doneStyle = !st?.error && stage === 'done'
+              ? (theme === 'dark' ? 'border-emerald-500/45 bg-emerald-950/35' : 'border-emerald-400/60 bg-emerald-50/80')
+              : 'border-line bg-card'
+            const clickable = openable || (!!c.usb && !isBusy) || (!isBusy && (stage === 'imaged' || stage === 'partial' || stage === 'error'))
+
             return (
               <div
                 key={c.name}
                 tabIndex={0}
                 aria-describedby={`dv-detail-${i}`}
-                /* trích xuất xong: bấm thẳng vào thẻ (hoặc Enter/Space) để xem chứng cứ, không còn nút riêng */
-                role={openable ? 'link' : undefined}
-                onClick={openable ? () => act(c, 'done') : undefined}
-                onKeyDown={openable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, 'done') } } : undefined}
-                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 border-line ${border} bg-card p-2.5 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
+                role={openable ? 'link' : clickable ? 'button' : undefined}
+                onClick={clickable ? () => act(c, openable ? 'done' : stage) : undefined}
+                onKeyDown={clickable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, openable ? 'done' : stage) } } : undefined}
+                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${clickable ? 'cursor-pointer' : ''}`}
               >
                 {c.usb && <span aria-hidden="true" className="usb-ring" />}
-                {/* Thông tin cơ bản: ảnh/icon, tên, cắm cáp + hệ điều hành */}
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-11 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-slate-50 text-primary">
+                {/* Header: Ảnh + Tên + Nút Sửa/Xoá/Hành động phụ cùng hàng */}
+                <div className="flex items-start gap-2">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-slate-50 text-primary">
                     <DeviceThumb
                       name={c.dev?.info?.name || c.usb?.name || c.name.split(' · ')[0]}
                       serial={c.serial}
@@ -947,121 +957,51 @@ export default function Devices() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-display text-base font-bold text-navy" title={c.name}>{c.name}</h3>
-                    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${c.usb ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
-                      {c.usb ? L('Đang cắm', 'Connected') : L('Đã rút cáp', 'Disconnected')} · {c.usb?.type === 'hdd' || c.dev?.type === 'hdd' ? L('Thẻ nhớ / USB', 'Card / USB') : isIos ? 'iOS' : 'Android'}
+                    <div className="flex items-center justify-between gap-1">
+                      <h3 className="truncate font-display text-xs font-bold text-navy" title={c.name}>{c.name}</h3>
+                      <div className="flex shrink-0 items-center gap-0.5" onClick={e => e.stopPropagation()}>
+                        {isBusy && st && (
+                          <span className="rounded px-1 text-[10px] font-semibold text-[#00b8ff] tabular-nums">{st.pct}%</span>
+                        )}
+                        {(stage === 'imaged' || stage === 'partial' || stage === 'error') && (
+                          <IconBtn disabled={!caseName} onClick={() => act(c, stage)} label={`${isVi ? cfg.btn : cfg.enBtn} ${c.name}`} tip={isVi ? cfg.btn : cfg.enBtn}>
+                            {stage === 'error' ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                          </IconBtn>
+                        )}
+                        {isIos && c.usb && c.serial && stage === 'imaged' && (
+                          <IconBtn disabled={!caseName} onClick={(e) => reacquire(c, e)} label={`Thu thập lại (backup mã hoá) ${c.name}`}
+                            tip="Thu thập lại (backup mã hoá): lấy thêm Keychain, Safari, cuộc gọi, Wi-Fi, Health.">
+                            <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                          </IconBtn>
+                        )}
+                        {c.dev && (
+                          <>
+                            <IconBtn disabled={isBusy} onClick={e => openRename(c.name, e)} label={`${L('Sửa tên', 'Rename')} ${c.name}`} tip={L('Sửa tên thiết bị', 'Rename device')}>
+                              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                            </IconBtn>
+                            <IconBtn disabled={isBusy} onClick={e => openDelete(c.name, e)} label={`${L('Xoá', 'Delete')} ${c.name}`} tip={L('Xoá thiết bị khỏi vụ án', 'Delete device from case')}>
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </IconBtn>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
+                      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.usb ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
+                      {c.usb ? L('Đang cắm', 'Connected') : L('Đã rút', 'Offline')} · {c.usb?.type === 'hdd' || c.dev?.type === 'hdd' ? 'USB' : isIos ? 'iOS' : 'Android'}
                     </p>
                   </div>
-                      <span className="group/st relative shrink-0 self-center" onClick={e => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          disabled={!caseName || isBusy || (stage === 'new' && !canImage)}
-                          onClick={e => { e.stopPropagation(); act(c, stage) }}
-                          aria-label={`${isVi ? cfg.label : cfg.enLabel} — ${isVi ? cfg.btn : cfg.enBtn}`}
-                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 hover:scale-105 active:scale-95 ${
-                            st?.error || stage === 'error'
-                              ? 'border-rose-400/45 bg-rose-500/15 text-rose-400 hover:border-rose-300 hover:bg-rose-500/25 hover:shadow-[0_0_12px_rgba(244,63,94,0.45)]'
-                              : stage === 'done'
-                              ? 'border-[#00b8ff]/55 bg-[#0077cc]/25 text-[#38c8ff] shadow-[0_0_10px_rgba(0,184,255,0.32)] hover:border-[#7de6ff] hover:bg-[#00b8ff]/35 hover:shadow-[0_0_16px_rgba(0,200,255,0.65)]'
-                              : stage === 'imaged' || stage === 'partial'
-                              ? 'border-amber-400/50 bg-amber-500/15 text-amber-300 hover:border-amber-300 hover:bg-amber-500/25 hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]'
-                              : isBusy
-                              ? 'border-[#00b8ff]/50 bg-[#0077cc]/20 text-[#38c8ff] animate-pulse'
-                              : 'border-slate-400/30 bg-slate-500/10 text-slate-300 hover:border-[#38c8ff] hover:bg-[#00b8ff]/20 hover:text-white hover:shadow-[0_0_12px_rgba(0,184,255,0.45)]'
-                          }`}
-                        >
-                          {st?.error || stage === 'error' ? (
-                            <ShieldAlert size={16} />
-                          ) : stage === 'done' ? (
-                            <ShieldCheck size={16} />
-                          ) : stage === 'imaged' || stage === 'partial' || isBusy ? (
-                            <Shield size={16} />
-                          ) : (
-                            <ShieldOff size={16} />
-                          )}
-                        </button>
-                        <span role="tooltip" className="pointer-events-none invisible absolute bottom-full right-0 z-30 mb-1.5 w-max max-w-56 rounded-md border border-[#00b8ff]/40 bg-[#06142e]/95 px-2.5 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-[0_0_14px_rgba(0,184,255,0.35)] transition-opacity duration-100 group-hover/st:visible group-hover/st:opacity-100 group-focus-within/st:visible group-focus-within/st:opacity-100">
-                          {st?.error || stage === 'error'
-                            ? `${L('Lỗi', 'Error')} · ${L('Bấm để', 'Click to')} ${isVi ? cfg.btn : cfg.enBtn}`
-                            : stage === 'done'
-                            ? `${L('Đã trích xuất (SHA-256)', 'Extracted (SHA-256)')} · ${L('Bấm để', 'Click to')} ${isVi ? cfg.btn : cfg.enBtn}`
-                            : stage === 'imaged' || stage === 'partial'
-                            ? `${L('Đã đóng image (SHA-256)', 'Imaged (SHA-256)')} · ${L('Bấm để', 'Click to')} ${isVi ? cfg.btn : cfg.enBtn}`
-                            : isBusy
-                            ? statusText
-                            : canImage
-                            ? `${L('Chưa đóng image', 'Not imaged')} · ${L('Bấm để', 'Click to')} ${isVi ? cfg.btn : cfg.enBtn}`
-                            : L('Chưa đóng image · Cần cắm cáp & cấp quyền', 'Not imaged · Connect USB & trust device')}
-                        </span>
-                      </span>
-                  {/* vòng tiến độ đóng image / trích xuất ở hàng trên (thay thanh ngang + % trong nhãn) */}
-                  {/* chỉ khi đang đóng image / trích xuất; AI chạy nền sau trích xuất không hiện vòng (chỉ ghi % trong khung chi tiết) */}
-                  {isBusy && st && (
-                    <div className="relative h-9 w-9 shrink-0" role="progressbar" aria-valuenow={st.pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${st.phase === 'ai' ? 'Tiến độ AI' : 'Tiến độ'} ${c.name}`} title={st.log}>
-                      <svg viewBox="0 0 36 36" className="h-9 w-9 -rotate-90" aria-hidden="true">
-                        <circle cx="18" cy="18" r="15" fill="none" strokeWidth="3.5" className="stroke-slate-200" />
-                        <circle cx="18" cy="18" r="15" fill="none" strokeWidth="3.5" strokeLinecap="round" pathLength={100} strokeDasharray={`${st.pct} 100`} className="stroke-primary transition-all duration-300" />
-                      </svg>
-                      <span className="absolute inset-0 flex items-center justify-center text-[9px] font-semibold text-ink">{st.pct}%</span>
-                    </div>
-                  )}
-                  {/* trạng thái: màu viền thẻ; chữ cho trình đọc màn hình và trong khung chi tiết khi di chuột */}
-                  {c.dev && (
-                    <div className="flex shrink-0 items-center gap-1" onClick={e => e.stopPropagation()}>
-                      <IconBtn
-                        disabled={isBusy}
-                        onClick={e => openRename(c.name, e)}
-                        label={`${L('Sửa tên', 'Rename')} ${c.name}`}
-                        tip={L('Sửa tên thiết bị', 'Rename device')}
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                      </IconBtn>
-                      <IconBtn
-                        disabled={isBusy}
-                        onClick={e => openDelete(c.name, e)}
-                        label={`${L('Xoá', 'Delete')} ${c.name}`}
-                        tip={L('Xoá thiết bị khỏi vụ án', 'Delete device from case')}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </IconBtn>
-                    </div>
-                  )}
-                  <span className="sr-only">{statusText}</span>
-                  {st?.error && (
-                    <span className="shrink-0 text-rose-600" title="Có lỗi, di chuột vào thẻ để xem">
-                      <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span className="sr-only">Có lỗi</span>
-                    </span>
-                  )}
-                  {stage === 'new' && !unplugged && (() => {
-                    const ready = !!(c.usb?.ios || c.usb?.adb === 'device' || (c.usb?.type === 'hdd' && c.usb.size))
-                    const why = c.usb?.type === 'hdd' ? L('Chưa có thẻ nhớ trong khe', 'No memory card inserted') : L('Bật Gỡ lỗi USB / tin cậy máy tính trên máy', 'Enable USB Debugging / Trust Computer on device')
-                    return (
-                      <IconBtn disabled={!ready || !caseName} onClick={(e) => startImage(c, e)}
-                        label={ready ? `${L('Đóng image', 'Create image')} ${c.name}` : why} tip={ready ? L('Đóng image', 'Create image') : why}>
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      </IconBtn>
-                    )
-                  })()}
-                  {/* hành động phụ là icon ở hàng trên (như nút đóng image): thẻ giữ nguyên bố cục, không thêm nút chữ */}
-                  {(stage === 'partial' || stage === 'error') && (
-                    <IconBtn disabled={!caseName} onClick={() => act(c, stage)} label={`${isVi ? cfg.btn : cfg.enBtn} ${c.name}`} tip={isVi ? cfg.btn : cfg.enBtn}>
-                      {stage === 'partial'
-                        ? <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                        : <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-                    </IconBtn>
-                  )}
-                  {isIos && c.usb && c.serial && stage === 'imaged' && (
-                    <IconBtn disabled={!caseName} onClick={(e) => reacquire(c, e)} label={`Thu thập lại (backup mã hoá) ${c.name}`}
-                      tip="Thu thập lại (backup mã hoá): lấy thêm Keychain, lịch sử Safari, nhật ký cuộc gọi, Wi-Fi, Health. Máy tự tắt mã hoá sau khi xong; dữ liệu cũ giữ nguyên.">
-                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    </IconBtn>
-                  )}
-                  {openable && <ChevronRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
                 </div>
 
-                <div className="grid grid-cols-5 gap-1.5 border-t border-line/60 pt-2">
+                {/* Tầng 2 (Body): Tóm tắt nhanh OS/Dữ liệu + Dãy icon dữ liệu */}
+                <div className="flex items-center justify-between gap-1.5 text-[10px] text-muted">
+                  <span className="truncate">{inf.os || (c.usb?.adb === 'unauthorized' ? L('Chờ xác nhận', 'Wait trust') : L('Chưa đọc OS', 'No OS info'))}</span>
+                  <span className="shrink-0 font-semibold text-ink tabular-nums">
+                    {c.dev?.count ? `${c.dev.count.toLocaleString('vi')} · ${fmtSize(c.dev.size ?? 0)}` : (c.dev?.raw_size ? fmtSize(c.dev.raw_size) : '0 B')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-5 gap-1 border-t border-line/60 pt-1.5">
                   {[
                     {
                       key: 'zalo',
@@ -1190,10 +1130,10 @@ export default function Devices() {
                     <span
                       key={p.key}
                       title={p.label}
-                      className={`inline-flex h-7 items-center justify-center rounded-lg border shadow-xs transition-all duration-150 group-hover:scale-[1.03] ${
+                      className={`inline-flex h-6 items-center justify-center rounded-md border shadow-xs transition-all duration-150 group-hover:scale-[1.03] ${
                         openable && (c.dev?.count ?? 0) > 0
-                          ? 'border-[#00b8ff]/55 bg-[#0077cc]/25 shadow-[0_0_8px_rgba(0,184,255,0.22)] group-hover:border-[#38bdf8]'
-                          : 'border-slate-300/80 bg-white/90 opacity-65'
+                          ? 'border-emerald-500/45 bg-emerald-500/15 shadow-[0_0_8px_rgba(16,185,129,0.22)] group-hover:border-emerald-400'
+                          : 'border-slate-300/80 bg-white/90 opacity-60'
                       }`}
                     >
                       {p.icon}
@@ -1207,7 +1147,7 @@ export default function Devices() {
                 <div
                   id={`dv-detail-${i}`}
                   onClick={e => e.stopPropagation()}
-                  className="invisible absolute bottom-full left-0 right-0 z-20 -mb-px space-y-1.5 rounded-t-xl border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${i < 4 ? 'top-full -mt-px rounded-b-xl' : 'bottom-full -mb-px rounded-t-xl'}`}
                 >
                   {/* Phần chính: thông tin máy + dung lượng */}
                   <p className="font-display text-[13px] font-semibold text-navy">
@@ -1305,7 +1245,7 @@ export default function Devices() {
         </div>
 
         {pages > 1 && (
-          <nav className="mt-4 flex items-center justify-center gap-1 text-sm" aria-label="Phân trang thiết bị">
+          <nav className="mt-3 flex shrink-0 items-center justify-center gap-1 text-sm" aria-label="Phân trang thiết bị">
             <button type="button" onClick={() => setPage(pg - 1)} disabled={pg === 0} aria-label="Trang trước"
               className="rounded-md border border-white/20 p-1.5 text-white hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent">
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -1323,6 +1263,94 @@ export default function Devices() {
             <span className={`ml-2 text-xs ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>{pg * PAGE + 1}–{Math.min((pg + 1) * PAGE, cards.length)} / {cards.length} thiết bị</span>
           </nav>
         )}
+        </div>
+
+        {/* Panel phải (Phương án A): Kết nối USB & Giám sát tiến trình */}
+        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+          <div className="flex items-center justify-between border-b border-line/60 pb-2">
+            <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
+              <Activity size={15} className="text-[#00b8ff]" aria-hidden="true" />
+              <span>{L('Kết nối & Tiến trình', 'Live Activity')}</span>
+            </h3>
+            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${usb.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-muted'}`}>
+              {usb.length} USB
+            </span>
+          </div>
+
+          <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Cổng thiết bị đang cắm', 'Connected Ports')}</p>
+              {usb.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-line p-3 text-center text-xs text-muted">
+                  {L('Chưa phát hiện thiết bị cắm cáp', 'No physical devices plugged in')}
+                </div>
+              ) : (
+                <ul className="space-y-1.5">
+                  {usb.map((u, idx) => {
+                    const ready = !!(u.ios || u.adb === 'device' || (u.type === 'hdd' && u.size))
+                    return (
+                      <li key={u.serial ?? `${u.name}-${idx}`} className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs ${ready ? 'border-emerald-500/35 bg-emerald-500/10' : 'border-amber-500/35 bg-amber-500/10'}`}>
+                        <div className="min-w-0 flex-1">
+                          <p className={`truncate font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{u.name}</p>
+                          <p className="truncate font-mono text-[10px] text-muted">{u.serial || u.usb_id || 'USB'}</p>
+                        </div>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${ready ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>
+                          {u.ios ? 'iOS Ready' : u.adb === 'device' ? 'ADB OK' : u.type === 'hdd' ? 'Disk OK' : L('Chờ quyền', 'Auth')}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div>
+              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Giám sát thu thập', 'Acquisition Monitor')}</p>
+              {cards.length === 0 ? (
+                <p className="text-xs text-muted">{L('Chưa có phiên thu thập nào.', 'No acquisition sessions yet.')}</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {cards.slice(0, 6).map(c => {
+                    const st = states[`${caseName}\n${c.name}`]
+                    const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
+                    const busy = stage === 'imaging' || stage === 'extracting'
+                    return (
+                      <li key={c.name} className={`rounded-xl border px-2.5 py-2 text-xs ${
+                        st?.error || stage === 'error'
+                          ? 'border-rose-500/35 bg-rose-500/10'
+                          : stage === 'done'
+                          ? 'border-emerald-500/35 bg-emerald-500/10'
+                          : busy
+                          ? 'border-[#00b8ff]/40 bg-[#00b8ff]/10'
+                          : 'border-line bg-card/60'
+                      }`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`truncate font-medium ${theme === 'dark' ? 'text-white' : 'text-ink'}`}>{c.name}</span>
+                          <span className={`shrink-0 text-[10px] font-semibold ${
+                            st?.error || stage === 'error' ? 'text-rose-500' : stage === 'done' ? 'text-emerald-500' : busy ? 'text-[#00b8ff]' : 'text-muted'
+                          }`}>
+                            {st?.error || stage === 'error' ? L('Lỗi', 'Error') : stage === 'done' ? L('Xong', 'Done') : busy ? `${st?.pct ?? 0}%` : L('Chờ', 'Idle')}
+                          </span>
+                        </div>
+                        {busy && st && (
+                          <div className="mt-1.5 space-y-1">
+                            <div className="h-1.5 overflow-hidden rounded-full bg-slate-700/30">
+                              <div className="h-full rounded-full bg-[#00b8ff] transition-all duration-300" style={{ width: `${st.pct}%` }} />
+                            </div>
+                            {st.log && <p className="truncate font-mono text-[10px] text-muted">{st.log}</p>}
+                          </div>
+                        )}
+                        {!busy && c.dev?.count ? (
+                          <p className="mt-0.5 text-[10px] text-muted">{c.dev.count.toLocaleString('vi')} {L('tệp', 'files')} · {fmtSize(c.dev.size ?? 0)}</p>
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+        </aside>
         </div>
       </main>
 
