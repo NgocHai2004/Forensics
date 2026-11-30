@@ -561,7 +561,7 @@ export default function Devices() {
   }
 
   return (
-    <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full text-ink flex flex-col`}>
+    <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       {/* Header: cùng kiểu thanh menu trang chứng cứ (CaseDetail ROW 1) */}
       <header className="sticky top-0 z-30 shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
         <div className="flex h-11 items-center justify-between px-3">
@@ -630,8 +630,8 @@ export default function Devices() {
 
       {/* Trang vừa 1 màn hình, không cuộn: biểu đồ cao vừa đủ, danh sách thiết bị (2 hàng x 5 cột) giãn lấp phần còn lại;
           cửa sổ quá thấp thì chỉ vùng này cuộn */}
-      <main className="flex w-full min-h-0 flex-1 flex-col overflow-y-auto px-4 sm:px-6 lg:px-8 py-2">
-        <div className="mb-2.5">
+      <main className="flex w-full min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden px-4 sm:px-6 lg:px-8 py-2">
+        <div className="mb-2 shrink-0">
 
         {cases?.length === 0 && (
           <div className="card mb-5 flex items-center justify-between gap-3 p-4 text-sm text-muted border-amber-200 bg-amber-50">
@@ -676,8 +676,8 @@ export default function Devices() {
           const perDev = allDevList.filter(d => d.count).map(d => ({ name: d.name, size: d.size ?? 0, n: d.count })).sort((a, b) => b.size - a.size)
           const maxDev = Math.max(1, ...perDev.map(d => d.size))
           const isDark = theme === 'dark'
-          const H = `mb-2 flex items-center justify-between text-sm font-semibold ${isDark ? 'text-white' : 'text-navy'}`
-          const CARD = `flex flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-sky-300/60 bg-white/80' : 'border-line bg-card'}`
+          const H = `mb-1.5 flex items-center justify-between text-sm font-semibold ${isDark ? 'text-white' : 'text-navy'}`
+          const CARD = `flex flex-col rounded-2xl border p-2.5 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-sky-300/60 bg-white/80' : 'border-line bg-card'}`
           const barTrack = isDark ? 'bg-slate-800/80' : 'bg-slate-200/80'
           const allDevs = (cases ?? []).reduce((s, c) => s + c.device_count, 0) || allDevList.length
           const allFiles = (cases ?? []).reduce((s, c) => s + c.count, 0) || totalN
@@ -720,12 +720,12 @@ export default function Devices() {
             },
           ]
           return (
-            <section aria-label={L("Thống kê", "Statistics")} className="space-y-2.5">
-              <dl className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+            <section aria-label={L("Thống kê", "Statistics")} className="space-y-2">
+              <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {sysKpis.map((item, idx) => (
                   <div
                     key={item.k}
-                    className={`relative overflow-hidden rounded-2xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
+                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
                   >
                     <div className="relative z-10 flex items-center gap-3.5">
                       {idx === 3 ? (
@@ -743,7 +743,7 @@ export default function Devices() {
                       )}
                       <div className="min-w-0 flex-1">
                         <dt className={`text-xs font-medium ${isDark ? 'text-slate-300' : 'text-muted'}`}>{item.k}</dt>
-                        <dd className={`font-display text-2xl sm:text-3xl font-bold tabular-nums leading-tight ${isDark ? 'text-white' : 'text-navy'}`}>{item.v}</dd>
+                        <dd className={`font-display text-xl sm:text-2xl font-bold tabular-nums leading-tight ${isDark ? 'text-white' : 'text-navy'}`}>{item.v}</dd>
                         <dd className={`mt-0.5 truncate text-[11px] ${isDark ? 'text-slate-400' : 'text-muted'}`}>{item.sub}</dd>
                       </div>
                     </div>
@@ -755,15 +755,15 @@ export default function Devices() {
                 ))}
               </dl>
 
-              <div className="grid gap-2.5 lg:grid-cols-3">
+              <div className="grid gap-2 lg:grid-cols-3">
               <div className={CARD}>
                 <p className={H}>
                   <span className="inline-flex items-center gap-2"><BarChart3 size={16} className="text-[#00b8ff]" />{L('Trạng thái', 'Device Status')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{devTotalCount} {L('máy', 'devices')} · {usb.length} {L('đang cắm', 'connected')}</span>
                 </p>
-                <div className="flex flex-1 items-center justify-around gap-4 py-1">
-                  <div className="relative h-28 w-28 shrink-0">
-                    <svg viewBox="0 0 36 36" className="h-28 w-28 -rotate-90 drop-shadow-[0_0_10px_rgba(0,184,255,0.2)]" role="img"
+                <div className="flex flex-1 items-center justify-around gap-4 py-0.5">
+                  <div className="relative h-24 w-24 shrink-0">
+                    <svg viewBox="0 0 36 36" className="h-24 w-24 -rotate-90 drop-shadow-[0_0_10px_rgba(0,184,255,0.2)]" role="img"
                       aria-label={status.map(s => `${s.label} ${s.n}`).join(', ')}>
                       <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5.5" stroke={isDark ? 'rgb(255 255 255 / 0.08)' : 'rgb(148 163 184 / 0.2)'} />
                       {status.map(s => {
@@ -857,7 +857,7 @@ export default function Devices() {
         })()}
         </div>
 
-        <div className={`flex flex-1 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <div className={`flex min-h-0 flex-1 flex-col rounded-2xl border p-2.5 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
         {!cards.length && (
           <div className="card mb-4 p-10 text-center text-muted border-dashed border-2">
             <Smartphone className="mx-auto h-12 w-12 text-muted/40 mb-3" />
@@ -899,7 +899,7 @@ export default function Devices() {
             </button>
           </div>
         )}
-        <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5 lg:grid-rows-[repeat(3,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5 lg:grid-rows-[repeat(3,minmax(0,1fr))]">
           {cards.slice(pg * PAGE, (pg + 1) * PAGE).map((c, i) => {
             const st = states[`${caseName}\n${c.name}`]
             const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
