@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, MouseEvent, ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { FolderPlus, FolderCog, X, ChevronLeft, ChevronRight, ChevronDown, HardDrive, Smartphone, Layers, Files, AlertTriangle, Plus, LogOut, Download, Play, RotateCcw, KeyRound, RefreshCw, History, Pencil, Trash2, Eye, FolderOpen, BarChart3, PieChart, ListTree, CheckCircle2, Activity } from 'lucide-react'
+import { FolderPlus, FolderCog, X, ChevronLeft, ChevronRight, ChevronDown, HardDrive, Smartphone, Layers, Files, AlertTriangle, Plus, LogOut, Play, RotateCcw, KeyRound, RefreshCw, History, Pencil, Trash2, Eye, FolderOpen, BarChart3, PieChart, ListTree, CheckCircle2, Activity } from 'lucide-react'
 import { logout } from '../auth'
 import { DeviceThumb } from '../components/DeviceThumb'
 import { useI18n } from '../i18n'
@@ -491,7 +491,7 @@ export default function Devices() {
   }
 
   // 20 thẻ/trang = 4 hàng x 5 cột (dashboard biểu đồ ở trên); số trang giảm khi bớt máy thì kẹp về trang cuối
-  const PAGE = 15
+  const PAGE = 16
   const pages = Math.max(1, Math.ceil(cards.length / PAGE))
   const pg = Math.min(page, pages - 1)
 
@@ -519,18 +519,6 @@ export default function Devices() {
       api.deviceExtract(caseName, c.name).catch((e: Error) => setErr(e.message))
     }
   })
-
-  const startImage = async (c: Card, e: MouseEvent) => {
-    e.stopPropagation()
-    if (!caseName || !c.serial) return
-    setErr('')
-    try {
-      await api.deviceImage(caseName, c.name, c.serial)
-      notify(L(`Bắt đầu thu thập & đóng gói "${c.name}"`, `Started acquisition for "${c.name}"`))
-    } catch (err) {
-      setErr((err as Error).message)
-    }
-  }
 
   // Thu thập lại iPhone: backup mã hoá lần này lấy thêm Keychain, Safari, nhật ký cuộc gọi, Wi-Fi, Health
   const reacquire = async (c: Card, e: MouseEvent) => {
@@ -923,7 +911,6 @@ export default function Devices() {
             const imageName = c.dev?.image_name || st?.image_name
             const serialDisplay = c.dev?.info?.serial || c.serial || c.usb?.serial || c.dev?.serial || null
             const isIos = c.usb ? !!c.usb.ios : (c.name.toLowerCase().includes('iphone') || c.name.toLowerCase().includes('ipad'))
-            const canImage = !!(c.usb?.ios || c.usb?.adb === 'device' || (c.usb?.type === 'hdd' && c.usb.size))
             const cfg = STAGE_CONFIG[stage]
             // đóng image lỗi (stage quay về 'new' kèm lỗi) cũng viền đỏ như trích xuất lỗi
             // lần chạy gần nhất lỗi (vd không kết nối được thiết bị) thì viền đỏ, kể cả máy đã trích xuất xong từ trước
@@ -1242,12 +1229,14 @@ export default function Devices() {
                   )}
                 </div>
 
-                {/* Tầng 3 (Footer): Thanh thao tác rõ chữ + các nút phụ */}
+                {/* Tầng 3 (Footer): Thanh thao tác (chỉ hiện khi đã có image/trích xuất/lỗi hoặc có nút sửa/xoá) */}
+                {(stage !== 'new' && stage !== 'imaging' || c.dev) && (
                 <div className="flex items-center justify-between gap-2 border-t border-line/60 pt-2" onClick={e => e.stopPropagation()}>
+                  {stage !== 'new' && stage !== 'imaging' ? (
                   <button
                     type="button"
-                    disabled={!caseName || isBusy || (stage === 'new' && !canImage)}
-                    onClick={e => { e.stopPropagation(); stage === 'new' ? startImage(c, e) : act(c, stage) }}
+                    disabled={!caseName || isBusy}
+                    onClick={e => { e.stopPropagation(); act(c, stage) }}
                     className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-45 ${
                       st?.error || stage === 'error'
                         ? 'border-rose-500/45 bg-rose-500/15 text-rose-500 hover:bg-rose-500/25'
@@ -1255,14 +1244,13 @@ export default function Devices() {
                         ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-500 hover:bg-emerald-500/30'
                         : isBusy
                         ? 'border-[#00b8ff]/45 bg-[#00b8ff]/15 text-[#00b8ff]'
-                        : stage === 'imaged' || stage === 'partial'
-                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-500 hover:bg-amber-500/25'
-                        : 'border-[#00b8ff]/45 bg-[#00b8ff]/15 text-[#00b8ff] hover:bg-[#00b8ff]/25'
+                        : 'border-amber-500/45 bg-amber-500/15 text-amber-500 hover:bg-amber-500/25'
                     }`}
                   >
-                    {st?.error || stage === 'error' ? <RotateCcw size={13} /> : stage === 'done' ? <CheckCircle2 size={13} /> : stage === 'new' ? <Download size={13} /> : <Play size={13} />}
+                    {st?.error || stage === 'error' ? <RotateCcw size={13} /> : stage === 'done' ? <CheckCircle2 size={13} /> : <Play size={13} />}
                     <span className="truncate">{isVi ? cfg.btn : cfg.enBtn}</span>
                   </button>
+                  ) : <span className="text-[11px] text-muted">{isBusy ? `${st?.pct ?? 0}%` : ''}</span>}
                   <div className="flex shrink-0 items-center gap-1">
                     {isIos && c.usb && c.serial && stage === 'imaged' && (
                       <IconBtn disabled={!caseName} onClick={(e) => reacquire(c, e)} label={`Thu thập lại (backup mã hoá) ${c.name}`}
@@ -1282,6 +1270,7 @@ export default function Devices() {
                     )}
                   </div>
                 </div>
+                )}
               </div>
             )
           })}
