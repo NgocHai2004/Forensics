@@ -246,20 +246,37 @@ def rename_device(req: DeviceRenameReq):
         raise HTTPException(400, "thiếu tên thiết bị mới")
     if new_name == req.name:
         return {"renamed": False, "name": new_name}
+    old_src, new_src = UPLOADS / req.case / req.name, UPLOADS / req.case / new_name
     with acquisition.scan_lock:
         if acquisition.is_scan_running() or any(s["running"] for s in dev_common.all_states().values()):
             raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
+        if old_src.exists() and new_src.exists():
+            raise HTTPException(409, "thư mục thiết bị mới đã tồn tại")
         with get_conn() as c:
             existing = [d["name"] for d in indexer.devices(c, req.case)["items"]]
             if req.name not in existing:
                 raise HTTPException(404, "không có thiết bị")
             if new_name in existing:
                 raise HTTPException(409, "tên thiết bị đã tồn tại")
-            c.execute("UPDATE files SET device=%s WHERE collection=%s AND device=%s", (new_name, req.case, req.name))
+            if old_src.exists():
+                old_src.rename(new_src)
+            old_str, new_str = str(old_src), str(new_src)
+            old_prefix, new_prefix = f"{old_str}/", f"{new_str}/"
+            c.execute(
+                "UPDATE files SET device=%s, "
+                "path=CASE WHEN LEFT(path, %s)=%s THEN %s || SUBSTRING(path FROM %s) ELSE path END "
+                "WHERE collection=%s AND device=%s",
+                (new_name, len(old_prefix), old_prefix, new_prefix, len(old_prefix) + 1, req.case, req.name),
+            )
+            c.execute("UPDATE packages SET source=%s WHERE source=%s", (new_str, old_str))
+            c.execute("UPDATE index_runs SET folder=%s WHERE folder=%s", (new_str, old_str))
             c.execute("UPDATE devices SET name=%s WHERE case_name=%s AND name=%s", (new_name, req.case, req.name))
             c.execute("UPDATE sessions SET device=%s WHERE case_name=%s AND device=%s", (new_name, req.case, req.name))
             c.execute("UPDATE syncs SET device=%s WHERE case_name=%s AND device=%s", (new_name, req.case, req.name))
             audit(c, "device.rename", f"{req.case}/{req.name} -> {new_name}")
+        dev_common.rename_state(req.case, req.name, new_name)
+        for k in [k for k in _raw_cache if k[0] == old_str]:
+            _raw_cache.pop(k, None)
     return {"renamed": True, "name": new_name}
 
 

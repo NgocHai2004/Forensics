@@ -35,6 +35,16 @@ def all_states() -> dict[str, dict]:
         return {k: dict(v) for k, v in pull_states.items()}
 
 
+def rename_state(case: str, old_device: str, new_device: str) -> None:
+    """Chuyển trạng thái in-memory sang tên thiết bị mới để UI không bị mất tiến độ/stage."""
+    old_k, new_k = f"{case}/{old_device}", f"{case}/{new_device}"
+    with _pull_lock:
+        st = pull_states.pop(old_k, None)
+        if st is not None:
+            st["device"] = new_device
+            pull_states[new_k] = st
+
+
 def claim(case: str, device: str, serial: str | None = None) -> None:
     """Giữ chỗ trước khi chạy luồng: bấm 2 lần không được 2 luồng ghi chung một thư mục / kéo cùng một máy."""
     st = dev_state(case, device)
