@@ -662,7 +662,7 @@ export default function Devices() {
           const totalSize = fsUse?.size ?? allDevList.reduce((s, d) => s + (d.size ?? 0), 0)
           // 1) vòng tròn: thiết bị theo trạng thái (toàn hệ thống)
           const status = [
-            { label: L('Đã trích xuất', 'Extracted'), color: '#00b8ff', n: devStates.filter(x => !x.st?.error && x.stage === 'done').length },
+            { label: L('Đã trích xuất', 'Extracted'), color: '#10b981', n: devStates.filter(x => !x.st?.error && x.stage === 'done').length },
             { label: L('Đã có image', 'Imaged'), color: '#fbbf24', n: devStates.filter(x => !x.st?.error && (x.stage === 'imaged' || x.stage === 'partial')).length },
             { label: L('Đang xử lý', 'Processing'), color: '#3b82f6', n: devStates.filter(x => !x.st?.error && (x.stage === 'imaging' || x.stage === 'extracting')).length },
             { label: L('Lỗi', 'Error'), color: '#f43f5e', n: devStates.filter(x => x.st?.error || x.stage === 'error').length },
@@ -795,6 +795,8 @@ export default function Devices() {
                     ? 'border-rose-500/35 bg-rose-500/10 text-rose-400'
                     : busyCount > 0
                     ? 'border-[#00b8ff]/35 bg-[#00b8ff]/10 text-[#00b8ff]'
+                    : doneCount > 0
+                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500'
                     : 'border-[#00b8ff]/35 bg-[#00b8ff]/10 text-[#00b8ff]'
                 }`}>
                   <span className="font-medium">
@@ -924,6 +926,10 @@ export default function Devices() {
               ['IMEI', inf.imei], [L('Số điện thoại', 'Phone'), inf.phone], [L('Nhà mạng', 'Carrier'), inf.sim], [L('Bản build', 'Build'), inf.build],
             ]
 
+            const doneStyle = !st?.error && stage === 'done'
+              ? (theme === 'dark' ? 'border-emerald-500/45 bg-emerald-950/35' : 'border-emerald-400/60 bg-emerald-50/80')
+              : 'border-line bg-card'
+
             return (
               <div
                 key={c.name}
@@ -933,7 +939,7 @@ export default function Devices() {
                 role={openable ? 'link' : undefined}
                 onClick={openable ? () => act(c, 'done') : undefined}
                 onKeyDown={openable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, 'done') } } : undefined}
-                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 border-line ${border} bg-card p-2.5 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
+                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2.5 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
               >
                 {c.usb && <span aria-hidden="true" className="usb-ring" />}
                 {/* Thông tin cơ bản: ảnh/icon, tên, cắm cáp + hệ điều hành */}
@@ -963,7 +969,7 @@ export default function Devices() {
                             st?.error || stage === 'error'
                               ? 'border-rose-400/45 bg-rose-500/15 text-rose-400 hover:border-rose-300 hover:bg-rose-500/25 hover:shadow-[0_0_12px_rgba(244,63,94,0.45)]'
                               : stage === 'done'
-                              ? 'border-[#00b8ff]/55 bg-[#0077cc]/25 text-[#38c8ff] shadow-[0_0_10px_rgba(0,184,255,0.32)] hover:border-[#7de6ff] hover:bg-[#00b8ff]/35 hover:shadow-[0_0_16px_rgba(0,200,255,0.65)]'
+                              ? 'border-emerald-500/55 bg-emerald-500/20 text-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)] hover:border-emerald-400 hover:bg-emerald-500/30 hover:shadow-[0_0_16px_rgba(16,185,129,0.55)]'
                               : stage === 'imaged' || stage === 'partial'
                               ? 'border-amber-400/50 bg-amber-500/15 text-amber-300 hover:border-amber-300 hover:bg-amber-500/25 hover:shadow-[0_0_12px_rgba(251,191,36,0.4)]'
                               : isBusy
