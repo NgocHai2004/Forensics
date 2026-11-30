@@ -80,7 +80,7 @@ function IconBtn({ label, tip, disabled, onClick, children }: {
         {children}
       </button>
       <span id={id} role="tooltip"
-        className="invisible absolute bottom-full right-0 z-30 w-max max-w-56 rounded-md bg-navy px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
+        className="invisible absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-navy px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
         {tip}
       </span>
     </span>
@@ -896,7 +896,7 @@ export default function Devices() {
             </button>
           </div>
         )}
-        <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-y-auto pr-0.5 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-y-auto lg:overflow-visible pr-0.5 md:grid-cols-3 lg:grid-cols-4">
           {cards.slice(pg * PAGE, (pg + 1) * PAGE).map((c, i) => {
             const st = states[`${caseName}\n${c.name}`]
             const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
@@ -1135,7 +1135,7 @@ export default function Devices() {
                 <div
                   id={`dv-detail-${i}`}
                   onClick={e => e.stopPropagation()}
-                  className="invisible absolute bottom-full left-0 right-0 z-20 -mb-px space-y-1.5 rounded-t-xl border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${i < 4 ? 'top-full -mt-px rounded-b-xl' : 'bottom-full -mb-px rounded-t-xl'}`}
                 >
                   {/* Phần chính: thông tin máy + dung lượng */}
                   <p className="font-display text-[13px] font-semibold text-navy">
