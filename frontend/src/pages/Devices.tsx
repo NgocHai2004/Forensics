@@ -80,7 +80,7 @@ function IconBtn({ label, tip, disabled, onClick, children }: {
         {children}
       </button>
       <span id={id} role="tooltip"
-        className="invisible absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-navy px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
+        className="invisible pointer-events-none absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-[#0a1f44] px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-xl border border-white/20 transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
         {tip}
       </span>
     </span>
@@ -579,11 +579,11 @@ export default function Devices() {
               value={caseName}
               onChange={e => pickCase(e.target.value)}
               title={L("Chọn vụ án / dự án", "Select case / project")}
-              className="inline-flex items-center max-w-[220px] rounded bg-white/10 hover:bg-white/20 text-white px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none "
+              className="inline-flex items-center max-w-[220px] rounded bg-[#0c223c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#0a1f44] [&>option]:text-white"
             >
-              {!cases?.length && <option value="">{L("Chưa có vụ án", "No cases yet")}</option>}
+              {!cases?.length && <option value="" className="bg-[#0a1f44] text-white">{L("Chưa có vụ án", "No cases yet")}</option>}
               {cases?.map(c => (
-                <option key={c.name} value={c.name}>{c.name}</option>
+                <option key={c.name} value={c.name} className="bg-[#0a1f44] text-white">{c.name}</option>
               ))}
             </select>
             <button

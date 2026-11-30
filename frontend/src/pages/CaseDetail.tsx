@@ -867,13 +867,13 @@ export default function CaseDetail() {
                   setSelectedCategory(e.target.value)
                   setSelectedSubCategory('all')
                 }}
-                className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#00b8ff]"
+                className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#00b8ff] [&>option]:bg-[#0c223c] [&>option]:text-white"
               >
-                <option value="all">{t('Artifacts: ')}{t('All types')}</option>
-                <option value="chat">{t('Messages & Chats (CHAT)')}</option>
-                <option value="call">{t('Call logs (CALLS)')}</option>
-                <option value="contact">{t('Contacts (CONTACTS)')}</option>
-                {STORE.map((s) => <option key={s.key} value={`store:${s.key}`}>{L('Tệp:', 'File:')} {isVi ? s.label : s.en}</option>)}
+                <option value="all" className="bg-[#0c223c] text-white">{t('Artifacts: ')}{t('All types')}</option>
+                <option value="chat" className="bg-[#0c223c] text-white">{t('Messages & Chats (CHAT)')}</option>
+                <option value="call" className="bg-[#0c223c] text-white">{t('Call logs (CALLS)')}</option>
+                <option value="contact" className="bg-[#0c223c] text-white">{t('Contacts (CONTACTS)')}</option>
+                {STORE.map((s) => <option key={s.key} value={`store:${s.key}`} className="bg-[#0c223c] text-white">{L('Tệp:', 'File:')} {isVi ? s.label : s.en}</option>)}
               </select>
               <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-300" />
             </div>
@@ -907,11 +907,11 @@ export default function CaseDetail() {
                   }
                 }}
                 title={L("Lọc ảnh/video theo đối tượng nhận diện (tag AI, chữ OCR, GPS)", "Filter photos/videos by detected object (AI tag, OCR, GPS)")}
-                className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#00b8ff]"
+                className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#00b8ff] [&>option]:bg-[#0c223c] [&>option]:text-white"
               >
-                <option value="all">{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
+                <option value="all" className="bg-[#0c223c] text-white">{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
                 {OBJ.map((o) => (
-                  <option key={o.key} value={o.key}>{o.label} ({objCounts[o.key] || 0})</option>
+                  <option key={o.key} value={o.key} className="bg-[#0c223c] text-white">{o.label} ({objCounts[o.key] || 0})</option>
                 ))}
               </select>
               <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-300" />
