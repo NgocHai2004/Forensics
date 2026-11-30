@@ -607,6 +607,96 @@ export default function CaseDetail() {
     return () => { alive = false }
   }, [fqKey, files])
   // Cây Lưu trữ: Nguồn (Zalo, Messenger, Camera…) -> loại tệp (Tin nhắn, Hình ảnh, Video…)
+  const [locPoints, setLocPoints] = useState<{ time: string; lat: number; lon: number; source: string; detail: string; path: string }[]>([])
+  const [focusPt, setFocusPt] = useState<number | null>(null)
+  const mapEl = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    let alive = true
+    api.locations(name, activeDevice || undefined).then((r) => alive && setLocPoints(r.points)).catch(() => alive && setLocPoints([]))
+    return () => { alive = false }
+  }, [name, activeDevice, files])
+
+  useEffect(() => {
+    if (selectedCategory !== 'map' || !mapEl.current || locPoints.length === 0) return
+    let map: any = null
+    let cancelled = false
+    const render = () => {
+      const L = (window as any).L
+      if (!L || !mapEl.current || cancelled) return
+      mapEl.current.innerHTML = ''
+      const pts = focusPt !== null && locPoints[focusPt] ? [locPoints[focusPt]] : locPoints
+      map = L.map(mapEl.current).setView([pts[0].lat, pts[0].lon], focusPt !== null ? 15 : 13)
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map)
+      const hasKnownTime = (t?: string) => !!t && /\d{4}[-/]\d{2}[-/]\d{2}/.test(t)
+      const sliced = locPoints.slice(0, 500).map((pt, origIdx) => ({ pt, origIdx }))
+      const chrono = sliced
+        .filter(({ pt }) => hasKnownTime(pt.time))
+        .sort((a, b) => a.pt.time.localeCompare(b.pt.time))
+      const unknown = sliced.filter(({ pt }) => !hasKnownTime(pt.time))
+      const routeLatlngs: [number, number][] = chrono.map(({ pt }) => [pt.lat, pt.lon])
+      const allLatlngs: [number, number][] = sliced.map(({ pt }) => [pt.lat, pt.lon])
+      if (routeLatlngs.length > 1) {
+        L.polyline(routeLatlngs, { color: '#0078d4', weight: 2.5, opacity: 0.75 }).addTo(map)
+        for (let k = 0; k < chrono.length - 1; k++) {
+          const a = chrono[k].pt
+          const b = chrono[k + 1].pt
+          const dLat = b.lat - a.lat
+          const dLon = b.lon - a.lon
+          if (Math.abs(dLat) < 1e-6 && Math.abs(dLon) < 1e-6) continue
+          const cosLat = Math.cos(((a.lat + b.lat) / 2) * Math.PI / 180)
+          const deg = -Math.atan2(dLat, dLon * cosLat) * 180 / Math.PI
+          const arrowIcon = L.divIcon({
+            className: '',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9],
+            html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;transform:rotate(${deg.toFixed(1)}deg);color:#005a9e;font-size:14px;font-weight:900;text-shadow:0 0 2px #fff,0 0 2px #fff;pointer-events:none;">&#10148;</div>`,
+          })
+          L.marker([(a.lat + b.lat) / 2, (a.lon + b.lon) / 2], { icon: arrowIcon, interactive: false }).addTo(map)
+        }
+      }
+      chrono.forEach(({ pt, origIdx }, seq) => {
+        const isFocus = focusPt === origIdx
+        const bg = isFocus ? '#dc2626' : seq === 0 ? '#16a34a' : seq === chrono.length - 1 ? '#ea580c' : '#0078d4'
+        const pinIcon = L.divIcon({
+          className: '',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+          html: `<div style="width:22px;height:22px;border-radius:9999px;background:${bg};color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;">${seq + 1}</div>`,
+        })
+        const mk = L.marker([pt.lat, pt.lon], { icon: pinIcon }).addTo(map)
+        mk.bindPopup(`<b>#${seq + 1} · ${pt.time}</b><br/>${pt.source}<br/>${pt.detail}<br/><code>${pt.lat.toFixed(6)}, ${pt.lon.toFixed(6)}</code>`)
+        if (isFocus) mk.openPopup()
+      })
+      unknown.forEach(({ pt, origIdx }) => {
+        const isFocus = focusPt === origIdx
+        const pinIcon = L.divIcon({
+          className: '',
+          iconSize: [20, 20],
+          iconAnchor: [10, 10],
+          html: `<div style="width:20px;height:20px;border-radius:9999px;background:${isFocus ? '#dc2626' : '#64748b'};color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;">?</div>`,
+        })
+        const mk = L.marker([pt.lat, pt.lon], { icon: pinIcon }).addTo(map)
+        mk.bindPopup(`<b>${pt.time || 'Không rõ giờ'}</b><br/>${pt.source}<br/>${pt.detail}<br/><code>${pt.lat.toFixed(6)}, ${pt.lon.toFixed(6)}</code>`)
+        if (isFocus) mk.openPopup()
+      })
+      if (focusPt === null && allLatlngs.length > 1) map.fitBounds(allLatlngs, { padding: [28, 28] })
+    }
+    if ((window as any).L) {
+      render()
+    } else {
+      if (!document.getElementById('leaflet-css')) {
+        const l = document.createElement('link')
+        l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+        document.head.appendChild(l)
+      }
+      const sc = document.createElement('script')
+      sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      sc.onload = render
+      document.head.appendChild(sc)
+    }
+    return () => { cancelled = true; if (map) map.remove() }
+  }, [selectedCategory, locPoints, focusPt])
+
   const [apps, setApps] = useState<Awaited<ReturnType<typeof api.fileApps>>>([])
   useEffect(() => {
     let alive = true
@@ -1250,6 +1340,28 @@ export default function CaseDetail() {
                   {categoryCounts.c.contact || 0}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory('map')
+                  setSelectedSubCategory('all')
+                  setSrc('')
+                  setFocusPt(null)
+                }}
+                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition-colors cursor-pointer ${
+                  selectedCategory === 'map'
+                    ? 'bg-[#0078d4] text-white font-medium shadow-xs'
+                    : 'text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                  <span>{L('Bản đồ vị trí', 'Location Map')}</span>
+                </span>
+                <span className={`text-[11px] px-1.5 rounded-full font-bold ${selectedCategory === 'map' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-700'}`}>
+                  {locPoints.length}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -1321,6 +1433,60 @@ export default function CaseDetail() {
           <div className="flex-1 overflow-auto">
             {(srvMode ? (!srv && srvBusy) : loading) ? (
               <div className="p-12 text-center text-xs text-slate-400">{t('Loading case data...')}</div>
+            ) : selectedCategory === 'map' ? (
+              <div className="flex h-full flex-col overflow-hidden bg-white">
+                <div className="flex items-center justify-between border-b border-[#d3dbe3] bg-[#f8fafc] px-4 py-2 text-xs">
+                  <span className="font-semibold text-[#0a1f44]">{L('Lịch sử di chuyển & Tọa độ', 'Movement History & Coordinates')} ({locPoints.length})</span>
+                  {focusPt !== null && (
+                    <button type="button" onClick={() => setFocusPt(null)} className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-100">
+                      {L('Xem toàn bộ tuyến', 'Fit all points')}
+                    </button>
+                  )}
+                </div>
+                {locPoints.length === 0 ? (
+                  <div className="flex flex-1 items-center justify-center p-8 text-xs text-slate-500">
+                    {L('Chưa có dữ liệu tọa độ (EXIF ảnh, vị trí thiết bị hoặc Google Timeline).', 'No location data yet.')}
+                  </div>
+                ) : (
+                  <div className="flex flex-1 flex-col overflow-hidden">
+                    <div ref={mapEl} className="h-80 w-full shrink-0 border-b border-[#d3dbe3] bg-slate-100 flex items-center justify-center text-xs text-slate-500">
+                      {L('Đang tải bản đồ OpenStreetMap…', 'Loading OpenStreetMap…')}
+                    </div>
+                    <div className="flex-1 overflow-auto">
+                      <table className="w-full border-collapse text-left text-xs">
+                        <thead className="sticky top-0 bg-[#eef3f7] text-[11px] text-slate-600">
+                          <tr>
+                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Thời gian', 'Time')}</th>
+                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Nguồn', 'Source')}</th>
+                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Chi tiết', 'Detail')}</th>
+                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Tọa độ', 'Coordinates')}</th>
+                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Mở ngoài', 'External')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {locPoints.map((pt, i) => (
+                            <tr
+                              key={`${pt.time}-${pt.lat}-${pt.lon}-${i}`}
+                              onClick={() => setFocusPt(i)}
+                              className={`cursor-pointer border-b border-slate-100 hover:bg-blue-50 ${focusPt === i ? 'bg-blue-50 font-medium' : ''}`}
+                            >
+                              <td className="px-3 py-1.5 whitespace-nowrap tabular-nums text-slate-700">{pt.time || '—'}</td>
+                              <td className="px-3 py-1.5 whitespace-nowrap text-slate-700">{pt.source}</td>
+                              <td className="px-3 py-1.5 text-slate-600 max-w-xs truncate" title={pt.detail}>{pt.detail || '—'}</td>
+                              <td className="px-3 py-1.5 whitespace-nowrap font-mono text-[11px] text-slate-700">{pt.lat.toFixed(6)}, {pt.lon.toFixed(6)}</td>
+                              <td className="px-3 py-1.5 whitespace-nowrap">
+                                <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#0078d4] hover:underline">
+                                  Google Maps
+                                </a>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : filteredArtifacts.length === 0 ? (
               <div className="p-12 text-center text-slate-400 text-xs">
                 {L('Không tìm thấy bản ghi chứng cứ nào phù hợp với bộ lọc hiện tại.', 'No evidence records match the current filter.')}

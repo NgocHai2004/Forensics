@@ -140,7 +140,7 @@ export interface Device {
   stage?: 'new' | 'imaged' | 'partial' | 'done'  // suy từ dữ liệu: có gói image / trích xuất dở (bị ngắt) / xong
   image_sha256?: string | null; image_name?: string | null
   size?: number                             // tổng dung lượng dữ liệu đã trích xuất (byte)
-  raw_size?: number; raw_count?: number    // chưa trích xuất xong: dữ liệu thô đã thu về
+  raw_size?: number; app_counts?: Record<string, number>; raw_count?: number    // chưa trích xuất xong: dữ liệu thô đã thu về
   index_run?: { status: 'running' | 'done' | 'error'; done: number; total: number; message: string | null } | null
   info?: DeviceInfo                         // thông tin máy đọc từ dữ liệu đã thu
 }
@@ -208,6 +208,7 @@ export const api = {
     return { items, total: first.total }
   },
   fileObjects: (p: FileQuery) => req<Record<string, number>>(`/api/files/objects?${fileQs(p)}`),
+  locations: (collection: string, device?: string) => req<{ points: { time: string; lat: number; lon: number; source: string; detail: string; path: string }[] }>(`/api/locations?collection=${encodeURIComponent(collection)}${device ? `&device=${encodeURIComponent(device)}` : ''}`),
   fileApps: (collection: string, device?: string, cloud = false) =>
     req<{ src: string; n: number; size: number; by: Record<string, [number, number]> }[]>(
       `/api/files/apps?collection=${encodeURIComponent(collection)}${device ? `&device=${encodeURIComponent(device)}` : ''}${cloud ? '&cloud=true' : ''}`),

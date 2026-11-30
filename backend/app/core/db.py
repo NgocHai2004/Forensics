@@ -10,7 +10,7 @@ from psycopg_pool import ConnectionPool
 
 from .config import DATABASE_URL
 
-_pool_lock = threading.Lock()
+_pool_lock = threading.RLock()
 _pool: ConnectionPool | None = None
 _schema_ready = False
 

@@ -173,13 +173,25 @@ def device_estimate(serial: str):
 def list_devices(case: str):
     with get_conn() as c:
         r = indexer.devices(c, case)
-        sizes = {
-            row["device"]: row["sz"]
-            for row in c.execute(
-                "SELECT device, SUM(size) AS sz FROM files WHERE collection=%s GROUP BY device",
-                (case,),
-            ).fetchall()
-        }
+        sizes = {}
+        app_counts = {}
+        for row in c.execute(
+            """SELECT device, SUM(size) AS sz,
+                      COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/zalo/%%' OR path ILIKE '%%zalo%%') AS zalo,
+                      COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/messenger/%%' OR path ILIKE '%%messenger%%') AS messenger,
+                      COUNT(*) FILTER (WHERE path ILIKE '%%facebook%%' OR path ILIKE '%%katana%%') AS facebook,
+                      COUNT(*) FILTER (WHERE path ILIKE '%%telegram%%') AS telegram,
+                      COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/imessage/%%' OR path ILIKE '%%/_aqf/sms%%' OR path ILIKE '%%sms.db%%') AS sms,
+                      COUNT(*) FILTER (WHERE kind = 'image') AS photo,
+                      COUNT(*) FILTER (WHERE kind = 'video') AS video,
+                      COUNT(*) FILTER (WHERE kind = 'audio') AS audio,
+                      COUNT(*) FILTER (WHERE path ILIKE '%%/_records/cuoc_goi%%' OR path ILIKE '%%/_records/danh_ba%%' OR path ILIKE '%%call_log%%' OR path ILIKE '%%CallHistory%%' OR path ILIKE '%%contacts%%') AS call,
+                      COUNT(*) FILTER (WHERE kind = 'document') AS doc
+               FROM files WHERE collection=%s GROUP BY device""",
+            (case,),
+        ).fetchall():
+            sizes[row["device"]] = row["sz"]
+            app_counts[row["device"]] = {k: int(row[k] or 0) for k in ("zalo", "messenger", "facebook", "telegram", "sms", "photo", "video", "audio", "call", "doc")}
         for d in r["items"]:
             src = UPLOADS / case / d["name"]
             pkg = c.execute(
@@ -194,7 +206,7 @@ def list_devices(case: str):
             d.update(
                 image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
                 stage=("done" if finished else "partial") if d["count"] else "imaged" if pkg else "new",
-                size=sizes.get(d["name"]) or 0, info=device_info.dev_info(src), index_run=dict(run) if run else None,
+                size=sizes.get(d["name"]) or 0, app_counts=app_counts.get(d["name"], {}), info=device_info.dev_info(src), index_run=dict(run) if run else None,
             )
             if not finished:
                 key = (str(src), d["image_sha256"])

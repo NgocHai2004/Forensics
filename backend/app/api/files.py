@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from pathlib import Path
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
@@ -191,6 +192,66 @@ def files_objects(
             for k in objs:
                 c[k] += 1
     return c
+
+
+@router.get("/api/locations")
+def api_locations(collection: str, device: str = ""):
+    pts = []
+    with get_conn() as c:
+        sql = "SELECT path, name, lat, lon, mtime, taken_at, device FROM files WHERE collection = %s AND lat IS NOT NULL AND lon IS NOT NULL"
+        args: list = [collection]
+        if device:
+            sql += " AND device = %s"
+            args.append(device)
+        sql += " ORDER BY COALESCE(taken_at, mtime) DESC LIMIT 2000"
+        for row in c.execute(sql, args).fetchall():
+            t = row["taken_at"] or row["mtime"] or ""
+            pts.append({
+                "time": str(t)[:19].replace("T", " "),
+                "lat": float(row["lat"]),
+                "lon": float(row["lon"]),
+                "source": f"EXIF ({row['device'] or ''})".strip(),
+                "detail": row["name"],
+                "path": row["path"],
+            })
+    base = UPLOADS / collection
+    dev_dirs = [base / device] if device else [d for d in base.iterdir() if d.is_dir()] if base.is_dir() else []
+    for dd in dev_dirs:
+        rec = dd / "_records"
+        if rec.is_dir():
+            for vf in sorted(rec.glob("vi_tri*.txt")):
+                for line in vf.read_text(encoding="utf-8", errors="replace").splitlines()[1:]:
+                    parts = [x.strip() for x in line.split("|")]
+                    if len(parts) >= 2:
+                        m = re.search(r"([-+]?\d+\.\d+)\s*,\s*([-+]?\d+\.\d+)", parts[1])
+                        if m:
+                            pts.append({
+                                "time": parts[0],
+                                "lat": float(m[1]),
+                                "lon": float(m[2]),
+                                "source": parts[2] if len(parts) > 2 else vf.stem,
+                                "detail": parts[3] if len(parts) > 3 else "",
+                                "path": str(vf),
+                            })
+        chat_dir = dd / "_chat"
+        if chat_dir.is_dir():
+            for cf in chat_dir.rglob("*.txt"):
+                for line in cf.read_text(encoding="utf-8", errors="replace").splitlines()[1:]:
+                    if "[Vị trí]" not in line and "latitude" not in line:
+                        continue
+                    m = re.search(r"\(([-+]?\d+\.\d+)\s*,\s*([-+]?\d+\.\d+)\)", line)
+                    if m:
+                        parts = [x.strip() for x in line.split("|", 3)]
+                        pts.append({
+                            "time": parts[0] if parts else "",
+                            "lat": float(m[1]),
+                            "lon": float(m[2]),
+                            "source": f"Chat ({cf.parent.name})",
+                            "detail": f"{parts[1]} -> {parts[2]}" if len(parts) >= 3 else cf.name,
+                            "path": str(cf),
+                        })
+    pts.sort(key=lambda x: x["time"], reverse=True)
+    return {"points": pts[:3000]}
 
 
 @router.get("/api/files/apps")

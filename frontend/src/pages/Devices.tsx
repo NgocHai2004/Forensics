@@ -894,17 +894,36 @@ export default function Devices() {
                 <span className={`h-1.5 w-1.5 rounded-full ${usb.length ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
                 {usb.length > 0 ? `${L('Đang cắm', 'Connected')}: ${usb.length}` : L('Không kết nối', 'No connection')}
               </span>
+              <button
+                type="button"
+                disabled={!caseName}
+                onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#00b8ff]/40 bg-[#00b8ff]/10 hover:bg-[#00b8ff]/20 px-3 py-1 text-xs font-medium text-[#00b8ff] transition-colors cursor-pointer disabled:opacity-40"
+              >
+                <Files size={13} />
+                <span>{L('Xem tất cả chứng cứ', 'View All Evidence')}</span>
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              disabled={!caseName}
-              onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#00b8ff]/40 bg-[#00b8ff]/10 hover:bg-[#00b8ff]/20 px-3 py-1 text-xs font-medium text-[#00b8ff] transition-colors cursor-pointer disabled:opacity-40"
-            >
-              <Files size={13} />
-              <span>{L('Xem tất cả chứng cứ', 'View All Evidence')}</span>
-              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            {pages > 1 && (
+              <nav className="flex shrink-0 items-center gap-1 text-xs" aria-label="Phân trang thiết bị">
+                <span className={`mr-1 text-[11px] tabular-nums ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>{pg * PAGE + 1}–{Math.min((pg + 1) * PAGE, cards.length)} / {cards.length} {L('thiết bị', 'devices')}</span>
+                <button type="button" onClick={() => setPage(pg - 1)} disabled={pg === 0} aria-label="Trang trước"
+                  className={`rounded-md border p-1 disabled:opacity-40 ${theme === 'dark' ? 'border-white/20 text-white hover:bg-white/10' : 'border-line bg-card/80 text-ink hover:bg-hover'}`}>
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+                {Array.from({ length: pages }, (_, n) => (
+                  <button key={n} type="button" onClick={() => setPage(n)} aria-current={n === pg ? 'page' : undefined}
+                    className={`min-w-6 rounded-md border px-1.5 py-0.5 font-medium ${n === pg ? 'border-primary bg-primary text-white' : theme === 'dark' ? 'border-white/20 text-white hover:bg-white/10' : 'border-line bg-card/80 text-ink hover:bg-hover'}`}>
+                    {n + 1}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setPage(pg + 1)} disabled={pg === pages - 1} aria-label="Trang sau"
+                  className={`rounded-md border p-1 disabled:opacity-40 ${theme === 'dark' ? 'border-white/20 text-white hover:bg-white/10' : 'border-line bg-card/80 text-ink hover:bg-hover'}`}>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </nav>
+            )}
           </div>
         )}
         <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-y-auto lg:overflow-visible pr-0.5 md:grid-cols-3 lg:grid-cols-4">
@@ -1126,19 +1145,24 @@ export default function Devices() {
                         </svg>
                       ),
                     },
-                  ].map(p => (
-                    <span
-                      key={p.key}
-                      title={p.label}
-                      className={`inline-flex h-6 items-center justify-center rounded-md border shadow-xs transition-all duration-150 group-hover:scale-[1.03] ${
-                        openable && (c.dev?.count ?? 0) > 0
-                          ? 'border-emerald-500/45 bg-emerald-500/15 shadow-[0_0_8px_rgba(16,185,129,0.22)] group-hover:border-emerald-400'
-                          : 'border-slate-300/80 bg-white/90 opacity-60'
-                      }`}
-                    >
-                      {p.icon}
-                    </span>
-                  ))}
+                  ].map(p => {
+                    const cnt = c.dev?.app_counts?.[p.key] ?? 0
+                    const fmt = cnt >= 1000 ? `${(cnt / 1000).toFixed(cnt >= 10000 ? 0 : 1)}k` : String(cnt)
+                    return (
+                      <span
+                        key={p.key}
+                        title={`${p.label}: ${cnt.toLocaleString('vi')}`}
+                        className={`inline-flex h-6 items-center justify-center gap-1 rounded-md border px-1 shadow-xs transition-all duration-150 group-hover:scale-[1.03] ${
+                          cnt > 0
+                            ? 'border-emerald-500/45 bg-emerald-500/15 shadow-[0_0_8px_rgba(16,185,129,0.22)] group-hover:border-emerald-400'
+                            : 'border-slate-300/80 bg-white/90 opacity-60'
+                        }`}
+                      >
+                        <span className="flex shrink-0 scale-90">{p.icon}</span>
+                        <span className={`text-[10px] font-semibold tabular-nums leading-none ${cnt > 0 ? (theme === 'dark' ? 'text-emerald-200' : 'text-emerald-800') : 'text-slate-500'}`}>{fmt}</span>
+                      </span>
+                    )
+                  })}
                 </div>
 
                 {/* Chi tiết: hiện khi di chuột hoặc focus (bàn phím/chạm) vào thẻ; nằm trong thẻ nên rê chuột lên vẫn giữ.
@@ -1147,7 +1171,7 @@ export default function Devices() {
                 <div
                   id={`dv-detail-${i}`}
                   onClick={e => e.stopPropagation()}
-                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 ${i < 4 ? 'top-full -mt-px rounded-b-xl' : 'bottom-full -mb-px rounded-t-xl'}`}
+                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
                 >
                   {/* Phần chính: thông tin máy + dung lượng */}
                   <p className="font-display text-[13px] font-semibold text-navy">
@@ -1244,25 +1268,6 @@ export default function Devices() {
           })}
         </div>
 
-        {pages > 1 && (
-          <nav className="mt-3 flex shrink-0 items-center justify-center gap-1 text-sm" aria-label="Phân trang thiết bị">
-            <button type="button" onClick={() => setPage(pg - 1)} disabled={pg === 0} aria-label="Trang trước"
-              className="rounded-md border border-white/20 p-1.5 text-white hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent">
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-            </button>
-            {Array.from({ length: pages }, (_, n) => (
-              <button key={n} type="button" onClick={() => setPage(n)} aria-current={n === pg ? 'page' : undefined}
-                className={`min-w-8 rounded-md border px-2 py-1 font-medium ${n === pg ? 'border-primary bg-primary text-white' : 'border-white/20 text-white hover:bg-white/10'}`}>
-                {n + 1}
-              </button>
-            ))}
-            <button type="button" onClick={() => setPage(pg + 1)} disabled={pg === pages - 1} aria-label="Trang sau"
-              className="rounded-md border border-white/20 p-1.5 text-white hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent">
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <span className={`ml-2 text-xs ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>{pg * PAGE + 1}–{Math.min((pg + 1) * PAGE, cards.length)} / {cards.length} thiết bị</span>
-          </nav>
-        )}
         </div>
 
         {/* Panel phải (Phương án A): Kết nối USB & Giám sát tiến trình */}
