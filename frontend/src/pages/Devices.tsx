@@ -758,7 +758,7 @@ export default function Devices() {
               <div className="grid gap-2.5 lg:grid-cols-3">
               <div className={CARD}>
                 <p className={H}>
-                  <span className="inline-flex items-center gap-2"><BarChart3 size={16} className="text-[#00b8ff]" />{L('Thiết bị theo trạng thái', 'Devices by Status')}</span>
+                  <span className="inline-flex items-center gap-2"><BarChart3 size={16} className="text-[#00b8ff]" />{L('Trạng thái', 'Device Status')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{devTotalCount} {L('máy', 'devices')} · {usb.length} {L('đang cắm', 'connected')}</span>
                 </p>
                 <div className="flex flex-1 items-center justify-around gap-4 py-1">
@@ -810,7 +810,7 @@ export default function Devices() {
 
               <div className={CARD}>
                 <p className={H}>
-                  <span className="inline-flex items-center gap-2"><ListTree size={16} className="text-[#00b8ff]" />{L('Tệp theo loại', 'Files by Type')}</span>
+                  <span className="inline-flex items-center gap-2"><ListTree size={16} className="text-[#00b8ff]" />{L('Loại tệp', 'File Types')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{totalN.toLocaleString(isVi ? 'vi' : 'en')} {L('tệp', 'files')}</span>
                 </p>
                 <ul className="flex flex-1 flex-col justify-between gap-1.5">
@@ -833,7 +833,7 @@ export default function Devices() {
 
               <div className={CARD}>
                 <p className={H}>
-                  <span className="inline-flex items-center gap-2"><PieChart size={16} className="text-[#00b8ff]" />{L('Dung lượng theo thiết bị', 'Storage by Device')}</span>
+                  <span className="inline-flex items-center gap-2"><PieChart size={16} className="text-[#00b8ff]" />{L('Dung lượng', 'Device Storage')}</span>
                   <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{fmtSize(totalSize)}</span>
                 </p>
                 <ul className="flex flex-1 flex-col justify-around gap-1.5">
