@@ -896,13 +896,7 @@ export default function Devices() {
             </button>
           </div>
         )}
-        <div className={`grid min-h-0 flex-1 content-start gap-2.5 overflow-y-auto pr-0.5 ${
-          cards.length <= 2
-            ? 'grid-cols-1 md:grid-cols-2'
-            : cards.length <= 6
-            ? 'grid-cols-1 md:grid-cols-2 xl:grid-cols-3'
-            : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-4'
-        }`}>
+        <div className="grid min-h-0 flex-1 content-start grid-cols-2 gap-2 overflow-y-auto pr-0.5 md:grid-cols-3 lg:grid-cols-4">
           {cards.slice(pg * PAGE, (pg + 1) * PAGE).map((c, i) => {
             const st = states[`${caseName}\n${c.name}`]
             const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
@@ -957,12 +951,12 @@ export default function Devices() {
                 role={openable ? 'link' : undefined}
                 onClick={openable ? () => act(c, 'done') : undefined}
                 onKeyDown={openable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, 'done') } } : undefined}
-                className={`card group relative flex flex-col justify-between gap-2 rounded-xl border border-l-4 ${doneStyle} ${border} p-3 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
+                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${openable ? 'cursor-pointer' : ''}`}
               >
                 {c.usb && <span aria-hidden="true" className="usb-ring" />}
                 {/* Tầng 1 (Header): Ảnh + Tên + Kết nối + 1 Badge trạng thái rõ chữ */}
-                <div className="flex items-start gap-2.5">
-                  <div className="flex h-10 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-slate-50 text-primary">
+                <div className="flex items-start gap-2">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-slate-50 text-primary">
                     <DeviceThumb
                       name={c.dev?.info?.name || c.usb?.name || c.name.split(' · ')[0]}
                       serial={c.serial}
@@ -971,26 +965,26 @@ export default function Devices() {
                     />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate font-display text-sm font-bold text-navy" title={c.name}>{c.name}</h3>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted">
+                    <h3 className="truncate font-display text-xs font-bold text-navy" title={c.name}>{c.name}</h3>
+                    <p className="mt-0.5 flex items-center gap-1 text-[10px] text-muted">
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.usb ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
-                      {c.usb ? L('Đang cắm', 'Connected') : L('Đã rút cáp', 'Disconnected')} · {c.usb?.type === 'hdd' || c.dev?.type === 'hdd' ? 'USB' : isIos ? 'iOS' : 'Android'}
+                      {c.usb ? L('Đang cắm', 'Connected') : L('Đã rút', 'Offline')} · {c.usb?.type === 'hdd' || c.dev?.type === 'hdd' ? 'USB' : isIos ? 'iOS' : 'Android'}
                     </p>
                   </div>
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badgeCls}`}>
+                  <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-semibold ${badgeCls}`}>
                     {badgeText}
                   </span>
                 </div>
 
                 {/* Tầng 2 (Body): Tóm tắt nhanh OS/Dữ liệu + Dãy icon dữ liệu */}
-                <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-                  <span className="truncate">{inf.os || (c.usb?.adb === 'unauthorized' ? L('Chờ bấm Cho phép trên máy', 'Waiting USB trust') : L('Chưa đọc thông số', 'No OS info yet'))}</span>
+                <div className="flex items-center justify-between gap-1.5 text-[10px] text-muted">
+                  <span className="truncate">{inf.os || (c.usb?.adb === 'unauthorized' ? L('Chờ xác nhận', 'Wait trust') : L('Chưa đọc OS', 'No OS info'))}</span>
                   <span className="shrink-0 font-semibold text-ink tabular-nums">
-                    {c.dev?.count ? `${c.dev.count.toLocaleString('vi')} ${L('tệp', 'files')} · ${fmtSize(c.dev.size ?? 0)}` : (c.dev?.raw_size ? fmtSize(c.dev.raw_size) : '0 B')}
+                    {c.dev?.count ? `${c.dev.count.toLocaleString('vi')} · ${fmtSize(c.dev.size ?? 0)}` : (c.dev?.raw_size ? fmtSize(c.dev.raw_size) : '0 B')}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-5 gap-1.5 border-t border-line/60 pt-2">
+                <div className="grid grid-cols-5 gap-1 border-t border-line/60 pt-1.5">
                   {[
                     {
                       key: 'zalo',
@@ -1119,7 +1113,7 @@ export default function Devices() {
                     <span
                       key={p.key}
                       title={p.label}
-                      className={`inline-flex h-7 items-center justify-center rounded-lg border shadow-xs transition-all duration-150 group-hover:scale-[1.03] ${
+                      className={`inline-flex h-6 items-center justify-center rounded-md border shadow-xs transition-all duration-150 group-hover:scale-[1.03] ${
                         openable && (c.dev?.count ?? 0) > 0
                           ? 'border-emerald-500/45 bg-emerald-500/15 shadow-[0_0_8px_rgba(16,185,129,0.22)] group-hover:border-emerald-400'
                           : 'border-slate-300/80 bg-white/90 opacity-60'
