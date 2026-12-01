@@ -1,5 +1,7 @@
 """Structured records exporter (contacts, call logs, SMS, notifications, browser, device activity, notes)."""
 import gzip
+import json
+import plistlib
 import re
 import shutil
 import sqlite3
@@ -56,6 +58,16 @@ def _export_calls(dest: Path, out: Path) -> int:
                     calls.append(f"{vn_time((zdate or 0) + APPLE_EPOCH)} | {who_} | {direction} | {int(zdur or 0)}")
         except sqlite3.Error:
             pass
+    if not calls:
+        ds = dest / "_aqf/dumpsys.txt"
+        if ds.is_file():
+            txt = ds.read_text(errors="replace")
+            m_sec = re.search(r"DUMP OF SERVICE telecom:(.*?)(?:DUMP OF SERVICE |\Z)", txt, re.S)
+            if m_sec:
+                for ln in m_sec[1].splitlines():
+                    m_call = re.search(r"Call\{.*?handle=tel:([^,\s]+).*?state=([^,\s}]+)", ln)
+                    if m_call:
+                        calls.append(f"Gần đây | {m_call[1]} | {m_call[2]} | 0")
     if calls:
         write_parts(out / "cuoc_goi", "Thời gian | Số | Hướng | Thời lượng", calls)
     return len(calls)
@@ -200,6 +212,145 @@ def _export_ios_knowledgec(dest: Path, out: Path) -> int:
     return len(rows)
 
 
+def _latlng_str(v) -> str:
+    if isinstance(v, str):
+        m = re.findall(r"[-+]?\d+\.\d+", v)
+        if len(m) >= 2:
+            return f"{float(m[0]):.6f}, {float(m[1]):.6f}"
+    return ""
+
+
+def _fb_str(v: str | None) -> str:
+    if not v:
+        return ""
+    try:
+        return v.encode("latin1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return v
+
+
+def _parse_google_json(jp: Path, g_locs: list[str], g_acts: list[str], fb_threads: list[tuple[str, list[str]]]) -> None:
+    try:
+        data = json.loads(jp.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return
+    if isinstance(data, list):
+        for item in data:
+            if isinstance(item, dict) and "title" in item and "time" in item:
+                t_act = str(item.get("time", ""))[:19].replace("T", " ")
+                hdr = str(item.get("header") or jp.parent.name or "Google")
+                title = " ".join(str(item.get("title", "")).split())
+                url = str(item.get("titleUrl") or "")
+                g_acts.append(f"{t_act} | {hdr} | {title} | {url}")
+        return
+    if not isinstance(data, dict):
+        return
+    # Facebook / Messenger Download JSON (participants + messages)
+    if isinstance(data.get("messages"), list) and isinstance(data.get("participants"), list):
+        title = _fb_str(data.get("title")) or ", ".join(_fb_str(x.get("name")) for x in data["participants"] if isinstance(x, dict)) or jp.parent.name
+        lines = []
+        for m in sorted(data["messages"], key=lambda x: x.get("timestamp_ms", 0)):
+            if not isinstance(m, dict):
+                continue
+            ts = vn_time((m.get("timestamp_ms") or 0) / 1000)
+            sender = _fb_str(m.get("sender_name")) or "?"
+            parts = []
+            if m.get("content"):
+                parts.append(" ".join(_fb_str(m["content"]).split()))
+            for k, lbl in (("photos", "[Ảnh]"), ("videos", "[Video]"), ("audio_files", "[Ghi âm]"), ("files", "[Tệp]")):
+                if m.get(k):
+                    parts.append(f"{lbl}({len(m[k])})")
+            if m.get("share") and isinstance(m["share"], dict) and m["share"].get("link"):
+                parts.append(str(m["share"]["link"]))
+            body = " ".join(parts).strip() or "[Tin trống]"
+            lines.append(f"{ts} | {sender} | {title} | {body}")
+        if lines:
+            fb_threads.append((title, lines))
+        return
+    for seg in data.get("semanticSegments") or []:
+        if not isinstance(seg, dict):
+            continue
+        t0 = str(seg.get("startTime", ""))[:19].replace("T", " ")
+        visit = seg.get("visit") or {}
+        cand = visit.get("topCandidate") or {}
+        ll = _latlng_str((cand.get("placeLocation") or {}).get("latLng"))
+        if ll:
+            g_locs.append(f"{t0} | {ll} | Điểm dừng ({cand.get('semanticType', '')}) | {jp.name}")
+        act = seg.get("activity") or {}
+        if act:
+            s_ll = _latlng_str((act.get("start") or {}).get("latLng"))
+            e_ll = _latlng_str((act.get("end") or {}).get("latLng"))
+            kind = (act.get("topCandidate") or {}).get("type", "Di chuyển")
+            if s_ll:
+                g_locs.append(f"{t0} | {s_ll} -> {e_ll or '?'} | {kind} | {jp.name}")
+        for pt in seg.get("timelinePath") or []:
+            ll = _latlng_str(pt.get("point"))
+            if ll:
+                t_pt = str(pt.get("time", t0))[:19].replace("T", " ")
+                g_locs.append(f"{t_pt} | {ll} | Tuyến đường | {jp.name}")
+    for loc in data.get("locations") or []:
+        if isinstance(loc, dict) and "latitudeE7" in loc and "longitudeE7" in loc:
+            t_loc = str(loc.get("timestamp", ""))[:19].replace("T", " ")
+            g_locs.append(f"{t_loc} | {loc['latitudeE7']/1e7:.6f}, {loc['longitudeE7']/1e7:.6f} | Takeout Records | {jp.name}")
+    for obj in data.get("timelineObjects") or []:
+        if not isinstance(obj, dict):
+            continue
+        pv = obj.get("placeVisit") or {}
+        loc = pv.get("location") or {}
+        if "latitudeE7" in loc and "longitudeE7" in loc:
+            t_pv = str((pv.get("duration") or {}).get("startTimestamp", ""))[:19].replace("T", " ")
+            g_locs.append(f"{t_pv} | {loc['latitudeE7']/1e7:.6f}, {loc['longitudeE7']/1e7:.6f} | {loc.get('name') or loc.get('address') or 'Địa điểm'} | {jp.name}")
+    geo = data.get("geoDataExif") or data.get("geoData") or {}
+    if isinstance(geo, dict) and (geo.get("latitude") or geo.get("longitude")):
+        ts = (data.get("photoTakenTime") or {}).get("timestamp")
+        t_str = vn_time(int(ts)) if ts and str(ts).isdigit() else str((data.get("photoTakenTime") or {}).get("formatted", ""))
+        g_locs.append(f"{t_str} | {float(geo['latitude']):.6f}, {float(geo['longitude']):.6f} | Ảnh: {data.get('title', jp.stem)} | {jp.name}")
+
+
+def _export_locations(dest: Path, out: Path) -> int:
+    locs, g_locs, g_acts, fb_threads = [], [], [], []
+    ds = dest / "_aqf/dumpsys.txt"
+    if ds.is_file():
+        for m in re.finditer(r"Location\[(\w+)\s+([-+]?\d+\.\d+),([-+]?\d+\.\d+)\b", ds.read_text(errors="replace")):
+            locs.append(f"Gần nhất | {m[2]}, {m[3]} | Android ({m[1]}) | dumpsys location")
+    for wp in (dest / "_ios_files/SystemConfigurationDomain/com.apple.wifi.known-networks.plist",
+               dest / "_ios_files/SystemConfigurationDomain/com.apple.wifi.plist"):
+        if wp.is_file():
+            try:
+                pl = plistlib.loads(wp.read_bytes())
+                for v in (pl.values() if isinstance(pl, dict) else []):
+                    if isinstance(v, dict) and (ssid := v.get("SSID_STR") or v.get("SSID")):
+                        if isinstance(ssid, bytes):
+                            ssid = ssid.decode("utf-8", "replace")
+                        dt = v.get("lastJoined") or v.get("AddedAt") or ""
+                        locs.append(f"{dt} | - | iOS Wi-Fi | {ssid}")
+            except Exception:
+                pass
+    skip = {"_ios_files", "_ios_backup", "_chat", "_records", "_aqf", "_ios_crash", "_disk_files"}
+    for jp in dest.rglob("*.json"):
+        if any(part in skip for part in jp.relative_to(dest).parts):
+            continue
+        _parse_google_json(jp, g_locs, g_acts, fb_threads)
+    n = 0
+    if locs:
+        write_parts(out / "vi_tri", "Thời gian | Tọa độ | Nguồn | Chi tiết", locs)
+        n += len(locs)
+    if g_locs:
+        write_parts(out / "vi_tri_google", "Thời gian | Tọa độ | Chi tiết | Tệp nguồn", g_locs)
+        n += len(g_locs)
+    if g_acts:
+        g_acts.sort(reverse=True)
+        write_parts(out / "lich_su_tim_kiem", "Thời gian | Dịch vụ | Nội dung | URL", g_acts)
+        n += len(g_acts)
+    if fb_threads:
+        msg_dir = dest / "_chat/messenger"
+        msg_dir.mkdir(parents=True, exist_ok=True)
+        for idx, (title, lines) in enumerate(fb_threads, 1):
+            write_parts(msg_dir / f"messenger_{safe_name(title)}_{idx}", "Thời gian | Từ | Tới | Nội dung", lines)
+            n += len(lines)
+    return n
+
+
 def export_records(dest: Path) -> int:
     """Xuất toàn bộ bản ghi cấu trúc (danh bạ, cuộc gọi, SMS, thông báo, hệ thống, Safari, KnowledgeC, ghi chú)."""
     out = dest / "_records"
@@ -216,6 +367,7 @@ def export_records(dest: Path) -> int:
         _export_ios_notes,
         _export_ios_safari,
         _export_ios_knowledgec,
+        _export_locations,
     ):
         try:
             total += fn(dest, out)

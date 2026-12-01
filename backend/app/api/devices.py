@@ -195,7 +195,7 @@ def list_devices(case: str):
         for d in r["items"]:
             src = UPLOADS / case / d["name"]
             pkg = c.execute(
-                "SELECT sha256, name FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
+                "SELECT id, sha256, name FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
                 (str(src),),
             ).fetchone() or {}
             run = c.execute(
@@ -204,7 +204,7 @@ def list_devices(case: str):
             ).fetchone()
             finished = bool(run and run["status"] == "done")
             d.update(
-                image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
+                image_id=pkg.get("id"), image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
                 stage=("done" if finished else "partial") if d["count"] else "imaged" if pkg else "new",
                 size=sizes.get(d["name"]) or 0, app_counts=app_counts.get(d["name"], {}), info=device_info.dev_info(src), index_run=dict(run) if run else None,
             )

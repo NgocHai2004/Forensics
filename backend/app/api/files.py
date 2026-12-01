@@ -270,10 +270,34 @@ def files_apps(collection: str, device: str | None = None, cloud: bool = False):
         x[1] += r["size"] or 0
         o["n"] += 1
         o["size"] += r["size"] or 0
-    return sorted(
-        ({"src": s, **o} for s, o in out.items()),
-        key=lambda r: (not ("chat" in r["by"] or r["src"] == "Danh bạ & Cuộc gọi"), -r["n"]),
+    _HIGH_APPS = (
+        "danh bạ & cuộc gọi", "zalo", "messenger", "facebook", "telegram",
+        "whatsapp", "wechat", "viber", "skype", "imessage", "tin nhắn",
     )
+    _MEDIA_DIRS = (
+        "camera / ảnh", "dcim", "pictures", "video", "movies", "documents",
+        "tài liệu", "tải về", "download", "recordings", "ghi âm", "music",
+    )
+    _LOW_PFX = (
+        "com.heytap.", "com.coloros.", "com.oplus.", "com.miui.", "com.xiaomi.",
+        "com.samsung.", "com.android.", "com.google.android.", "com.mediatek.",
+        "com.qualcomm.", "hệ thống", "khác", "cache", ".thumb", "android",
+    )
+
+    def _app_rank(r: dict):
+        name_l = r["src"].lower()
+        by = r["by"]
+        if "chat" in by or any(k in name_l for k in _HIGH_APPS):
+            tier = 0
+        elif any(name_l.startswith(px) or px in name_l for px in _LOW_PFX):
+            tier = 3
+        elif any(k in name_l for k in _MEDIA_DIRS) or any(k in by for k in ("image", "video", "audio", "document")):
+            tier = 1
+        else:
+            tier = 2
+        return (tier, -r["size"], -r["n"], name_l)
+
+    return sorted(({"src": s, **o} for s, o in out.items()), key=_app_rank)
 
 
 @router.get("/api/files/sources")

@@ -37,7 +37,7 @@ services:
       - POSTGRES_USER=mf
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-mf_forensic}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:

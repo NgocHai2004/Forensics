@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
+  RefreshCw,
   Repeat,
   Rows3,
   Play,
@@ -607,6 +608,69 @@ export default function CaseDetail() {
     return () => { alive = false }
   }, [fqKey, files])
   // Cây Lưu trữ: Nguồn (Zalo, Messenger, Camera…) -> loại tệp (Tin nhắn, Hình ảnh, Video…)
+  const syncDlg = useRef<HTMLDialogElement>(null)
+  const [syncBusy, setSyncBusy] = useState(false)
+  const [syncMsg, setSyncMsg] = useState('')
+  const [syncDev, setSyncDev] = useState('')
+  const [syncQ, setSyncQ] = useState('')
+  const [syncKind, setSyncKind] = useState<string>('')
+  const [syncFiles, setSyncFiles] = useState<FileItem[]>([])
+  const [syncTotal, setSyncTotal] = useState(0)
+  const [syncLoading, setSyncLoading] = useState(false)
+  const [syncSelIds, setSyncSelIds] = useState<Set<number>>(new Set())
+
+  const loadSyncFileList = async (devName: string, q = syncQ, kind = syncKind) => {
+    if (!name) return
+    setSyncLoading(true)
+    try {
+      const res = await api.files({
+        collection: name,
+        device: devName || undefined,
+        page: 1,
+        limit: 200,
+        q: q.trim() || undefined,
+        kind: (kind as FileItem['kind']) || undefined,
+      })
+      setSyncFiles(res.items)
+      setSyncTotal(res.total)
+    } catch {
+      setSyncFiles([])
+      setSyncTotal(0)
+    } finally {
+      setSyncLoading(false)
+    }
+  }
+
+  const openCaseSync = () => {
+    const dev = activeDevice || devs?.items[0]?.name || ''
+    setSyncDev(dev)
+    setSyncQ('')
+    setSyncKind('')
+    setSyncSelIds(new Set())
+    setSyncMsg('')
+    syncDlg.current?.showModal()
+    if (dev) loadSyncFileList(dev, '', '')
+  }
+
+  const submitCaseSync = async () => {
+    if (!name || !syncDev || syncBusy) return
+    setSyncBusy(true)
+    setSyncMsg('')
+    try {
+      const filesMap = syncSelIds.size ? { [syncDev]: [...syncSelIds] } : undefined
+      await api.syncQueue(name, [syncDev], filesMap)
+      setSyncMsg(
+        syncSelIds.size
+          ? L(`Đã đưa ${syncSelIds.size} tệp của ${syncDev} vào hàng chờ CDS`, `Queued ${syncSelIds.size} files of ${syncDev} for CDS`)
+          : L(`Đã đưa ${syncDev} (tin nhắn, danh bạ, cuộc gọi, ghi chú) vào hàng chờ CDS`, `Queued ${syncDev} (chats, contacts, calls, notes) for CDS`),
+      )
+    } catch (e) {
+      setSyncMsg((e as Error).message || L('Lỗi đồng bộ', 'Sync error'))
+    } finally {
+      setSyncBusy(false)
+    }
+  }
+
   const [locPoints, setLocPoints] = useState<{ time: string; lat: number; lon: number; source: string; detail: string; path: string }[]>([])
   const [focusPt, setFocusPt] = useState<number | null>(null)
   const mapEl = useRef<HTMLDivElement>(null)
@@ -680,6 +744,7 @@ export default function CaseDetail() {
         if (isFocus) mk.openPopup()
       })
       if (focusPt === null && allLatlngs.length > 1) map.fitBounds(allLatlngs, { padding: [28, 28] })
+      setTimeout(() => map?.invalidateSize(), 60)
     }
     if ((window as any).L) {
       render()
@@ -899,14 +964,6 @@ export default function CaseDetail() {
             </button>
             <button
               type="button"
-              onClick={() => setOpenPackageModal(true)}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
-            >
-              <Archive size={13} />
-              <span>{t('Package & Report')}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => setOpenDeviceMgrModal(true)}
               className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
             >
@@ -922,22 +979,23 @@ export default function CaseDetail() {
             </button>
             <button
               type="button"
-              onClick={() => { loadAudit(); setOpenAuditModal(true) }}
-              title={L('Nhật ký vụ án', 'Case Log')}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+              disabled={!name}
+              onClick={openCaseSync}
+              title={activeDevice ? L(`Chọn tệp của ${activeDevice} để đồng bộ sang CDS`, `Pick files of ${activeDevice} to sync to CDS`) : L('Chọn tệp thiết bị để đồng bộ sang CDS', 'Pick device files to sync to CDS')}
+              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
             >
-              <History size={13} />
-              <span>{L('Nhật ký vụ án', 'Case Log')}</span>
+              <RefreshCw size={13} />
+              <span>{L('Đồng bộ', 'Sync')}</span>
             </button>
             <NotificationBell />
             <button
               type="button"
               onClick={() => { logout(); navigate('/login') }}
-              title="Sign out"
+              title={L('Đăng xuất', 'Sign out')} aria-label={L('Đăng xuất', 'Sign out')}
               className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-red-500/20 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ml-1"
             >
               <LogOut size={13} />
-              <span>{t('Sign out')}</span>
+              
             </button>
           </div>
         </div>
@@ -1066,7 +1124,7 @@ export default function CaseDetail() {
           <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs font-semibold text-[#0a1f44]">
             <span className="flex items-center gap-1.5">
               <Layers size={14} className="text-[#0077cc]" />
-              <span>{t('Artifacts Categories')}</span>
+              <span>{L('Danh mục', 'Categories')}</span>
             </span>
             <span className="text-[11px] px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-medium">
               {shownTotal}
@@ -1356,7 +1414,7 @@ export default function CaseDetail() {
               >
                 <span className="flex items-center gap-2">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                  <span>{L('Bản đồ vị trí', 'Location Map')}</span>
+                  <span>{L('Bản đồ', 'Map')}</span>
                 </span>
                 <span className={`text-[11px] px-1.5 rounded-full font-bold ${selectedCategory === 'map' ? 'bg-white/20 text-white' : 'bg-sky-50 text-sky-700'}`}>
                   {locPoints.length}
@@ -1379,8 +1437,8 @@ export default function CaseDetail() {
           {/* Header Cột giữa */}
           <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[#0a1f44]">{t('Evidence')}</span>
-              <span className="text-slate-500">({shownTotal})</span>
+              <span className="font-bold text-[#0a1f44]">{selectedCategory === 'map' ? L('Bản đồ vị trí', 'Location Map') : t('Evidence')}</span>
+              <span className="text-slate-500">({selectedCategory === 'map' ? locPoints.length : shownTotal})</span>
               {activeSearch && (
                 <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-medium">
                   {L("Lọc:", "Filter:")} "{activeSearch}"
@@ -1389,16 +1447,18 @@ export default function CaseDetail() {
             </div>
 
             {/* Một nút chuyển vòng chế độ xem: Column -> Grid -> Conversation -> Column */}
-            <button
-              type="button"
-              onClick={() => setViewMode(nextView)}
-              title={`Bấm để chuyển sang ${t(VIEW_LABEL[nextView])}`}
-              className="h-6 px-2.5 rounded text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 bg-[#0078d4] hover:bg-[#006abc] text-white shadow-xs"
-            >
-              {viewMode === 'grid' ? <LayoutGrid size={12} /> : viewMode === 'conversation' ? <MessageSquare size={12} /> : <Rows3 size={12} />}
-              <span>{t(VIEW_LABEL[viewMode])}</span>
-              <Repeat size={11} className="opacity-70" />
-            </button>
+            {((selectedCategory === 'all' && (!src || !!(apps.find((x) => x.src === src)?.by.image || apps.find((x) => x.src === src)?.by.video || apps.find((x) => x.src === src)?.by.chat))) || selectedCategory === 'chat' || selectedCategory === 'media' || storeKey === 'chat' || storeKey === 'image' || storeKey === 'video') && (
+              <button
+                type="button"
+                onClick={() => setViewMode(nextView)}
+                title={`Bấm để chuyển sang ${t(VIEW_LABEL[nextView])}`}
+                className="h-6 px-2.5 rounded text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 bg-[#0078d4] hover:bg-[#006abc] text-white shadow-xs"
+              >
+                {viewMode === 'grid' ? <LayoutGrid size={12} /> : viewMode === 'conversation' ? <MessageSquare size={12} /> : <Rows3 size={12} />}
+                <span>{t(VIEW_LABEL[viewMode])}</span>
+                <Repeat size={11} className="opacity-70" />
+              </button>
+            )}
           </div>
           {src && (() => {
             const ap = apps.find((x) => x.src === src)
@@ -1448,42 +1508,8 @@ export default function CaseDetail() {
                     {L('Chưa có dữ liệu tọa độ (EXIF ảnh, vị trí thiết bị hoặc Google Timeline).', 'No location data yet.')}
                   </div>
                 ) : (
-                  <div className="flex flex-1 flex-col overflow-hidden">
-                    <div ref={mapEl} className="h-80 w-full shrink-0 border-b border-[#d3dbe3] bg-slate-100 flex items-center justify-center text-xs text-slate-500">
-                      {L('Đang tải bản đồ OpenStreetMap…', 'Loading OpenStreetMap…')}
-                    </div>
-                    <div className="flex-1 overflow-auto">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead className="sticky top-0 bg-[#eef3f7] text-[11px] text-slate-600">
-                          <tr>
-                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Thời gian', 'Time')}</th>
-                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Nguồn', 'Source')}</th>
-                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Chi tiết', 'Detail')}</th>
-                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Tọa độ', 'Coordinates')}</th>
-                            <th className="border-b border-[#d3dbe3] px-3 py-1.5">{L('Mở ngoài', 'External')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {locPoints.map((pt, i) => (
-                            <tr
-                              key={`${pt.time}-${pt.lat}-${pt.lon}-${i}`}
-                              onClick={() => setFocusPt(i)}
-                              className={`cursor-pointer border-b border-slate-100 hover:bg-blue-50 ${focusPt === i ? 'bg-blue-50 font-medium' : ''}`}
-                            >
-                              <td className="px-3 py-1.5 whitespace-nowrap tabular-nums text-slate-700">{pt.time || '—'}</td>
-                              <td className="px-3 py-1.5 whitespace-nowrap text-slate-700">{pt.source}</td>
-                              <td className="px-3 py-1.5 text-slate-600 max-w-xs truncate" title={pt.detail}>{pt.detail || '—'}</td>
-                              <td className="px-3 py-1.5 whitespace-nowrap font-mono text-[11px] text-slate-700">{pt.lat.toFixed(6)}, {pt.lon.toFixed(6)}</td>
-                              <td className="px-3 py-1.5 whitespace-nowrap">
-                                <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[#0078d4] hover:underline">
-                                  Google Maps
-                                </a>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                  <div ref={mapEl} className="min-h-0 flex-1 w-full bg-slate-100 flex items-center justify-center text-xs text-slate-500">
+                    {L('Đang tải bản đồ OpenStreetMap…', 'Loading OpenStreetMap…')}
                   </div>
                 )}
               </div>
@@ -1755,6 +1781,55 @@ export default function CaseDetail() {
             CỘT 3 (PHẢI): ARTIFACT PREVIEW & DETAILS
             ===================================================================== */}
         <aside className="w-80 lg:w-96 shrink-0 bg-[#fbfcfd] flex flex-col overflow-hidden border-r border-[#d3dbe3]">
+          {selectedCategory === 'map' ? (
+            <>
+              <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs">
+                <span className="font-bold text-[#0a1f44]">{L('Mốc tọa độ', 'Location Timeline')} ({locPoints.length})</span>
+                {focusPt !== null && (
+                  <button type="button" onClick={() => setFocusPt(null)} className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-[11px] font-medium hover:bg-slate-50 cursor-pointer">
+                    {L('Xem toàn bộ', 'Show all')}
+                  </button>
+                )}
+              </div>
+              <div className="flex-1 overflow-auto bg-white">
+                {locPoints.length === 0 ? (
+                  <p className="p-6 text-center text-xs text-slate-400">{L('Chưa có dữ liệu tọa độ.', 'No location data.')}</p>
+                ) : (
+                  <table className="w-full border-collapse text-left text-[11.5px]">
+                    <thead className="sticky top-0 bg-[#eef3f7] text-[10.5px] text-slate-600">
+                      <tr>
+                        <th className="border-b border-[#d3dbe3] px-2.5 py-1.5">{L('Thời gian & Nguồn', 'Time & Source')}</th>
+                        <th className="border-b border-[#d3dbe3] px-2.5 py-1.5 text-right">{L('Tọa độ', 'Coords')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {locPoints.map((pt, i) => (
+                        <tr
+                          key={`${pt.time}-${pt.lat}-${pt.lon}-${i}`}
+                          onClick={() => setFocusPt(i)}
+                          className={`cursor-pointer border-b border-slate-100 hover:bg-blue-50 ${focusPt === i ? 'bg-blue-50 font-medium' : ''}`}
+                        >
+                          <td className="px-2.5 py-1.5">
+                            <div className="tabular-nums font-medium text-slate-800">{pt.time || 'Không rõ giờ'}</div>
+                            <div className="truncate text-[10.5px] text-slate-500 max-w-44" title={`${pt.source} · ${pt.detail}`}>
+                              {pt.source}{pt.detail ? ` · ${pt.detail}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                            <div className="font-mono text-[10.5px] text-slate-700">{pt.lat.toFixed(5)}, {pt.lon.toFixed(5)}</div>
+                            <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[10.5px] text-[#0078d4] hover:underline">
+                              Google Maps
+                            </a>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
           {/* Header Cột phải */}
           <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs">
             <span
@@ -1866,7 +1941,7 @@ export default function CaseDetail() {
                 {/* 2. BẢNG THUỘC TÍNH CHI TIẾT */}
                 <div className="p-3 bg-[#fbfcfd] flex-1">
                   <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <span>{t('DETAILS & ARTIFACT INFORMATION')}</span>
+                    <span>{L('CHI TIẾT', 'DETAILS')}</span>
                     {selectedArtifact.metadata['SHA-256 hash'] && (
                       <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold normal-case text-emerald-400 border border-emerald-400/30">
                         <ShieldCheck size={11} />
@@ -1901,7 +1976,7 @@ export default function CaseDetail() {
                         className="inline-flex items-center justify-center w-full gap-1.5 rounded bg-white hover:bg-slate-50 border border-slate-300 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors"
                       >
                         <Download size={13} />
-                        <span>{t('Download original')}</span>
+                        <span>{L('Tải gốc', 'Download')}</span>
                       </a>
                     </div>
                   )}
@@ -1913,6 +1988,8 @@ export default function CaseDetail() {
               </div>
             )}
           </div>
+            </>
+          )}
         </aside>
 
         {/* =====================================================================
@@ -2085,7 +2162,7 @@ export default function CaseDetail() {
           <span>{L('Hiển thị:', 'Showing:')} {filteredArtifacts.length.toLocaleString(isVi ? 'vi' : 'en')} / {shownTotal.toLocaleString(isVi ? 'vi' : 'en')}</span>
         </div>
         <div className="hidden sm:flex items-center gap-3 shrink-0">
-          <span>{t('Time zone: GMT+7 (Hanoi, Bangkok)')}</span>
+          <span title={t('Time zone: GMT+7 (Hanoi, Bangkok)')}>GMT+7</span>
         </div>
       </footer>
 
@@ -2160,7 +2237,7 @@ export default function CaseDetail() {
             </dl>
             <a href={lbItem.raw.file_url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-[#7aa2ff] hover:underline">
               <Download size={13} />
-              <span>{t('Download original')}</span>
+              <span>{L('Tải gốc', 'Download')}</span>
             </a>
           </aside>
         </div>
@@ -2188,6 +2265,122 @@ export default function CaseDetail() {
           }}
         />
       )}
+
+      {/* Hộp thoại đồng bộ từng tệp của thiết bị sang CDS */}
+      <dialog ref={syncDlg} onClick={e => e.target === syncDlg.current && syncDlg.current.close()} className="m-auto w-[min(52rem,calc(100vw-2rem))] max-h-[85vh] rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/40">
+        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div>
+            <h3 className="text-sm font-bold text-[#0a1f44]">{L('Đồng bộ sang CDS', 'Sync to CDS')} · {name}</h3>
+            <p className="text-[11px] text-slate-500">
+              {L('Chọn thiết bị và tích các tệp cần đẩy (không tích tệp nào: gửi tin nhắn, danh bạ, cuộc gọi, ghi chú đã trích).', 'Select device and check files to send (none checked: sends extracted chats, contacts, calls, notes).')}
+            </p>
+          </div>
+          <button type="button" onClick={() => syncDlg.current?.close()} className="rounded p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+            <X size={16} />
+          </button>
+        </div>
+        <div className="space-y-3 p-4 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={syncDev}
+              onChange={e => { const d = e.target.value; setSyncDev(d); setSyncSelIds(new Set()); loadSyncFileList(d, syncQ, syncKind) }}
+              className="h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800"
+            >
+              {(devs?.items ?? []).map(d => (
+                <option key={d.name} value={d.name}>{d.name} ({d.count.toLocaleString('vi')})</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={syncQ}
+              onChange={e => { setSyncQ(e.target.value); loadSyncFileList(syncDev, e.target.value, syncKind) }}
+              placeholder={L('Tìm tên tệp…', 'Search file name…')}
+              className="h-8 flex-1 min-w-40 rounded border border-slate-300 px-2.5 text-xs text-slate-800"
+            />
+            <select
+              value={syncKind}
+              onChange={e => { setSyncKind(e.target.value); loadSyncFileList(syncDev, syncQ, e.target.value) }}
+              className="h-8 rounded border border-slate-300 bg-white px-2 text-xs text-slate-800"
+            >
+              <option value="">{L('Tất cả loại', 'All types')}</option>
+              <option value="image">{L('Ảnh', 'Image')}</option>
+              <option value="video">Video</option>
+              <option value="audio">{L('Âm thanh', 'Audio')}</option>
+              <option value="document">{L('Tài liệu', 'Document')}</option>
+              <option value="text">{L('Văn bản / Chat', 'Text / Chat')}</option>
+            </select>
+            <span className="text-[11px] text-slate-500">
+              {L('Đã chọn', 'Selected')}: <b>{syncSelIds.size}</b> / {syncTotal.toLocaleString('vi')}
+            </span>
+          </div>
+
+          <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
+            {syncLoading ? (
+              <p className="p-6 text-center text-slate-500">{L('Đang tải danh sách tệp…', 'Loading files…')}</p>
+            ) : syncFiles.length === 0 ? (
+              <p className="p-6 text-center text-slate-500">{L('Không có tệp phù hợp.', 'No matching files.')}</p>
+            ) : (
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-600">
+                  <tr>
+                    <th className="w-8 border-b border-slate-200 px-2 py-1.5">
+                      <input
+                        type="checkbox"
+                        checked={syncFiles.length > 0 && syncFiles.every(f => syncSelIds.has(f.id))}
+                        onChange={e => {
+                          if (e.target.checked) setSyncSelIds(new Set(syncFiles.map(f => f.id)))
+                          else setSyncSelIds(new Set())
+                        }}
+                      />
+                    </th>
+                    <th className="border-b border-slate-200 px-2 py-1.5">{L('Tên tệp', 'File name')}</th>
+                    <th className="border-b border-slate-200 px-2 py-1.5">{L('Loại', 'Kind')}</th>
+                    <th className="border-b border-slate-200 px-2 py-1.5 text-right">{L('Kích thước', 'Size')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {syncFiles.map(f => (
+                    <tr
+                      key={f.id}
+                      onClick={() => setSyncSelIds(prev => { const n = new Set(prev); if (!n.delete(f.id)) n.add(f.id); return n })}
+                      className="cursor-pointer border-b border-slate-100 hover:bg-blue-50/60"
+                    >
+                      <td className="px-2 py-1" onClick={e => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          checked={syncSelIds.has(f.id)}
+                          onChange={() => setSyncSelIds(prev => { const n = new Set(prev); if (!n.delete(f.id)) n.add(f.id); return n })}
+                        />
+                      </td>
+                      <td className="max-w-xs truncate px-2 py-1 font-medium text-slate-800" title={f.path}>{f.name}</td>
+                      <td className="px-2 py-1 text-slate-500">{f.kind}</td>
+                      <td className="px-2 py-1 text-right tabular-nums text-slate-600">{fmtSize(f.size)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          {syncMsg && (
+            <p className="rounded bg-blue-50 px-3 py-2 text-xs font-medium text-[#0078d4]">{syncMsg}</p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-2.5">
+          <button type="button" onClick={() => syncDlg.current?.close()} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+            {L('Đóng', 'Close')}
+          </button>
+          <button
+            type="button"
+            disabled={!syncDev || syncBusy}
+            onClick={submitCaseSync}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0078d4] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0064b4] disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={syncBusy ? 'animate-spin' : ''} />
+            <span>{syncSelIds.size ? L(`Đồng bộ ${syncSelIds.size} tệp`, `Sync ${syncSelIds.size} files`) : L('Đồng bộ thiết bị này', 'Sync this device')}</span>
+          </button>
+        </div>
+      </dialog>
 
       {openAuditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setOpenAuditModal(false)}>

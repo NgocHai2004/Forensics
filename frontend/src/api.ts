@@ -129,7 +129,7 @@ export interface DeviceAcqState {
   done: boolean
   error: string | null
   log: string
-  image_sha256: string | null
+  image_id?: number | null; image_sha256: string | null
   image_name: string | null
 }
 
@@ -138,7 +138,7 @@ export interface Device {
   name: string; type: DeviceType; note: string | null; created_at: string; count: number
   serial?: string | null                    // máy đã đóng image: serial để nhận lại khi cắm
   stage?: 'new' | 'imaged' | 'partial' | 'done'  // suy từ dữ liệu: có gói image / trích xuất dở (bị ngắt) / xong
-  image_sha256?: string | null; image_name?: string | null
+  image_id?: number | null; image_sha256?: string | null; image_name?: string | null
   size?: number                             // tổng dung lượng dữ liệu đã trích xuất (byte)
   raw_size?: number; app_counts?: Record<string, number>; raw_count?: number    // chưa trích xuất xong: dữ liệu thô đã thu về
   index_run?: { status: 'running' | 'done' | 'error'; done: number; total: number; message: string | null } | null
