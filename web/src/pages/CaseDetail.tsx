@@ -35,6 +35,7 @@ import type { AuditEntry, Device, DeviceType, FileItem, FilesPage, Graph, Packag
 import { graphHtml } from '../graphHtml'
 import { useI18n } from '../i18n'
 import { NotificationBell, useNotify } from '../notify'
+import ThemeLangSwitch from '../components/ThemeLangSwitch'
 import { logout } from '../auth'
 import { DeviceThumb } from '../components/DeviceThumb'
 
@@ -839,6 +840,7 @@ export default function CaseDetail() {
               <History size={13} />
               <span>{L('Nhật ký vụ án', 'Case Log')}</span>
             </button>
+            <ThemeLangSwitch />
             <NotificationBell />
             <button
               type="button"
@@ -1905,7 +1907,7 @@ export default function CaseDetail() {
         theme === 'dark'
           ? 'bg-[#050f22]/90 border-cyan-400/25 text-slate-300'
           : theme === 'light'
-          ? 'bg-white/85 border-sky-300/40 text-slate-600'
+          ? 'bg-white border-[#e1e7ef] text-[#56657a]'
           : 'bg-[#e8eef3] border-[#d3dbe3] text-slate-600'
       }`}>
         <div className="flex items-center gap-3 truncate">

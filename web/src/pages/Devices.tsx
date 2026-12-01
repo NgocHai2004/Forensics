@@ -6,6 +6,7 @@ import { logout } from '../auth'
 import { DeviceThumb } from '../components/DeviceThumb'
 import { useI18n } from '../i18n'
 import { NotificationBell, useNotify } from '../notify'
+import ThemeLangSwitch from '../components/ThemeLangSwitch'
 import { api, ApiError, fmtSize } from '../api'
 import type { AuditEntry, Case, Device, FileItem, Kind, DeviceAcqState, DeviceInfo, SystemStats, SyncItem } from '../api'
 
@@ -614,6 +615,7 @@ export default function Devices() {
               <History size={13} aria-hidden="true" />
               <span>{L('Nhật ký vụ án', 'Case Log')}</span>
             </button>
+            <ThemeLangSwitch />
             <NotificationBell />
             <button
               type="button"
@@ -677,7 +679,7 @@ export default function Devices() {
           const maxDev = Math.max(1, ...perDev.map(d => d.size))
           const isDark = theme === 'dark'
           const H = `mb-2 flex items-center justify-between text-sm font-semibold ${isDark ? 'text-white' : 'text-navy'}`
-          const CARD = `flex flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-sky-300/60 bg-white/80' : 'border-line bg-card'}`
+          const CARD = `flex flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-[#e1e7ef] bg-white' : 'border-line bg-card'}`
           const barTrack = isDark ? 'bg-slate-800/80' : 'bg-slate-200/80'
           const allDevs = (cases ?? []).reduce((s, c) => s + c.device_count, 0) || allDevList.length
           const allFiles = (cases ?? []).reduce((s, c) => s + c.count, 0) || totalN
@@ -725,7 +727,7 @@ export default function Devices() {
                 {sysKpis.map((item, idx) => (
                   <div
                     key={item.k}
-                    className={`relative overflow-hidden rounded-2xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
+                    className={`relative overflow-hidden rounded-2xl border px-3.5 py-2.5 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-[#e1e7ef] bg-white hover:border-[#0b63ce]' : 'border-line bg-card'}`}
                   >
                     <div className="relative z-10 flex items-center gap-3.5">
                       {idx === 3 ? (
@@ -857,7 +859,7 @@ export default function Devices() {
         })()}
         </div>
 
-        <div className={`flex flex-1 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <div className={`flex flex-1 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-[#e1e7ef] bg-white' : 'border-line bg-card/60'}`}>
         {!cards.length && (
           <div className="card mb-4 p-10 text-center text-muted border-dashed border-2">
             <Smartphone className="mx-auto h-12 w-12 text-muted/40 mb-3" />
