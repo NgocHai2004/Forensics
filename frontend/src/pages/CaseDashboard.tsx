@@ -364,7 +364,7 @@ export default function CaseDashboard() {
                   {/* Phân loại tệp */}
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     {(k.image ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-sky-500/10 text-sky-400 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-yellow-500/10 text-yellow-400 tabular-nums">
                         <Image size={11} /> {(k.image ?? 0).toLocaleString()}
                       </span>
                     )}

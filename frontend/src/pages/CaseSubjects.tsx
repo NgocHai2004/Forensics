@@ -229,7 +229,7 @@ export default function CaseSubjects() {
     usb: { label: 'USB', cls: 'bg-blue-500/15 text-blue-500' },
     sdcard: { label: L('Thẻ nhớ', 'SD'), cls: 'bg-amber-500/15 text-amber-500' },
     hdd: { label: L('Ổ cứng', 'HDD'), cls: 'bg-violet-500/15 text-violet-400' },
-    nvme: { label: 'NVMe', cls: 'bg-cyan-500/15 text-cyan-400' },
+    nvme: { label: 'NVMe', cls: 'bg-yellow-500/15 text-yellow-400' },
   }
 
   const stageLabel = (d: Device) => {

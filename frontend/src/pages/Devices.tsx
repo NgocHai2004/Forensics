@@ -1139,7 +1139,7 @@ export default function Devices() {
                                   >
                                     {catOpen ? <ChevronDown size={12} className="shrink-0 text-slate-400" /> : <ChevronRight size={12} className="shrink-0 text-slate-400" />}
                                     <span className="flex-1 truncate">{cm.label}</span>
-                                    <span className="rounded bg-sky-50 px-1.5 text-[10px] font-bold text-sky-700">{items.length}</span>
+                                    <span className="rounded bg-yellow-50 px-1.5 text-[10px] font-bold text-yellow-700">{items.length}</span>
                                   </button>
                                   {catOpen && (
                                     <div className="border-t border-slate-100 max-h-56 overflow-y-auto divide-y divide-slate-100">
@@ -1148,7 +1148,7 @@ export default function Devices() {
                                           key={`${p.id}-${idx}`}
                                           type="button"
                                           onClick={() => focusMapPoint(p, true)}
-                                          className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-sky-50/70 cursor-pointer"
+                                          className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-yellow-50/70 cursor-pointer"
                                         >
                                           {p.thumb && (
                                             <img src={p.thumb} alt="" className="h-7 w-7 shrink-0 rounded object-cover border border-slate-200" />
@@ -1228,7 +1228,7 @@ export default function Devices() {
                             key={`cd-${p.id}-${idx}`}
                             type="button"
                             onClick={() => openMapDetail(p)}
-                            className="flex w-full items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-2 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50 cursor-pointer"
+                            className="flex w-full items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-2 text-left transition-colors hover:border-yellow-300 hover:bg-yellow-50/50 cursor-pointer"
                           >
                             {p.thumb && (
                               <img src={p.thumb} alt="" className="h-11 w-11 shrink-0 rounded object-cover border border-slate-200" />
@@ -1239,7 +1239,7 @@ export default function Devices() {
                                 <span className="truncate">{p.device}</span>
                                 <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-600">{dist}m</span>
                               </div>
-                              <div className="mt-0.5 text-[11px] font-semibold text-slate-800">{p.time || 'Không rõ giờ'} · <span className="font-normal text-sky-700">{p.source}</span></div>
+                              <div className="mt-0.5 text-[11px] font-semibold text-slate-800">{p.time || 'Không rõ giờ'} · <span className="font-normal text-yellow-700">{p.source}</span></div>
                               <div className="mt-0.5 truncate text-[11px] text-slate-600">{p.detail}</div>
                             </div>
                           </button>
@@ -1268,7 +1268,7 @@ export default function Devices() {
                         <button
                           type="button"
                           onClick={() => { setMapDetail(null); setMapOpen(false); navigate(`/cases/${encodeURIComponent(caseName)}?device=${encodeURIComponent(pt.device)}`) }}
-                          className="rounded border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 cursor-pointer"
+                          className="rounded border border-yellow-200 bg-yellow-50 px-2 py-1 text-[11px] font-semibold text-yellow-700 hover:bg-yellow-100 cursor-pointer"
                         >
                           {L('Mở vụ án', 'Open Case')}
                         </button>
@@ -1302,7 +1302,7 @@ export default function Devices() {
                               const msg = rest.join(' | ')
                               const isMe = sender.trim() === 'Chủ máy'
                               return (
-                                <div key={idx} ref={isMatch ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined} className={`rounded-lg px-2.5 py-1.5 ${isMatch ? 'ring-2 ring-amber-400 bg-amber-50' : isMe ? 'bg-sky-50 ml-4' : 'bg-slate-100 mr-4'}`}>
+                                <div key={idx} ref={isMatch ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined} className={`rounded-lg px-2.5 py-1.5 ${isMatch ? 'ring-2 ring-amber-400 bg-amber-50' : isMe ? 'bg-yellow-50 ml-4' : 'bg-slate-100 mr-4'}`}>
                                   <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
                                     <span className="font-bold text-slate-700">{sender}</span>
                                     <span>{tStr}</span>
@@ -1342,12 +1342,12 @@ export default function Devices() {
                         key={`tl-${p.id}-${i}`}
                         type="button"
                         onClick={() => focusMapPoint(p, true)}
-                        className="relative w-full rounded-lg border border-slate-200 bg-white pl-4 pr-2.5 py-1.5 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50 cursor-pointer"
+                        className="relative w-full rounded-lg border border-slate-200 bg-white pl-4 pr-2.5 py-1.5 text-left transition-colors hover:border-yellow-300 hover:bg-yellow-50/50 cursor-pointer"
                       >
                         <span className="absolute left-1.5 top-2.5 h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
                         <div className="flex items-center justify-between gap-1 text-[10.5px]">
                           <span className="font-bold text-slate-800">{p.time || 'Không rõ giờ'}</span>
-                          <span className="truncate text-[10px] font-medium text-sky-700">{p.source}</span>
+                          <span className="truncate text-[10px] font-medium text-yellow-700">{p.source}</span>
                         </div>
                         <div className="truncate text-[11px] font-medium text-slate-700">{p.device}</div>
                         <div className="truncate text-[10.5px] text-slate-500">{p.detail}</div>
@@ -1510,7 +1510,7 @@ export default function Devices() {
                 {sysKpis.map((item, idx) => (
                   <div
                     key={item.k}
-                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#e0b44c]/25 bg-[#071a38]/80 hover:border-[#e0b44c]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
+                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#e0b44c]/25 bg-[#071a38]/80 hover:border-[#e0b44c]/45' : theme === 'light' ? 'border-yellow-300/60 bg-white/85 hover:border-yellow-400' : 'border-line bg-card'}`}
                   >
                     <div className="relative z-10 flex items-center gap-3.5">
                       {idx === 3 ? (
@@ -1546,7 +1546,7 @@ export default function Devices() {
         </div>
 
         <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_350px]">
-        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-yellow-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
         {!cards.length && (
           <div className="card m-auto max-w-lg p-8 text-center text-muted border-dashed border-2">
             <Smartphone className="mx-auto h-11 w-11 text-muted/40 mb-2.5" />
@@ -1599,7 +1599,7 @@ export default function Devices() {
                 type="button"
                 disabled={!caseName}
                 onClick={() => setGraphOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/50 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1 text-xs font-medium text-sky-400 transition-colors cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-400/50 bg-yellow-500/10 hover:bg-yellow-500/20 px-3 py-1 text-xs font-medium text-yellow-400 transition-colors cursor-pointer disabled:opacity-40"
                 title={L('Xem đồ thị mạng quan hệ vụ án (Force Graph)', 'View Forensic Relationship Graph')}
               >
                 <Network size={13} />
@@ -1732,7 +1732,7 @@ export default function Devices() {
                                   label={`${L('Đóng gói', 'Package')} ${c.name}`}
                                   tip={packing ? L('Đang đóng gói (.tar)…', 'Packaging (.tar)…') : L('Đóng gói dữ liệu đã thu (.tar)', 'Package collected data (.tar)')}
                                 >
-                                  <Package className={`h-3.5 w-3.5 ${packing ? 'animate-pulse text-amber-400' : 'text-sky-400'}`} aria-hidden="true" />
+                                  <Package className={`h-3.5 w-3.5 ${packing ? 'animate-pulse text-amber-400' : 'text-yellow-400'}`} aria-hidden="true" />
                                 </IconBtn>
                               )
                             })()}
@@ -2189,7 +2189,7 @@ export default function Devices() {
         </div>
 
         {/* Panel phải (Phương án A): Kết nối USB & Giám sát tiến trình */}
-        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-yellow-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
           <div className="flex items-center justify-between border-b border-line/60 pb-2">
             <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
               <Activity size={15} className="text-[#e0b44c]" aria-hidden="true" />
@@ -2356,7 +2356,7 @@ export default function Devices() {
           </p>
 
           {mgrDelCase && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-yellow-400/40 bg-yellow-500/10 px-3 py-2 text-xs">
               <span>{L('Xác nhận xoá vụ án', 'Confirm delete case')} <strong className="text-white">{mgrDelCase}</strong>?</span>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMgrDelCase(null)} className="rounded border border-line px-2.5 py-1 text-xs hover:bg-white/10 cursor-pointer">{L('Huỷ', 'Cancel')}</button>
@@ -2636,7 +2636,7 @@ export default function Devices() {
                                       onClick={() => openSyncPreview(name, f)}
                                       title={L('Xem nội dung trước khi gửi', 'Preview content')}
                                       aria-label={L('Xem nội dung', 'Preview')}
-                                      className="shrink-0 rounded p-1 text-muted hover:bg-white/10 hover:text-cyan-300 cursor-pointer"
+                                      className="shrink-0 rounded p-1 text-muted hover:bg-white/10 hover:text-yellow-300 cursor-pointer"
                                     >
                                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -2763,7 +2763,7 @@ export default function Devices() {
               {renameErr && <p className="mt-1.5 text-xs text-danger">{renameErr}</p>}
             </div>
           ) : (
-            <div className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 p-3 text-sm text-ink leading-relaxed">
+            <div className="rounded-lg border border-yellow-400/35 bg-yellow-500/10 p-3 text-sm text-ink leading-relaxed">
               {L('Xác nhận đổi tên thiết bị', 'Confirm renaming device')} <strong className="text-white">{renamingDev}</strong> {L('thành', 'to')} <strong className="text-[#e8c160]">{renameVal.trim()}</strong>?
               {renameErr && <p className="mt-1.5 text-xs text-danger">{renameErr}</p>}
             </div>

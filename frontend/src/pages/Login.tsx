@@ -86,8 +86,8 @@ export default function Login() {
             aria-label={isVi ? 'Giao diện' : 'Theme'}
             className={`rounded-lg border px-3 py-1.5 text-sm transition-all cursor-pointer focus:outline-none ${
               isDark
-                ? 'border-cyan-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(224,180,76,0.22)] focus:border-cyan-300 hover:border-cyan-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
-                : 'border-sky-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#8f6a1f] hover:border-sky-400'
+                ? 'border-yellow-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(224,180,76,0.22)] focus:border-yellow-300 hover:border-yellow-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
+                : 'border-yellow-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#8f6a1f] hover:border-yellow-400'
             }`}
           >
             <option value="dark">{isVi ? 'Tối' : 'Dark'}</option>
@@ -107,8 +107,8 @@ export default function Login() {
             aria-label={isVi ? 'Ngôn ngữ' : 'Language'}
             className={`rounded-lg border px-3 py-1.5 text-sm transition-all cursor-pointer focus:outline-none ${
               isDark
-                ? 'border-cyan-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(224,180,76,0.22)] focus:border-cyan-300 hover:border-cyan-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
-                : 'border-sky-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#8f6a1f] hover:border-sky-400'
+                ? 'border-yellow-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(224,180,76,0.22)] focus:border-yellow-300 hover:border-yellow-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
+                : 'border-yellow-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#8f6a1f] hover:border-yellow-400'
             }`}
           >
             <option value="en">English</option>
@@ -120,7 +120,7 @@ export default function Login() {
       {/* ===================== CỘT TRÁI (50% DESKTOP) ===================== */}
       <div
         className="relative flex w-full flex-col justify-center px-8 py-14 sm:px-14 lg:w-1/2 lg:min-h-screen"
-        style={!isDark && !isLightHud ? { background: 'radial-gradient(circle at 14% 16%, #123a63 0%, #15110a 45%, #061423 100%)' } : undefined}
+        style={!isDark && !isLightHud ? { background: 'radial-gradient(circle at 14% 16%, #3a2c12 0%, #15110a 45%, #0a0804 100%)' } : undefined}
       >
         <div className="relative z-10 max-w-md mx-auto lg:mx-0 lg:ml-16 xl:ml-24">
           {/* Logo DFIS */}
@@ -164,8 +164,8 @@ export default function Login() {
                 <div key={idx} className="flex items-center gap-3.5">
                   <div className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
                     isLightHud
-                      ? 'border-sky-400/45 bg-white/80 text-[#8f6a1f] shadow-[0_2px_10px_rgba(143,106,31,0.14)]'
-                      : 'border-cyan-400/40 bg-cyan-400/10 text-[#f3d27a] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_12px_rgba(224,180,76,0.25)]'
+                      ? 'border-yellow-400/45 bg-white/80 text-[#8f6a1f] shadow-[0_2px_10px_rgba(143,106,31,0.14)]'
+                      : 'border-yellow-400/40 bg-yellow-400/10 text-[#f3d27a] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_12px_rgba(224,180,76,0.25)]'
                   }`}>
                     <Ic className="h-4.5 w-4.5 stroke-[2.2]" />
                   </div>
@@ -182,9 +182,9 @@ export default function Login() {
         <div
           className={`relative z-10 w-full max-w-[430px] rounded-[26px] border p-8 sm:p-10 transition-colors ${
             isDark
-              ? 'border-cyan-400/45 bg-[#0e0b06]/72 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(186,245,255,0.4),inset_0_0_32px_rgba(224,180,76,0.1),0_0_42px_rgba(0,170,255,0.28)]'
+              ? 'border-yellow-400/45 bg-[#0e0b06]/72 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(186,245,255,0.4),inset_0_0_32px_rgba(224,180,76,0.1),0_0_42px_rgba(0,170,255,0.28)]'
               : isLightHud
-              ? 'border-sky-300/65 bg-white/75 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_44px_rgba(143,106,31,0.16)]'
+              ? 'border-yellow-300/65 bg-white/75 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_44px_rgba(143,106,31,0.16)]'
               : 'border-slate-200 bg-white shadow-[0_24px_60px_-12px_rgba(15,42,74,0.12)]'
           }`}
         >
@@ -223,7 +223,7 @@ export default function Login() {
                   autoComplete="username"
                   className={`h-[48px] w-full rounded-xl border pl-11 pr-4 text-[15px] placeholder:text-slate-400 transition-all outline-none ${
                     isDark
-                      ? `bg-[#061630]/80 text-white ${err.name ? 'border-rose-400/80 focus:border-rose-400' : 'border-cyan-400/35 focus:border-cyan-300 focus:shadow-[0_0_16px_rgba(0,200,255,0.42)] hover:border-cyan-400/60'}`
+                      ? `bg-[#061630]/80 text-white ${err.name ? 'border-rose-400/80 focus:border-rose-400' : 'border-yellow-400/35 focus:border-yellow-300 focus:shadow-[0_0_16px_rgba(0,200,255,0.42)] hover:border-yellow-400/60'}`
                       : `bg-white/90 text-slate-800 ${err.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#8f6a1f] focus:ring-2 focus:ring-[#8f6a1f]/15'}`
                   }`}
                 />
@@ -247,7 +247,7 @@ export default function Login() {
                   autoComplete="current-password"
                   className={`h-[48px] w-full rounded-xl border pl-11 pr-11 text-[15px] placeholder:text-slate-400 transition-all outline-none ${
                     isDark
-                      ? `bg-[#061630]/80 text-white ${err.pass ? 'border-rose-400/80 focus:border-rose-400' : 'border-cyan-400/35 focus:border-cyan-300 focus:shadow-[0_0_16px_rgba(0,200,255,0.42)] hover:border-cyan-400/60'}`
+                      ? `bg-[#061630]/80 text-white ${err.pass ? 'border-rose-400/80 focus:border-rose-400' : 'border-yellow-400/35 focus:border-yellow-300 focus:shadow-[0_0_16px_rgba(0,200,255,0.42)] hover:border-yellow-400/60'}`
                       : `bg-white/90 text-slate-800 ${err.pass ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#8f6a1f] focus:ring-2 focus:ring-[#8f6a1f]/15'}`
                   }`}
                 />
@@ -255,7 +255,7 @@ export default function Login() {
                   type="button"
                   onClick={() => setShow(!show)}
                   aria-label={show ? (isVi ? 'Ẩn mật khẩu' : 'Hide password') : (isVi ? 'Hiện mật khẩu' : 'Show password')}
-                  className={`absolute right-3.5 p-1 transition-colors cursor-pointer ${isDark ? 'text-slate-400 hover:text-cyan-300' : 'text-slate-400 hover:text-slate-600'}`}
+                  className={`absolute right-3.5 p-1 transition-colors cursor-pointer ${isDark ? 'text-slate-400 hover:text-yellow-300' : 'text-slate-400 hover:text-slate-600'}`}
                 >
                   {show ? <Eye size={19} /> : <EyeOff size={19} />}
                 </button>
@@ -279,7 +279,7 @@ export default function Login() {
                   type="checkbox"
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
-                  className="h-4 w-4 rounded border-cyan-400/50 accent-[#e0b44c] cursor-pointer"
+                  className="h-4 w-4 rounded border-yellow-400/50 accent-[#e0b44c] cursor-pointer"
                 />
                 <span>{isVi ? 'Ghi nhớ đăng nhập' : 'Remember me'}</span>
               </label>
@@ -291,9 +291,9 @@ export default function Login() {
               disabled={busy}
               className={`mt-1 flex h-[48px] w-full items-center justify-center gap-2.5 rounded-xl text-[15px] font-semibold transition-all active:translate-y-0 active:scale-[0.99] cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${
                 isDark
-                  ? 'border border-cyan-300/75 bg-gradient-to-r from-[#00dcff] via-[#0099ee] to-[#0066cc] text-[#04142c] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_0_22px_rgba(0,200,255,0.55)] hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_0_32px_rgba(0,220,255,0.8)]'
+                  ? 'border border-yellow-300/75 bg-gradient-to-r from-[#00dcff] via-[#0099ee] to-[#0066cc] text-[#04142c] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_0_22px_rgba(0,200,255,0.55)] hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_0_32px_rgba(0,220,255,0.8)]'
                   : isLightHud
-                  ? 'border border-sky-400/60 bg-gradient-to-r from-[#e0b44c] to-[#8f6a1f] text-white shadow-[0_6px_20px_rgba(0,140,230,0.32)] hover:-translate-y-0.5 hover:brightness-105'
+                  ? 'border border-yellow-400/60 bg-gradient-to-r from-[#e0b44c] to-[#8f6a1f] text-white shadow-[0_6px_20px_rgba(0,140,230,0.32)] hover:-translate-y-0.5 hover:brightness-105'
                   : 'bg-[#8f6a1f] text-white shadow-md shadow-[#8f6a1f]/25 hover:bg-[#77581a]'
               }`}
             >
@@ -303,9 +303,9 @@ export default function Login() {
 
             {/* Phân cách Hoặc */}
             <div className="my-2.5 flex items-center gap-3">
-              <div className={`h-px flex-1 ${isDark ? 'bg-cyan-400/25' : 'bg-slate-200'}`} />
+              <div className={`h-px flex-1 ${isDark ? 'bg-yellow-400/25' : 'bg-slate-200'}`} />
               <span className="text-xs text-slate-400 font-normal">{isVi ? 'Hoặc' : 'Or'}</span>
-              <div className={`h-px flex-1 ${isDark ? 'bg-cyan-400/25' : 'bg-slate-200'}`} />
+              <div className={`h-px flex-1 ${isDark ? 'bg-yellow-400/25' : 'bg-slate-200'}`} />
             </div>
 
             {/* Nút Trợ giúp */}
@@ -328,7 +328,7 @@ export default function Login() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className={`w-full max-w-sm rounded-2xl border p-6 ${
             isDark
-              ? 'border-cyan-400/45 bg-[#06142e]/95 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(165,243,252,0.25),0_0_32px_rgba(224,180,76,0.38)]'
+              ? 'border-yellow-400/45 bg-[#06142e]/95 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(165,243,252,0.25),0_0_32px_rgba(224,180,76,0.38)]'
               : 'border-slate-200 bg-white shadow-xl'
           }`}>
             <div className="flex items-start justify-between">
@@ -361,7 +361,7 @@ export default function Login() {
             <button
               type="button"
               onClick={() => setShowHelp(false)}
-              className="mt-5 w-full rounded-xl border border-cyan-300/70 bg-gradient-to-r from-[#00d2ff] to-[#8f6a1f] py-2.5 text-sm font-semibold text-white shadow-[0_0_18px_rgba(224,180,76,0.45)] hover:brightness-110 transition-all cursor-pointer"
+              className="mt-5 w-full rounded-xl border border-yellow-300/70 bg-gradient-to-r from-[#00d2ff] to-[#8f6a1f] py-2.5 text-sm font-semibold text-white shadow-[0_0_18px_rgba(224,180,76,0.45)] hover:brightness-110 transition-all cursor-pointer"
             >
               {isVi ? 'Đã hiểu' : 'Got it'}
             </button>

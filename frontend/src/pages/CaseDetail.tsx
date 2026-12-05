@@ -1611,7 +1611,7 @@ export default function CaseDetail() {
               }}
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer border ${
                 selectedCategory === 'all' && selectedSubCategory === 'all' && !src
-                  ? 'bg-[#0078d4] border-[#0078d4] text-white font-semibold shadow-xs'
+                  ? 'bg-[#8f6a1f] border-[#8f6a1f] text-white font-semibold shadow-xs'
                   : 'border-slate-200 bg-slate-50/70 text-[#15110a] hover:bg-slate-100'
               }`}
             >
@@ -1665,7 +1665,7 @@ export default function CaseDetail() {
                   <div role="radiogroup" aria-label="Kiểu hiển thị" className="flex gap-3 px-1 py-0.5 text-[10.5px] text-slate-600">
                     {([['cloud', 'Cloud'], ['list', L('Bình thường', 'Normal')]] as const).map(([v, label]) => (
                       <label key={v} className="flex items-center gap-1 cursor-pointer">
-                        <input type="radio" name="storeView" checked={storeView === v} onChange={() => setStoreView(v)} className="accent-[#0078d4]" />
+                        <input type="radio" name="storeView" checked={storeView === v} onChange={() => setStoreView(v)} className="accent-[#8f6a1f]" />
                         {label}
                       </label>
                     ))}
@@ -1687,7 +1687,7 @@ export default function CaseDetail() {
                             setSelectedSubCategory('all')
                           }}
                           className={`group flex flex-col items-center gap-1 rounded-xl py-1 px-0.5 text-center transition-all cursor-pointer ${
-                            appOn ? 'bg-blue-50/90 ring-2 ring-[#0078d4]' : 'hover:bg-slate-100/80'
+                            appOn ? 'bg-blue-50/90 ring-2 ring-[#8f6a1f]' : 'hover:bg-slate-100/80'
                           }`}
                         >
                           <span className="relative flex h-9 w-9 items-center justify-center rounded-xl shadow-xs transition-transform group-hover:scale-105 [&>svg]:h-9 [&>svg]:w-9">
@@ -1698,7 +1698,7 @@ export default function CaseDetail() {
                               </span>
                             )}
                           </span>
-                          <span className={`w-full truncate text-[9.5px] leading-tight font-medium ${appOn ? 'text-[#0078d4] font-semibold' : 'text-slate-700'}`}>
+                          <span className={`w-full truncate text-[9.5px] leading-tight font-medium ${appOn ? 'text-[#8f6a1f] font-semibold' : 'text-slate-700'}`}>
                             {shortName}
                           </span>
                         </button>
@@ -1723,7 +1723,7 @@ export default function CaseDetail() {
                                 setSelectedSubCategory('all')
                               }}
                               className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                                on ? 'bg-[#0078d4] text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                                on ? 'bg-[#8f6a1f] text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                               }`}
                             >
                               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: on ? '#fff' : s.color }} aria-hidden="true" />
@@ -1789,7 +1789,7 @@ export default function CaseDetail() {
                       title={`${item.label}: ${item.cnt.toLocaleString('vi')}`}
                       onClick={item.onClick}
                       className={`group flex flex-col items-center gap-1 rounded-xl py-1 px-0.5 text-center transition-all cursor-pointer ${
-                        active ? 'bg-blue-50/90 ring-2 ring-[#0078d4]' : `hover:bg-slate-100/80 ${item.cnt === 0 ? 'opacity-45' : ''}`
+                        active ? 'bg-blue-50/90 ring-2 ring-[#8f6a1f]' : `hover:bg-slate-100/80 ${item.cnt === 0 ? 'opacity-45' : ''}`
                       }`}
                     >
                       <span
@@ -1803,7 +1803,7 @@ export default function CaseDetail() {
                           </span>
                         )}
                       </span>
-                      <span className={`w-full truncate text-[10px] leading-tight font-medium ${active ? 'text-[#0078d4] font-semibold' : 'text-slate-700'}`}>
+                      <span className={`w-full truncate text-[10px] leading-tight font-medium ${active ? 'text-[#8f6a1f] font-semibold' : 'text-slate-700'}`}>
                         {item.label}
                       </span>
                     </button>
@@ -1848,7 +1848,7 @@ export default function CaseDetail() {
                         setSelectedSubCategory('all')
                       }}
                       className={`group flex flex-col items-center gap-1 rounded-xl py-1 px-0.5 text-center transition-all cursor-pointer ${
-                        active ? 'bg-blue-50/90 ring-2 ring-[#0078d4]' : `hover:bg-slate-100/80 ${cnt === 0 ? 'opacity-40' : ''}`
+                        active ? 'bg-blue-50/90 ring-2 ring-[#8f6a1f]' : `hover:bg-slate-100/80 ${cnt === 0 ? 'opacity-40' : ''}`
                       }`}
                     >
                       <span
@@ -1862,7 +1862,7 @@ export default function CaseDetail() {
                           </span>
                         )}
                       </span>
-                      <span className={`w-full truncate text-[10px] leading-tight font-medium ${active ? 'text-[#0078d4] font-semibold' : 'text-slate-700'}`}>
+                      <span className={`w-full truncate text-[10px] leading-tight font-medium ${active ? 'text-[#8f6a1f] font-semibold' : 'text-slate-700'}`}>
                         {shortLabel}
                       </span>
                     </button>
@@ -1903,7 +1903,7 @@ export default function CaseDetail() {
                 type="button"
                 onClick={() => setViewMode(nextView)}
                 title={`Bấm để chuyển sang ${t(VIEW_LABEL[nextView])}`}
-                className="h-6 px-2.5 rounded text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 bg-[#0078d4] hover:bg-[#006abc] text-white shadow-xs"
+                className="h-6 px-2.5 rounded text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 bg-[#8f6a1f] hover:bg-[#77581a] text-white shadow-xs"
               >
                 {viewMode === 'grid' ? <LayoutGrid size={12} /> : viewMode === 'conversation' ? <MessageSquare size={12} /> : <Rows3 size={12} />}
                 <span>{t(VIEW_LABEL[viewMode])}</span>
@@ -1952,7 +1952,7 @@ export default function CaseDetail() {
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
                   aria-label={L('Từ ngày', 'From date')}
-                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-700 outline-none focus:border-[#0078d4]"
+                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-700 outline-none focus:border-[#8f6a1f]"
                 />
                 <span className="text-slate-400">–</span>
                 <input
@@ -1960,7 +1960,7 @@ export default function CaseDetail() {
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
                   aria-label={L('Đến ngày', 'To date')}
-                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-700 outline-none focus:border-[#0078d4]"
+                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-700 outline-none focus:border-[#8f6a1f]"
                 />
                 {(dateFrom || dateTo) && (
                   <button
@@ -2043,7 +2043,7 @@ export default function CaseDetail() {
                       title={`${item.displayName} • ${item.timestamp}`}
                       onClick={() => { setSelectedArtifactId(item.id); setLightbox(true) }}
                       className={`relative aspect-square overflow-hidden bg-slate-200 cursor-pointer ${
-                        selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#0078d4]' : ''
+                        selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#8f6a1f]' : ''
                       }`}
                     >
                       {item.raw?.thumb_url ? (
@@ -2089,7 +2089,7 @@ export default function CaseDetail() {
                         }}
                         className={`w-full text-left p-2 rounded border transition-all cursor-pointer flex items-start gap-2 ${
                           isThreadActive
-                            ? 'bg-[#e5f1fb] border-[#0078d4] text-[#0078d4] shadow-xs'
+                            ? 'bg-[#e5f1fb] border-[#8f6a1f] text-[#8f6a1f] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                         }`}
                       >
@@ -2445,7 +2445,7 @@ export default function CaseDetail() {
                         onClick={() => setSelectedArtifactId(item.id)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-[#0078d4] text-white hover:bg-[#0078d4]'
+                            ? 'bg-[#8f6a1f] text-white hover:bg-[#8f6a1f]'
                             : idx % 2 === 1
                             ? 'bg-slate-50/60 hover:bg-blue-50/60'
                             : 'bg-white hover:bg-blue-50/60'
@@ -2565,7 +2565,7 @@ export default function CaseDetail() {
                           </td>
                           <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
                             <div className="font-mono text-[10.5px] text-slate-700">{pt.lat.toFixed(5)}, {pt.lon.toFixed(5)}</div>
-                            <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[10.5px] text-[#0078d4] hover:underline">
+                            <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[10.5px] text-[#8f6a1f] hover:underline">
                               Google Maps
                             </a>
                           </td>
@@ -2639,7 +2639,7 @@ export default function CaseDetail() {
                             <div
                               className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
                                 m.isOutgoing
-                                  ? 'bg-[#0078d4] text-white rounded-tr-xs'
+                                  ? 'bg-[#8f6a1f] text-white rounded-tr-xs'
                                   : 'bg-[#f0f4f8] text-slate-800 rounded-tl-xs border border-slate-200/80'
                               }`}
                             >
@@ -2669,7 +2669,7 @@ export default function CaseDetail() {
                         href={selectedArtifact.raw.file_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-2 text-xs text-[#0078d4] hover:underline"
+                        className="mt-2 text-xs text-[#8f6a1f] hover:underline"
                       >
                         {L('Mở tệp ảnh gốc', 'Open original image')}
                       </a>
@@ -2775,7 +2775,7 @@ export default function CaseDetail() {
               {/* Thẻ điều tra */}
               <div>
                 <h4 className="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
-                  <Bookmark size={13} className="text-[#0078d4]" />
+                  <Bookmark size={13} className="text-[#8f6a1f]" />
                   <span>{t('Forensic Tags')}</span>
                 </h4>
                 <div className="flex flex-wrap gap-1.5 mb-2">
@@ -2803,7 +2803,7 @@ export default function CaseDetail() {
                         }}
                         className={`px-2 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
                           hasTag
-                            ? 'bg-[#0078d4] text-white border-[#0078d4]'
+                            ? 'bg-[#8f6a1f] text-white border-[#8f6a1f]'
                             : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100'
                         }`}
                       >
@@ -2820,7 +2820,7 @@ export default function CaseDetail() {
                     placeholder={t('Enter new tag name...')}
                     value={newTagInput}
                     onChange={(e) => setNewTagInput(e.target.value)}
-                    className="flex-1 h-6 px-2 text-[11px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                    className="flex-1 h-6 px-2 text-[11px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#8f6a1f]"
                   />
                   <button
                     type="button"
@@ -2853,7 +2853,7 @@ export default function CaseDetail() {
                       : itemNotes[selectedArtifact?.id || 'default'] || ''
                   }
                   onChange={(e) => setCurrentNoteInput(e.target.value)}
-                  className="w-full p-2 text-[11.5px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#0078d4] text-slate-800 leading-relaxed"
+                  className="w-full p-2 text-[11.5px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#8f6a1f] text-slate-800 leading-relaxed"
                 />
                 <button
                   type="button"
@@ -2894,9 +2894,9 @@ export default function CaseDetail() {
       {/* Thanh trạng thái đáy màn hình (Status bar) */}
       <footer className={`h-7 shrink-0 flex items-center justify-between px-3 text-[11px] font-mono tabular-nums border-t ${
         theme === 'dark'
-          ? 'bg-[#050f22]/90 border-cyan-400/25 text-slate-300'
+          ? 'bg-[#050f22]/90 border-yellow-400/25 text-slate-300'
           : theme === 'light'
-          ? 'bg-white/85 border-sky-300/40 text-slate-600'
+          ? 'bg-white/85 border-yellow-300/40 text-slate-600'
           : 'bg-[#f1ece1] border-[#e2d9c6] text-slate-600'
       }`}>
         <div className="flex items-center gap-3 truncate">
@@ -3084,18 +3084,18 @@ export default function CaseDetail() {
               )}
 
               {(tgQrState?.phase === 'pulling' || tgQrState?.phase === 'indexing') && (
-                <div className="space-y-1.5 rounded-lg border border-sky-200 bg-sky-50 p-3">
-                  <div className="flex justify-between font-semibold text-sky-900">
+                <div className="space-y-1.5 rounded-lg border border-yellow-200 bg-yellow-50 p-3">
+                  <div className="flex justify-between font-semibold text-yellow-900">
                     <span>{tgQrState.phase === 'indexing' ? 'Đang index vào CSDL...' : `Đang kéo: ${tgQrState.current_chat || '...'}`}</span>
                     <span>{tgQrState.dialogs_done}/{tgQrState.dialogs_total}</span>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-sky-200 overflow-hidden">
+                  <div className="h-2 w-full rounded-full bg-yellow-200 overflow-hidden">
                     <div
                       className="h-full bg-[#0088cc] transition-all"
                       style={{ width: `${tgQrState.dialogs_total ? Math.round((tgQrState.dialogs_done / tgQrState.dialogs_total) * 100) : 10}%` }}
                     />
                   </div>
-                  <p className="text-[11px] text-sky-800">
+                  <p className="text-[11px] text-yellow-800">
                     Đã tải <b>{tgQrState.messages_count.toLocaleString()}</b> tin nhắn ({tgQrState.files_written} hội thoại)
                   </p>
                 </div>
@@ -3254,7 +3254,7 @@ export default function CaseDetail() {
           </div>
 
           {syncMsg && (
-            <p className="rounded bg-blue-50 px-3 py-2 text-xs font-medium text-[#0078d4]">{syncMsg}</p>
+            <p className="rounded bg-blue-50 px-3 py-2 text-xs font-medium text-[#8f6a1f]">{syncMsg}</p>
           )}
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-2.5">
@@ -3265,7 +3265,7 @@ export default function CaseDetail() {
             type="button"
             disabled={!syncDev || syncBusy}
             onClick={submitCaseSync}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0078d4] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0064b4] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#8f6a1f] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0064b4] disabled:opacity-50"
           >
             <RefreshCw size={13} className={syncBusy ? 'animate-spin' : ''} />
             <span>{syncSelIds.size ? L(`Đồng bộ ${syncSelIds.size} tệp`, `Sync ${syncSelIds.size} files`) : L('Đồng bộ thiết bị này', 'Sync this device')}</span>
@@ -3544,7 +3544,7 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
             <div className="space-y-3 py-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-700">{t('Extracting: ')}{pull.device || t('Devices')}</span>
-                <span className="font-bold text-[#0078d4]">{pull.pct}%</span>
+                <span className="font-bold text-[#8f6a1f]">{pull.pct}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
