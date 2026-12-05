@@ -140,13 +140,13 @@ export default function CaseDashboard() {
   }
 
   const cardCls = isDark
-    ? 'bg-[#081a38]/90 border-white/10 text-white hover:border-[#00b8ff]/50'
+    ? 'bg-[#15110a]/90 border-white/10 text-white hover:border-[#e0b44c]/50'
     : isLightHud
-      ? 'bg-white/95 border-slate-200 text-slate-800 hover:border-[#0077cc]'
+      ? 'bg-white/95 border-slate-200 text-slate-800 hover:border-[#8f6a1f]'
       : 'bg-card border-line text-ink hover:border-primary'
 
   const statCls = isDark
-    ? 'bg-[#081a38]/85 border-white/10 text-white'
+    ? 'bg-[#15110a]/85 border-white/10 text-white'
     : isLightHud
       ? 'bg-white/95 border-slate-200 text-slate-800'
       : 'bg-card border-line text-ink'
@@ -154,11 +154,11 @@ export default function CaseDashboard() {
   return (
     <div className={`${isDark ? 'app-bg' : isLightHud ? 'app-bg-light' : 'bg-canvas'} min-h-dvh w-full text-ink flex flex-col`}>
       {/* Header */}
-      <header className="sticky top-0 z-30 shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
+      <header className="sticky top-0 z-30 shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
         <div className="flex h-11 items-center justify-between px-4">
           <div className="flex items-center gap-3 min-w-0">
             <span className="case-highlight-box">
-              <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#00b8ff] whitespace-nowrap">
+              <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#e0b44c] whitespace-nowrap">
                 {L('TRANG CHỦ', 'HOME')}
               </span>
             </span>
@@ -168,7 +168,7 @@ export default function CaseDashboard() {
             <button
               type="button"
               onClick={() => navigate('/devices')}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-[#0077cc] text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-[#8f6a1f] text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
             >
               <Smartphone size={13} />
               <span>{L('Thiết bị USB', 'USB Devices')}</span>
@@ -196,7 +196,7 @@ export default function CaseDashboard() {
           <h2 className="text-xs font-bold uppercase tracking-wider opacity-70">{L('Thống kê', 'Statistics')}</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className={`rounded-xl border p-3.5 shadow-sm flex items-center gap-3 ${statCls}`}>
-            <div className="h-10 w-10 rounded-lg bg-[#0077cc]/15 text-[#00b8ff] flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-lg bg-[#8f6a1f]/15 text-[#e0b44c] flex items-center justify-center shrink-0">
               <Briefcase size={20} />
             </div>
             <div className="min-w-0">
@@ -254,15 +254,15 @@ export default function CaseDashboard() {
               placeholder={L('Tìm vụ án, mã hồ sơ...', 'Search cases, code...')}
               className={`h-9 w-full rounded-lg border pl-9 pr-3 text-sm outline-none ${
                 isDark
-                  ? 'bg-[#081a38]/90 border-white/15 text-white placeholder:text-white/40 focus:border-[#00b8ff]'
-                  : 'bg-white border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#0077cc]'
+                  ? 'bg-[#15110a]/90 border-white/15 text-white placeholder:text-white/40 focus:border-[#e0b44c]'
+                  : 'bg-white border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#8f6a1f]'
               }`}
             />
           </div>
               <button
                 type="button"
                 onClick={openCreate}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0077cc] hover:bg-[#0066b3] text-white px-3.5 text-sm font-medium transition-colors cursor-pointer shadow-sm"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#8f6a1f] hover:bg-[#77581a] text-white px-3.5 text-sm font-medium transition-colors cursor-pointer shadow-sm"
               >
                 <FolderPlus size={15} />
                 <span>{L('Tạo vụ án', 'New Case')}</span>
@@ -299,11 +299,11 @@ export default function CaseDashboard() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="text-base font-bold truncate group-hover:text-[#00b8ff] transition-colors">
+                        <h2 className="text-base font-bold truncate group-hover:text-[#e0b44c] transition-colors">
                           {c.name}
                         </h2>
                         {c.code && (
-                          <span className="rounded bg-[#0077cc]/15 text-[#00b8ff] px-1.5 py-0.5 text-[11px] font-mono font-semibold">
+                          <span className="rounded bg-[#8f6a1f]/15 text-[#e0b44c] px-1.5 py-0.5 text-[11px] font-mono font-semibold">
                             {c.code}
                           </span>
                         )}
@@ -354,7 +354,7 @@ export default function CaseDashboard() {
                     </div>
                     <div className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
                       <div className="flex items-center gap-1 text-[10px] opacity-65">
-                        <HardDrive size={11} className="text-[#00b8ff]" />
+                        <HardDrive size={11} className="text-[#e0b44c]" />
                         <span>{L('Dung lượng', 'Size')}</span>
                       </div>
                       <div className="text-sm font-bold tabular-nums mt-0.5 truncate">{fmtSize(c.total_bytes ?? 0)}</div>
@@ -401,7 +401,7 @@ export default function CaseDashboard() {
                     <button
                       type="button"
                       onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}`)}
-                      className="flex-1 h-8 rounded-lg bg-[#0077cc] hover:bg-[#0066b3] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="flex-1 h-8 rounded-lg bg-[#8f6a1f] hover:bg-[#77581a] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <FolderSearch size={13} />
                       <span>{L('Điều tra', 'Investigate')}</span>
@@ -420,7 +420,7 @@ export default function CaseDashboard() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>
           <div
             className={`w-full max-w-md rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#0a1f44] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >
@@ -442,7 +442,7 @@ export default function CaseDashboard() {
                   onChange={e => setFName(e.target.value)}
                   placeholder={L('VD: Vụ án A', 'e.g. Case A')}
                   className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -454,7 +454,7 @@ export default function CaseDashboard() {
                   onChange={e => setFCode(e.target.value)}
                   placeholder={L('Tùy chọn', 'Optional')}
                   className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -467,7 +467,7 @@ export default function CaseDashboard() {
                     onChange={e => setFOfficer(e.target.value)}
                   placeholder={L('Họ tên cán bộ', 'Officer name')}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -478,7 +478,7 @@ export default function CaseDashboard() {
                     value={fSeized}
                     onChange={e => setFSeized(e.target.value)}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -491,7 +491,7 @@ export default function CaseDashboard() {
                     onChange={e => setFPlace(e.target.value)}
                   placeholder={L('VD: 12 Lê Lợi, Q.1', 'e.g. 12 Main St')}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -503,7 +503,7 @@ export default function CaseDashboard() {
                   onChange={e => setFNote(e.target.value)}
                   placeholder={L('Tùy chọn', 'Optional')}
                   className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${
-                    isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -520,7 +520,7 @@ export default function CaseDashboard() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 px-4 rounded-lg bg-[#0077cc] hover:bg-[#0066b3] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-[#8f6a1f] hover:bg-[#77581a] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? L('Đang lưu...', 'Saving...') : L('Lưu', 'Save')}
                 </button>
@@ -535,7 +535,7 @@ export default function CaseDashboard() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !delBusy && setDelTarget(null)}>
           <div
             className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#0a1f44] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >

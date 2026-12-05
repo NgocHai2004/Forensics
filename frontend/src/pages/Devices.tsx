@@ -72,7 +72,7 @@ function IconBtn({ label, tip, disabled, onClick, children }: {
         {children}
       </button>
       <span id={id} role="tooltip"
-        className="invisible pointer-events-none absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-[#0a1f44] px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-xl border border-white/20 transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
+        className="invisible pointer-events-none absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-[#15110a] px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-xl border border-white/20 transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
         {tip}
       </span>
     </span>
@@ -986,7 +986,7 @@ export default function Devices() {
                   </button>
                 )
               })}
-              <span className="rounded-full bg-[#0077cc]/10 px-2 py-0.5 text-[11px] font-semibold text-[#0077cc]">
+              <span className="rounded-full bg-[#8f6a1f]/10 px-2 py-0.5 text-[11px] font-semibold text-[#8f6a1f]">
                   {mapPoints.length.toLocaleString()} {L('điểm tọa độ', 'points')}
                 </span>
               <div className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
@@ -994,7 +994,7 @@ export default function Devices() {
                 <select
                   value={mapLoc1}
                   onChange={(e) => { setMapLoc1(e.target.value); setMapLoc2('') }}
-                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#00b8ff] focus:outline-none cursor-pointer"
+                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#e0b44c] focus:outline-none cursor-pointer"
                   title={L('Chọn Tỉnh / Thành phố', 'Select Province / City')}
                 >
                   <option value="">{L('Tỉnh / Thành phố', 'Province / City')}</option>
@@ -1006,7 +1006,7 @@ export default function Devices() {
                   value={mapLoc2}
                   disabled={!mapLoc1}
                   onChange={(e) => setMapLoc2(e.target.value)}
-                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#00b8ff] focus:outline-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#e0b44c] focus:outline-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   title={L('Chọn Quận / Huyện', 'Select District / Ward')}
                 >
                   <option value="">{L('Quận / Huyện', 'District / Ward')}</option>
@@ -1042,7 +1042,7 @@ export default function Devices() {
                   type="button"
                   onClick={() => setMapShowPath((v) => !v)}
                   className={`inline-flex h-7 items-center gap-1 rounded border px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
-                    mapShowPath ? 'border-[#0077cc] bg-[#0077cc]/10 text-[#0077cc]' : 'border-slate-300 bg-white text-slate-600'
+                    mapShowPath ? 'border-[#8f6a1f] bg-[#8f6a1f]/10 text-[#8f6a1f]' : 'border-slate-300 bg-white text-slate-600'
                   }`}
                 >
                   <Route size={12} />
@@ -1367,7 +1367,7 @@ export default function Devices() {
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       {/* Header: cùng kiểu thanh menu trang chứng cứ (CaseDetail ROW 1) */}
-      <header className="sticky top-0 z-30 shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
+      <header className="sticky top-0 z-30 shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
         <div className="flex h-11 items-center justify-between px-3">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -1381,7 +1381,7 @@ export default function Devices() {
             </button>
             <div className="flex items-center min-w-0">
               <span className="case-highlight-box">
-                <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#00b8ff] whitespace-nowrap">
+                <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#e0b44c] whitespace-nowrap">
                   {t('FORENSIC INVESTIGATION')}
                 </span>
               </span>
@@ -1393,11 +1393,11 @@ export default function Devices() {
               value={caseName}
               onChange={e => pickCase(e.target.value)}
               title={L("Chọn vụ án / dự án", "Select case / project")}
-              className="inline-flex items-center max-w-[220px] rounded bg-[#0c223c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#0a1f44] [&>option]:text-white"
+              className="inline-flex items-center max-w-[220px] rounded bg-[#1c170c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#15110a] [&>option]:text-white"
             >
-              {!cases?.length && <option value="" className="bg-[#0a1f44] text-white">{L("Chưa có vụ án", "No cases yet")}</option>}
+              {!cases?.length && <option value="" className="bg-[#15110a] text-white">{L("Chưa có vụ án", "No cases yet")}</option>}
               {cases?.map(c => (
-                <option key={c.name} value={c.name} className="bg-[#0a1f44] text-white">{c.name}</option>
+                <option key={c.name} value={c.name} className="bg-[#15110a] text-white">{c.name}</option>
               ))}
             </select>
             {subjects.length > 0 && (
@@ -1405,11 +1405,11 @@ export default function Devices() {
                 value={subjectId ?? ''}
                 onChange={e => setSubjectId(e.target.value ? Number(e.target.value) : null)}
                 title={L('Chọn đối tượng gắn khi trích xuất', 'Select subject for extraction')}
-                className="inline-flex items-center max-w-[160px] rounded bg-[#0c223c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#0a1f44] [&>option]:text-white"
+                className="inline-flex items-center max-w-[160px] rounded bg-[#1c170c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#15110a] [&>option]:text-white"
               >
-                <option value="" className="bg-[#0a1f44] text-white">{L('Đối tượng: --', 'Subject: --')}</option>
+                <option value="" className="bg-[#15110a] text-white">{L('Đối tượng: --', 'Subject: --')}</option>
                 {subjects.map(s => (
-                  <option key={s.id} value={s.id} className="bg-[#0a1f44] text-white">{s.name}</option>
+                  <option key={s.id} value={s.id} className="bg-[#15110a] text-white">{s.name}</option>
                 ))}
               </select>
             )}
@@ -1418,7 +1418,7 @@ export default function Devices() {
               onClick={openCreate}
               title={L("Quản lý vụ án", "Manage Cases")}
               aria-label={L("Quản lý vụ án", "Manage Cases")}
-              className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-[#0077cc] text-white px-1.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-[#8f6a1f] text-white px-1.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
             >
               <FolderCog size={14} aria-hidden="true" />
             </button>
@@ -1475,9 +1475,9 @@ export default function Devices() {
               k: L('Vụ án', 'Cases'),
               v: (cases?.length ?? 0).toLocaleString(isVi ? 'vi' : 'en'),
               sub: `${(cases ?? []).filter(c => c.count).length} ${L('vụ có dữ liệu', 'cases with data')}`,
-              icon: <FolderOpen size={20} className="text-[#00b8ff]" />,
-              accent: 'from-[#00b8ff]/20 to-[#0284c7]/5 border-[#00b8ff]/35',
-              wave: '#00b8ff',
+              icon: <FolderOpen size={20} className="text-[#e0b44c]" />,
+              accent: 'from-[#e0b44c]/20 to-[#0284c7]/5 border-[#e0b44c]/35',
+              wave: '#e0b44c',
             },
             {
               k: L('Thiết bị', 'Devices'),
@@ -1500,7 +1500,7 @@ export default function Devices() {
               v: sys ? `${diskPct}%` : '–',
               sub: sys ? `${fmtSize(sys.disk.used)} / ${fmtSize(sys.disk.total)}` : L('đang đọc…', 'reading…'),
               icon: null,
-              accent: 'from-[#14b8a6]/20 to-[#00b8ff]/5 border-[#14b8a6]/35',
+              accent: 'from-[#14b8a6]/20 to-[#e0b44c]/5 border-[#14b8a6]/35',
               wave: '#14b8a6',
             },
           ]
@@ -1510,7 +1510,7 @@ export default function Devices() {
                 {sysKpis.map((item, idx) => (
                   <div
                     key={item.k}
-                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#00b8ff]/25 bg-[#071a38]/80 hover:border-[#00b8ff]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
+                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#e0b44c]/25 bg-[#071a38]/80 hover:border-[#e0b44c]/45' : theme === 'light' ? 'border-sky-300/60 bg-white/85 hover:border-sky-400' : 'border-line bg-card'}`}
                   >
                     <div className="relative z-10 flex items-center gap-3.5">
                       {idx === 3 ? (
@@ -1546,7 +1546,7 @@ export default function Devices() {
         </div>
 
         <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_350px]">
-        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
         {!cards.length && (
           <div className="card m-auto max-w-lg p-8 text-center text-muted border-dashed border-2">
             <Smartphone className="mx-auto h-11 w-11 text-muted/40 mb-2.5" />
@@ -1562,9 +1562,9 @@ export default function Devices() {
           <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
-                <FolderOpen size={15} className="text-[#00b8ff]" aria-hidden="true" />
+                <FolderOpen size={15} className="text-[#e0b44c]" aria-hidden="true" />
                 <span>{L('Thiết bị vụ án', 'Case Devices')}</span>
-                <span className="text-[#00b8ff]">{caseName}</span>
+                <span className="text-[#e0b44c]">{caseName}</span>
                 <span className={`text-xs font-normal ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>({cards.length})</span>
               </h3>
               <span
@@ -1579,7 +1579,7 @@ export default function Devices() {
                 type="button"
                 disabled={!caseName}
                 onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#00b8ff]/40 bg-[#00b8ff]/10 hover:bg-[#00b8ff]/20 px-3 py-1 text-xs font-medium text-[#00b8ff] transition-colors cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#e0b44c]/40 bg-[#e0b44c]/10 hover:bg-[#e0b44c]/20 px-3 py-1 text-xs font-medium text-[#e0b44c] transition-colors cursor-pointer disabled:opacity-40"
               >
                 <Files size={13} />
                 <span>{L('Chứng cứ', 'Evidence')}</span>
@@ -2059,7 +2059,7 @@ export default function Devices() {
                       >
                         <span className="flex h-4 w-4 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{p.icon}</span>
                         {cnt > 0 && (
-                          <span className={`absolute -top-1 -right-1.5 min-w-[12px] h-[12px] px-0.5 rounded-full bg-[#ef4444] text-white text-[7.5px] font-bold leading-[12px] text-center shadow-xs ring-1 tabular-nums ${theme === 'dark' ? 'ring-[#061836]' : 'ring-white'}`}>
+                          <span className={`absolute -top-1 -right-1.5 min-w-[12px] h-[12px] px-0.5 rounded-full bg-[#ef4444] text-white text-[7.5px] font-bold leading-[12px] text-center shadow-xs ring-1 tabular-nums ${theme === 'dark' ? 'ring-[#0e0b06]' : 'ring-white'}`}>
                             {fmt}
                           </span>
                         )}
@@ -2074,7 +2074,7 @@ export default function Devices() {
                 <div
                   id={`dv-detail-${i}`}
                   onClick={e => e.stopPropagation()}
-                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 ${theme === 'dark' ? 'bg-[#081a38]' : 'bg-white'} p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
+                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 ${theme === 'dark' ? 'bg-[#15110a]' : 'bg-white'} p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
                 >
                   {/* Phần chính: thông tin máy + dung lượng */}
                   <p className="font-display text-[13px] font-semibold text-navy">
@@ -2189,10 +2189,10 @@ export default function Devices() {
         </div>
 
         {/* Panel phải (Phương án A): Kết nối USB & Giám sát tiến trình */}
-        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#00b8ff]/25 bg-[#061836]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
           <div className="flex items-center justify-between border-b border-line/60 pb-2">
             <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
-              <Activity size={15} className="text-[#00b8ff]" aria-hidden="true" />
+              <Activity size={15} className="text-[#e0b44c]" aria-hidden="true" />
               <span>{L('Kết nối & Tiến trình', 'Live Activity')}</span>
             </h3>
             <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${usb.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-muted'}`}>
@@ -2244,13 +2244,13 @@ export default function Devices() {
                           : stage === 'done'
                           ? 'border-emerald-500/35 bg-emerald-500/10'
                           : busy
-                          ? 'border-[#00b8ff]/40 bg-[#00b8ff]/10'
+                          ? 'border-[#e0b44c]/40 bg-[#e0b44c]/10'
                           : 'border-line bg-card/60'
                       }`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={`truncate font-medium ${theme === 'dark' ? 'text-white' : 'text-ink'}`}>{c.name}</span>
                           <span className={`shrink-0 text-[10px] font-semibold ${
-                            st?.error || stage === 'error' ? 'text-rose-500' : stage === 'done' ? 'text-emerald-500' : busy ? 'text-[#00b8ff]' : 'text-muted'
+                            st?.error || stage === 'error' ? 'text-rose-500' : stage === 'done' ? 'text-emerald-500' : busy ? 'text-[#e0b44c]' : 'text-muted'
                           }`}>
                             {st?.error || stage === 'error' ? L('Lỗi', 'Error') : stage === 'done' ? L('Xong', 'Done') : busy ? `${st?.pct ?? 0}%` : L('Chờ', 'Idle')}
                           </span>
@@ -2259,7 +2259,7 @@ export default function Devices() {
                           {busy && st ? (
                             <div className="space-y-0.5">
                               <div className="h-1.5 overflow-hidden rounded-full bg-slate-700/30">
-                                <div className="h-full rounded-full bg-[#00b8ff] transition-all duration-300" style={{ width: `${st.pct}%` }} />
+                                <div className="h-full rounded-full bg-[#e0b44c] transition-all duration-300" style={{ width: `${st.pct}%` }} />
                               </div>
                               <p className="truncate font-mono text-[10px] text-muted" title={st.log}>{st.log}</p>
                             </div>
@@ -2303,7 +2303,7 @@ export default function Devices() {
             <div>
               <div className="mb-1.5 flex items-center justify-between">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Sự kiện', 'Event Log')}</p>
-                <button type="button" onClick={openAudit} className="text-[10px] font-medium text-[#00b8ff] hover:underline">{L('Tất cả', 'All')}</button>
+                <button type="button" onClick={openAudit} className="text-[10px] font-medium text-[#e0b44c] hover:underline">{L('Tất cả', 'All')}</button>
               </div>
               <div className={`space-y-1 rounded-xl border p-2 font-mono text-[10.5px] leading-snug ${theme === 'dark' ? 'border-white/10 bg-[#041024]/70 text-slate-300' : 'border-line bg-bg/70 text-ink'}`}>
                 {auditItems.length === 0 ? (
@@ -2311,7 +2311,7 @@ export default function Devices() {
                 ) : (
                   auditItems.slice(0, 6).map((a, idx) => (
                     <p key={a.id ?? idx} className="truncate" title={`${a.created_at} ${a.action}: ${a.detail}`}>
-                      <span className="text-[#00b8ff]">[{a.created_at.slice(11, 19) || a.created_at.slice(0, 10)}]</span> {a.action}: {a.detail || a.target}
+                      <span className="text-[#e0b44c]">[{a.created_at.slice(11, 19) || a.created_at.slice(0, 10)}]</span> {a.action}: {a.detail || a.target}
                     </p>
                   ))
                 )}
@@ -2423,7 +2423,7 @@ export default function Devices() {
                             type="button"
                             onClick={() => { setMgrEditCase(c.name); setMgrEditVal(c.name); setMgrDelCase(null) }}
                             title={L('Đổi tên vụ án', 'Rename case')}
-                            className="rounded p-1.5 text-[#38c8ff] hover:bg-white/10 cursor-pointer"
+                            className="rounded p-1.5 text-[#e8c160] hover:bg-white/10 cursor-pointer"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -2431,7 +2431,7 @@ export default function Devices() {
                             type="button"
                             onClick={() => { setMgrDelCase(c.name); setMgrEditCase(null) }}
                             title={L('Xoá vụ án', 'Delete case')}
-                            className="rounded p-1.5 text-[#38c8ff] hover:bg-white/10 cursor-pointer"
+                            className="rounded p-1.5 text-[#e8c160] hover:bg-white/10 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -2764,7 +2764,7 @@ export default function Devices() {
             </div>
           ) : (
             <div className="rounded-lg border border-cyan-400/35 bg-cyan-500/10 p-3 text-sm text-ink leading-relaxed">
-              {L('Xác nhận đổi tên thiết bị', 'Confirm renaming device')} <strong className="text-white">{renamingDev}</strong> {L('thành', 'to')} <strong className="text-[#38c8ff]">{renameVal.trim()}</strong>?
+              {L('Xác nhận đổi tên thiết bị', 'Confirm renaming device')} <strong className="text-white">{renamingDev}</strong> {L('thành', 'to')} <strong className="text-[#e8c160]">{renameVal.trim()}</strong>?
               {renameErr && <p className="mt-1.5 text-xs text-danger">{renameErr}</p>}
             </div>
           )}

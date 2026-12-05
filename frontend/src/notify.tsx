@@ -78,9 +78,9 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-[80] flex max-w-md items-center gap-2 rounded-xl border border-[#00b8ff]/50 bg-[#061836]/95 px-4 py-2.5 text-sm font-medium text-white shadow-[0_0_24px_rgba(0,184,255,0.45)] backdrop-blur-md"
+          className="fixed bottom-5 right-5 z-[80] flex max-w-md items-center gap-2 rounded-xl border border-[#e0b44c]/50 bg-[#0e0b06]/95 px-4 py-2.5 text-sm font-medium text-white shadow-[0_0_24px_rgba(224,180,76,0.45)] backdrop-blur-md"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#38c8ff]" aria-hidden="true" />
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#e8c160]" aria-hidden="true" />
           <span className="truncate">{toast}</span>
         </div>
       )}
@@ -124,15 +124,15 @@ export function NotificationBell() {
       >
         <Bell className="h-3.5 w-3.5" aria-hidden="true" />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#00b8ff] px-1 text-[10px] font-bold leading-none text-[#061836] shadow">
+          <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#e0b44c] px-1 text-[10px] font-bold leading-none text-[#0e0b06] shadow">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-[90] mt-2 w-80 overflow-hidden rounded-xl border border-[#00b8ff]/35 bg-[#071a3b] text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-md">
+        <div className="absolute right-0 top-full z-[90] mt-2 w-80 overflow-hidden rounded-xl border border-[#e0b44c]/35 bg-[#071a3b] text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-md">
           <div className="flex items-center justify-between border-b border-white/10 px-3.5 py-2.5">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#38c8ff]">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#e8c160]">
               <Bell className="h-3.5 w-3.5" aria-hidden="true" />
               {L('Thông báo', 'Notifications')} ({items.length})
             </span>
@@ -167,7 +167,7 @@ export function NotificationBell() {
             ) : (
               items.map(it => (
                 <div key={it.id} className="flex items-start gap-2.5 px-3.5 py-2.5 text-xs hover:bg-white/5">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#38c8ff]" aria-hidden="true" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#e8c160]" aria-hidden="true" />
                   <div className="min-w-0 flex-1">
                     <p className="text-white/95 leading-snug break-words">{it.msg}</p>
                     <p className="mt-0.5 font-mono text-[10.5px] text-white/50">{it.time}</p>

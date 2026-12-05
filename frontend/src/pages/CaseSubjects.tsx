@@ -258,7 +258,7 @@ export default function CaseSubjects() {
   }
 
   const panelCls = isDark
-    ? 'bg-[#081a38]/85 border-white/10 text-white'
+    ? 'bg-[#15110a]/85 border-white/10 text-white'
     : isLightHud
       ? 'bg-white/95 border-slate-200 text-slate-800'
       : 'bg-card border-line text-ink'
@@ -295,21 +295,21 @@ export default function CaseSubjects() {
               ? 'bg-emerald-950/35 border-emerald-500/40 hover:border-emerald-400 text-white'
               : 'bg-emerald-50/85 border-emerald-300 hover:border-emerald-500 text-slate-800 shadow-xs'
             : isDark
-              ? 'bg-[#0a224a]/85 border-white/10 hover:border-[#00b8ff]/50 text-white'
-              : 'bg-white border-slate-200 hover:border-[#0077cc] text-slate-800 shadow-xs'
+              ? 'bg-[#1a150b]/85 border-white/10 hover:border-[#e0b44c]/50 text-white'
+              : 'bg-white border-slate-200 hover:border-[#8f6a1f] text-slate-800 shadow-xs'
         }`}
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className={`h-10 w-10 rounded-lg border shrink-0 overflow-hidden p-1 flex items-center justify-center ${
-              isDark ? 'bg-[#081630] border-white/10' : 'bg-slate-50 border-slate-200'
+              isDark ? 'bg-[#120f08] border-white/10' : 'bg-slate-50 border-slate-200'
             }`}>
               <DeviceThumb
                 serial={serialVal || undefined}
                 ios={(inf.os || '').toLowerCase().includes('ios') || d.name.toLowerCase().includes('iphone')}
                 name={inf.name || d.name}
                 type={d.type}
-                className="h-6 w-6 text-[#0077cc]"
+                className="h-6 w-6 text-[#8f6a1f]"
               />
             </div>
             <div className="min-w-0">
@@ -330,7 +330,7 @@ export default function CaseSubjects() {
                     if (e.currentTarget.dataset.cancel) setDevRename(null)
                     else void submitDevRename(d.name, e.currentTarget.value)
                   }}
-                  className="block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-xs font-bold leading-4 outline-none ring-1 ring-[#0077cc]"
+                  className="block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-xs font-bold leading-4 outline-none ring-1 ring-[#8f6a1f]"
                 />
               ) : (
                 <div className="text-xs font-bold truncate" title={d.name}>{d.name}</div>
@@ -357,7 +357,7 @@ export default function CaseSubjects() {
             </span>
             <label
               title={d.subject_id != null ? `${L('Gán đối tượng', 'Assign subject')}: ${subjects.find(x => x.id === d.subject_id)?.name ?? ''}` : L('Gán đối tượng', 'Assign subject')}
-              className={`relative p-1 rounded hover:opacity-100 hover:bg-current/10 cursor-pointer ${d.subject_id != null ? 'text-[#0077cc] opacity-100' : 'opacity-55'}`}
+              className={`relative p-1 rounded hover:opacity-100 hover:bg-current/10 cursor-pointer ${d.subject_id != null ? 'text-[#8f6a1f] opacity-100' : 'opacity-55'}`}
             >
               {d.subject_id != null ? <Users size={12} /> : <UserPlus size={12} />}
               <select
@@ -396,11 +396,11 @@ export default function CaseSubjects() {
 
         <div
           onClick={e => e.stopPropagation()}
-          className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-[#00b8ff]/40 ${
-            isDark ? 'bg-[#081a38] text-white' : 'bg-white text-slate-800'
+          className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-[#e0b44c]/40 ${
+            isDark ? 'bg-[#15110a] text-white' : 'bg-white text-slate-800'
           } p-3 text-xs opacity-0 shadow-xl transition-opacity duration-150 group-hover:visible group-hover:opacity-100 top-full -mt-px rounded-b-xl pointer-events-none group-hover:pointer-events-auto`}
         >
-          <p className="font-bold text-[13px] text-[#00b8ff] truncate">
+          <p className="font-bold text-[13px] text-[#e0b44c] truncate">
             {inf.name || d.name}
             {inf.model && inf.model !== inf.name && (
               <span className="font-normal text-[11px] opacity-70"> · {inf.model}</span>
@@ -419,7 +419,7 @@ export default function CaseSubjects() {
                 <span className="tabular-nums">{fmtSize(used)} / {fmtSize(inf.storage_total)}</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/30">
-                <div className="h-full rounded-full bg-[#0077cc]" style={{ width: `${Math.min(100, (100 * used) / inf.storage_total)}%` }} />
+                <div className="h-full rounded-full bg-[#8f6a1f]" style={{ width: `${Math.min(100, (100 * used) / inf.storage_total)}%` }} />
               </div>
             </div>
           ) : null}
@@ -449,7 +449,7 @@ export default function CaseSubjects() {
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex h-6 items-center gap-1 rounded-md bg-[#0077cc] hover:bg-[#0066b3] text-white px-2 text-[11px] font-medium cursor-pointer"
+              className="inline-flex h-6 items-center gap-1 rounded-md bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2 text-[11px] font-medium cursor-pointer"
             >
               <UserPlus size={12} />
               <span>{L('Thêm', 'Add')}</span>
@@ -462,7 +462,7 @@ export default function CaseSubjects() {
               onClick={() => setActiveTab('all')}
               className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'all'
-                  ? 'bg-[#0077cc] text-white'
+                  ? 'bg-[#8f6a1f] text-white'
                   : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
               }`}
             >
@@ -479,7 +479,7 @@ export default function CaseSubjects() {
               onClick={() => setActiveTab('unassigned')}
               className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'unassigned'
-                  ? 'bg-[#0077cc] text-white'
+                  ? 'bg-[#8f6a1f] text-white'
                   : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
               }`}
             >
@@ -503,7 +503,7 @@ export default function CaseSubjects() {
                   onClick={() => setActiveTab(String(sub.id))}
                   className={`group rounded-lg px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
                     active
-                      ? 'bg-[#0077cc] text-white'
+                      ? 'bg-[#8f6a1f] text-white'
                       : isDark ? 'hover:bg-white/5 text-white' : 'hover:bg-slate-100 text-slate-800'
                   }`}
                 >
@@ -573,8 +573,8 @@ export default function CaseSubjects() {
                 placeholder={L('Tìm thiết bị...', 'Search device...')}
                 className={`h-7 w-full rounded-lg border pl-7 pr-2 text-xs outline-none ${
                   isDark
-                    ? 'bg-[#081630] border-white/15 text-white placeholder:text-white/40 focus:border-[#00b8ff]'
-                    : 'bg-slate-50 border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#0077cc]'
+                    ? 'bg-[#120f08] border-white/15 text-white placeholder:text-white/40 focus:border-[#e0b44c]'
+                    : 'bg-slate-50 border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#8f6a1f]'
                 }`}
               />
             </div>
@@ -588,7 +588,7 @@ export default function CaseSubjects() {
                   title={L('Phân loại thiết bị', 'Device types')}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium cursor-pointer transition-colors ${
                     mediaFilter !== 'all'
-                      ? 'bg-[#0077cc] border-[#0077cc] text-white'
+                      ? 'bg-[#8f6a1f] border-[#8f6a1f] text-white'
                       : isDark
                         ? 'bg-white/5 border-white/15 text-white/80 hover:bg-white/10'
                         : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -601,7 +601,7 @@ export default function CaseSubjects() {
                 </button>
                 <div
                   className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1 w-44 z-50 rounded-xl border p-1.5 shadow-xl ${
-                    isDark ? 'bg-[#081a38] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+                    isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
                   }`}
                 >
                   {MEDIA_FILTERS.map(f => {
@@ -614,7 +614,7 @@ export default function CaseSubjects() {
                         onClick={() => setMediaFilter(f.key)}
                         className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#0077cc] text-white'
+                            ? 'bg-[#8f6a1f] text-white'
                             : isDark ? 'hover:bg-white/10 text-white/85' : 'hover:bg-slate-100 text-slate-700'
                         }`}
                       >
@@ -659,7 +659,7 @@ export default function CaseSubjects() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>
           <div
             className={`w-full max-w-md rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#0a1f44] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >
@@ -681,7 +681,7 @@ export default function CaseSubjects() {
                   onChange={e => setFName(e.target.value)}
                   placeholder={L('VD: Nguyễn Văn A', 'e.g. John Doe')}
                   className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -691,7 +691,7 @@ export default function CaseSubjects() {
                   value={fRole}
                   onChange={e => setFRole(e.target.value as SubjectRole)}
                   className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 >
                   <option value="suspect">{L('Bị can', 'Suspect')}</option>
@@ -708,7 +708,7 @@ export default function CaseSubjects() {
                     value={fIdNo}
                     onChange={e => setFIdNo(e.target.value)}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -719,7 +719,7 @@ export default function CaseSubjects() {
                     value={fDob}
                     onChange={e => setFDob(e.target.value)}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -732,7 +732,7 @@ export default function CaseSubjects() {
                     onChange={e => setFPhone(e.target.value)}
                   placeholder={L('Nhiều số cách nhau dấu phẩy', 'Comma-separated')}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -744,7 +744,7 @@ export default function CaseSubjects() {
                   onChange={e => setFNote(e.target.value)}
                   placeholder={L('Tùy chọn', 'Optional')}
                   className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${
-                    isDark ? 'bg-[#081630] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -761,7 +761,7 @@ export default function CaseSubjects() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 px-4 rounded-lg bg-[#0077cc] hover:bg-[#0066b3] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-[#8f6a1f] hover:bg-[#77581a] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? L('Đang lưu...', 'Saving...') : L('Lưu', 'Save')}
                 </button>
@@ -775,7 +775,7 @@ export default function CaseSubjects() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !delBusy && setDelTarget(null)}>
           <div
             className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#0a1f44] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >
@@ -808,7 +808,7 @@ export default function CaseSubjects() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !devBusy && setDevDel(null)}>
           <div
             className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#0a1f44] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >

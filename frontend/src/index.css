@@ -1,20 +1,20 @@
 @import url('https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 
-/* Design tokens — xanh công nghệ theo ảnh nền forensic (navy #0a1f44 + xanh sáng). Dùng qua class Tailwind: bg-primary, text-ink, border-line... */
+/* Design tokens — xanh công nghệ theo ảnh nền forensic (navy #15110a + xanh sáng). Dùng qua class Tailwind: bg-primary, text-ink, border-line... */
 @theme {
   --font-sans: 'Source Sans 3', system-ui, sans-serif;
   --font-display: 'Lexend', system-ui, sans-serif;
 
-  --color-primary: #0077cc;        /* nút chính, active nav, chart; chữ trắng trên nền này 4.6:1 */
-  --color-primary-hover: #0063ad;
-  --color-primary-soft: #e0f2fe;   /* nền nhạt cho active item, badge */
-  --color-navy: #0a1f44;           /* logo, tiêu đề đậm; trùng màu nền ảnh */
+  --color-primary: #8f6a1f;        /* nút chính, active nav, chart; chữ trắng trên nền này 4.6:1 */
+  --color-primary-hover: #77581a;
+  --color-primary-soft: #f7efd9;   /* nền nhạt cho active item, badge */
+  --color-navy: #15110a;           /* logo, tiêu đề đậm; trùng màu nền ảnh */
   --color-ink: #1f2937;            /* chữ chính, contrast 4.5:1 trên nền trắng */
   --color-muted: #6b7280;          /* chữ phụ */
   --color-line: #e5e7eb;           /* viền */
-  --color-canvas: #f4f6f8;         /* nền trang */
-  --color-hover: #e3e9ef;          /* nền khi rê chuột: menu, nút viền, dòng danh sách */
+  --color-canvas: #f7f4ee;         /* nền trang */
+  --color-hover: #efe7d6;          /* nền khi rê chuột: menu, nút viền, dòng danh sách */
   --color-card: #ffffff;
   --color-success: #10b981;
   --color-warning: #f59e0b;
@@ -37,13 +37,13 @@
    Kiểu HUD tối theo mẫu: chỉ đổi token trong phạm vi .app-bg, bố cục/TSX giữ nguyên; trang khác vẫn sáng */
 @utility app-bg {
   background: linear-gradient(rgb(10 8 4 / 0.55), rgb(10 8 4 / 0.65)), #0a0804 url('/bg-case.jpg') center / cover no-repeat;
-  --color-card: rgb(8 24 54 / 0.82);
-  --color-ink: #e6f1ff;
-  --color-muted: #94aecb;          /* trên nền thẻ tối ~7:1 */
-  --color-line: rgb(0 184 255 / 0.22);
-  --color-hover: rgb(0 184 255 / 0.12);
-  --color-primary-soft: rgb(0 184 255 / 0.16);
-  --shadow-card: 0 0 0 1px rgb(0 184 255 / 0.06), 0 8px 24px rgb(0 0 0 / 0.35);
+  --color-card: rgb(22 18 10 / 0.82);
+  --color-ink: #f5ecd8;
+  --color-muted: #bba982;          /* trên nền thẻ tối ~7:1 */
+  --color-line: rgb(224 180 76 / 0.22);
+  --color-hover: rgb(224 180 76 / 0.12);
+  --color-primary-soft: rgb(224 180 76 / 0.16);
+  --shadow-card: 0 0 0 1px rgb(224 180 76 / 0.06), 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
 @utility card {
@@ -66,11 +66,11 @@
 /* HUD tối (ngoài @layer để thắng utility): tông cyan đồng nhất, tăng hiệu ứng highlight kính phát sáng */
 .app-bg .bg-card { backdrop-filter: blur(10px); }
 .app-bg .shadow-sm {
-  box-shadow: inset 0 1px 0 rgb(125 230 255 / 0.22), inset 0 0 28px rgb(0 184 255 / 0.1), 0 8px 24px rgb(0 0 0 / 0.44);
+  box-shadow: inset 0 1px 0 rgb(125 230 255 / 0.22), inset 0 0 28px rgb(224 180 76 / 0.1), 0 8px 24px rgb(0 0 0 / 0.44);
 }
 .app-bg .text-navy { color: #fff; }
-.app-bg .text-primary { color: #38c8ff; }
-.app-bg .bg-emerald-500 { background-color: #00b8ff; box-shadow: 0 0 8px rgb(0 184 255 / 0.8); }
+.app-bg .text-primary { color: #e8c160; }
+.app-bg .bg-emerald-500 { background-color: #e0b44c; box-shadow: 0 0 8px rgb(224 180 76 / 0.8); }
 .app-bg .bg-slate-100, .app-bg .bg-slate-200 { background-color: rgb(255 255 255 / 0.08); }
 .app-bg .stroke-slate-200 { stroke: rgb(255 255 255 / 0.12); }
 .app-bg .bg-slate-50 { background-color: rgb(255 255 255 / 0.06); }
@@ -80,12 +80,12 @@
   background-color: rgb(5 15 34 / 0.78);
   backdrop-filter: blur(14px);
   border-bottom-color: rgb(56 210 255 / 0.35);
-  box-shadow: 0 4px 24px rgb(0 0 0 / 0.45), 0 1px 12px rgb(0 184 255 / 0.2);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.45), 0 1px 12px rgb(224 180 76 / 0.2);
 }
 .app-bg > header select {
   border: 1px solid rgb(56 210 255 / 0.42);
   background-color: rgb(10 28 60 / 0.76);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 0 14px -2px rgb(0 184 255 / 0.4);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 0 14px -2px rgb(224 180 76 / 0.4);
   transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 .app-bg > header select:hover,
@@ -115,9 +115,9 @@
 .app-bg dl > div:nth-child(4) { --kpi: 6 182 212; }
 
 /* Biểu đồ: thanh dung lượng đồng nhất cyan phát sáng */
-.app-bg section svg[role="img"] { filter: drop-shadow(0 0 10px rgb(0 184 255 / 0.45)); }
+.app-bg section svg[role="img"] { filter: drop-shadow(0 0 10px rgb(224 180 76 / 0.45)); }
 .app-bg section ul span.bg-primary {
-  background-image: linear-gradient(90deg, #0077cc, #38c8ff);
+  background-image: linear-gradient(90deg, #8f6a1f, #e8c160);
   box-shadow: 0 0 12px rgb(0 200 255 / 0.55);
 }
 
@@ -131,14 +131,14 @@
   border-top-color: rgb(56 225 255 / 0.68);
   border-right-color: rgb(56 225 255 / 0.68);
   border-bottom-color: rgb(56 225 255 / 0.68);
-  background-image: linear-gradient(145deg, rgb(0 200 255 / 0.16), rgb(8 24 54 / 0.82) 60%);
+  background-image: linear-gradient(145deg, rgb(0 200 255 / 0.16), rgb(22 18 10 / 0.82) 60%);
   box-shadow: inset 0 1px 0 rgb(186 245 255 / 0.28), inset 0 0 22px rgb(0 200 255 / 0.14), 0 0 24px -2px rgb(0 200 255 / 0.55);
 }
 .app-bg dialog, .app-bg [id^="dv-detail-"] {
   background-color: rgb(6 20 46 / 0.96);
   backdrop-filter: blur(14px);
   border: 1px solid rgb(56 210 255 / 0.45);
-  box-shadow: inset 0 1px 0 rgb(165 243 252 / 0.2), 0 0 30px rgb(0 184 255 / 0.38);
+  box-shadow: inset 0 1px 0 rgb(165 243 252 / 0.2), 0 0 30px rgb(224 180 76 / 0.38);
 }
 /* chỉ 3 cạnh: cạnh trái giữ màu trạng thái */
 .app-bg .card.group:hover, .app-bg .card.group:focus-within {
@@ -162,7 +162,7 @@
 .app-bg > header button,
 .app-bg button.border-line {
   border: 1px solid rgb(56 210 255 / 0.22);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 12px -3px rgb(0 184 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 12px -3px rgb(224 180 76 / 0.28);
 }
 .app-bg > header button:not(:disabled):hover,
 .app-bg button.border-line:not(:disabled):hover {
@@ -173,7 +173,7 @@
 }
 .app-bg .bg-primary,
 .app-bg > header > div > div:last-child > button:nth-of-type(2) {
-  background-image: linear-gradient(135deg, #00d2ff 0%, #0077cc 58%, #005bb5 100%);
+  background-image: linear-gradient(135deg, #00d2ff 0%, #8f6a1f 58%, #005bb5 100%);
   border: 1px solid rgb(103 232 249 / 0.72);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), 0 0 18px rgb(0 190 255 / 0.52);
 }
@@ -199,17 +199,17 @@
 /* === CASE DETAIL HUD === */
 .case-hud {
   background: linear-gradient(rgb(10 8 4 / 0.55), rgb(10 8 4 / 0.65)), #0a0804 url('/bg-case.jpg') center / cover no-repeat;
-  color: #e6f1ff;
+  color: #f5ecd8;
   color-scheme: dark;
 }
 .case-hud > header {
   background-color: rgb(5 15 34 / 0.74);
   backdrop-filter: blur(14px);
   border-bottom-color: rgb(56 210 255 / 0.34);
-  box-shadow: 0 4px 24px rgb(0 0 0 / 0.45), 0 1px 12px rgb(0 184 255 / 0.18);
+  box-shadow: 0 4px 24px rgb(0 0 0 / 0.45), 0 1px 12px rgb(224 180 76 / 0.18);
 }
 .case-hud > header > div:nth-child(2) {
-  background-color: rgb(8 24 54 / 0.66);
+  background-color: rgb(22 18 10 / 0.66);
   border-top-color: rgb(56 210 255 / 0.22);
 }
 
@@ -220,13 +220,13 @@
 .case-hud input[type='search'],
 .case-hud textarea {
   background-color: rgb(6 18 42 / 0.84);
-  color: #e6f1ff;
+  color: #f5ecd8;
   border-color: rgb(56 210 255 / 0.36);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
   transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
 }
 .case-hud input::placeholder,
-.case-hud textarea::placeholder { color: #94aecb; }
+.case-hud textarea::placeholder { color: #bba982; }
 .case-hud select:hover,
 .case-hud input:hover,
 .case-hud select:focus,
@@ -240,7 +240,7 @@
 .case-hud .bg-white {
   background-color: rgb(6 18 42 / 0.82);
   backdrop-filter: blur(10px);
-  box-shadow: inset 0 1px 0 rgb(165 243 252 / 0.16), inset 0 0 24px rgb(0 184 255 / 0.06);
+  box-shadow: inset 0 1px 0 rgb(165 243 252 / 0.16), inset 0 0 24px rgb(224 180 76 / 0.06);
 }
 .case-hud .fixed > .bg-white {
   background-color: rgb(6 20 46 / 0.96);
@@ -248,13 +248,13 @@
   border: 1px solid rgb(56 210 255 / 0.48);
   box-shadow: inset 0 1px 0 rgb(165 243 252 / 0.22), 0 0 32px rgb(0 190 255 / 0.42);
 }
-.case-hud .bg-\[\#e8eef3\],
+.case-hud .bg-\[\#f1ece1\],
 .case-hud .bg-\[\#fbfcfd\],
 .case-hud .bg-\[\#f7f9fa\],
 .case-hud .bg-\[\#f0f4f8\],
 .case-hud .bg-\[\#e2e9f1\] {
   background-color: rgb(10 30 64 / 0.82);
-  color: #e6f1ff;
+  color: #f5ecd8;
   box-shadow: inset 0 1px 0 rgb(165 243 252 / 0.18);
 }
 .case-hud .bg-slate-50 { background-color: rgb(255 255 255 / 0.05); }
@@ -262,18 +262,18 @@
 .case-hud .bg-slate-200 { background-color: rgb(255 255 255 / 0.12); }
 
 /* Chữ sáng rõ trên nền tối */
-.case-hud .text-\[\#0a1f44\],
+.case-hud .text-\[\#15110a\],
 .case-hud .text-slate-900,
 .case-hud .text-slate-800 { color: #f1f5f9; }
 .case-hud .text-slate-700,
 .case-hud .text-slate-600 { color: #cbd5e1; }
 .case-hud .text-slate-500,
-.case-hud .text-slate-400 { color: #94aecb; }
-.case-hud .text-\[\#0077cc\],
-.case-hud .text-\[\#0078d4\] { color: #38c8ff; }
+.case-hud .text-slate-400 { color: #bba982; }
+.case-hud .text-\[\#8f6a1f\],
+.case-hud .text-\[\#0078d4\] { color: #e8c160; }
 
 /* Viền cyan */
-.case-hud .border-\[\#d3dbe3\],
+.case-hud .border-\[\#e2d9c6\],
 .case-hud .border-\[\#d5dce3\],
 .case-hud .border-\[\#ccd5de\],
 .case-hud .border-slate-200,
@@ -306,7 +306,7 @@
 }
 .case-hud > header button {
   border: 1px solid rgb(56 210 255 / 0.22);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 12px -3px rgb(0 184 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 0 12px -3px rgb(224 180 76 / 0.28);
 }
 .case-hud > header button:not(:disabled):hover {
   border-color: rgb(125 235 255 / 0.92);
@@ -314,14 +314,14 @@
   transform: translateY(-1px);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), inset 0 0 16px rgb(0 200 255 / 0.25), 0 0 22px rgb(0 200 255 / 0.62);
 }
-.case-hud button.bg-\[\#0077cc\],
+.case-hud button.bg-\[\#8f6a1f\],
 .case-hud button.bg-\[\#0078d4\]:not(aside button) {
-  background-image: linear-gradient(135deg, #00d2ff 0%, #0077cc 58%, #005bb5 100%);
+  background-image: linear-gradient(135deg, #00d2ff 0%, #8f6a1f 58%, #005bb5 100%);
   border: 1px solid rgb(103 232 249 / 0.72);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.34), 0 0 18px rgb(0 190 255 / 0.52);
   color: #ffffff;
 }
-.case-hud button.bg-\[\#0077cc\]:not(:disabled):hover,
+.case-hud button.bg-\[\#8f6a1f\]:not(:disabled):hover,
 .case-hud button.bg-\[\#0078d4\]:not(aside button):not(:disabled):hover {
   border-color: rgb(186 245 255 / 0.98);
   transform: translateY(-1px);
@@ -353,23 +353,23 @@
   background-color: rgb(10 28 60 / 0.52);
 }
 .case-hud tbody tr:hover {
-  background-color: rgb(0 184 255 / 0.16);
+  background-color: rgb(224 180 76 / 0.16);
 }
 .case-hud tbody tr.bg-\[\#0078d4\],
 .case-hud tbody tr.bg-\[\#0078d4\]:hover {
-  background: linear-gradient(90deg, rgb(0 184 255 / 0.28), rgb(0 119 204 / 0.2));
-  box-shadow: inset 3px 0 0 #38e8ff, inset 0 1px 0 rgb(103 232 249 / 0.45), inset 0 -1px 0 rgb(103 232 249 / 0.45);
+  background: linear-gradient(90deg, rgb(224 180 76 / 0.28), rgb(0 119 204 / 0.2));
+  box-shadow: inset 3px 0 0 #f3d27a, inset 0 1px 0 rgb(103 232 249 / 0.45), inset 0 -1px 0 rgb(103 232 249 / 0.45);
 }
 
 /* === LIGHT HUD THEME === */
 .app-bg-light {
   background: linear-gradient(rgb(252 248 238 / 0.42), rgb(252 248 238 / 0.52)), #fcf8ee url('/bg-forensic-light.jpg') center / cover no-repeat;
   --color-card: rgb(255 255 255 / 0.78);
-  --color-ink: #0f2544;
-  --color-muted: #4b6484;
-  --color-line: rgb(14 165 233 / 0.28);
-  --color-hover: rgb(14 165 233 / 0.1);
-  --color-primary-soft: rgb(14 165 233 / 0.14);
+  --color-ink: #2b2414;
+  --color-muted: #6e5f3e;
+  --color-line: rgb(184 137 46 / 0.28);
+  --color-hover: rgb(184 137 46 / 0.1);
+  --color-primary-soft: rgb(184 137 46 / 0.14);
 }
 .app-bg-light .bg-card { backdrop-filter: blur(10px); }
 .app-bg-light .shadow-sm {
@@ -377,34 +377,34 @@
 }
 .app-bg-light > header {
   background-color: rgb(255 255 255 / 0.82);
-  color: #0a1f44;
+  color: #15110a;
   backdrop-filter: blur(14px);
-  border-bottom-color: rgb(14 165 233 / 0.28);
+  border-bottom-color: rgb(184 137 46 / 0.28);
   box-shadow: 0 4px 20px rgb(14 116 204 / 0.08);
 }
-.app-bg-light > header .text-white { color: #0a1f44; }
-.app-bg-light > header .text-\[\#00b8ff\] { color: #0077cc; }
+.app-bg-light > header .text-white { color: #15110a; }
+.app-bg-light > header .text-\[\#e0b44c\] { color: #8f6a1f; }
 .app-bg-light > header select,
-.app-bg-light > header button:not(.bg-\[\#0077cc\]) {
+.app-bg-light > header button:not(.bg-\[\#8f6a1f\]) {
   background-color: rgb(255 255 255 / 0.85);
-  color: #0a1f44;
-  border: 1px solid rgb(14 165 233 / 0.35);
+  color: #15110a;
+  border: 1px solid rgb(184 137 46 / 0.35);
   box-shadow: 0 2px 8px rgb(14 116 204 / 0.08);
 }
 .app-bg-light > header button:not(:disabled):hover,
 .app-bg-light > header select:hover {
   border-color: rgb(0 150 230 / 0.75);
-  box-shadow: 0 0 14px rgb(0 184 255 / 0.3);
+  box-shadow: 0 0 14px rgb(224 180 76 / 0.3);
 }
 .app-bg-light > header > div > div:last-child > button:nth-of-type(2) {
-  background-image: linear-gradient(135deg, #00b8ff, #0077cc);
+  background-image: linear-gradient(135deg, #e0b44c, #8f6a1f);
   color: #fff;
   border: 1px solid rgb(0 150 230 / 0.6);
   box-shadow: 0 4px 14px rgb(0 140 230 / 0.32);
 }
 .app-bg-light dl > div.rounded-xl {
-  border-color: rgb(14 165 233 / 0.38);
-  background-image: radial-gradient(circle at 14% 16%, rgb(14 165 233 / 0.14), transparent 62%),
+  border-color: rgb(184 137 46 / 0.38);
+  background-image: radial-gradient(circle at 14% 16%, rgb(184 137 46 / 0.14), transparent 62%),
                     linear-gradient(135deg, rgb(255 255 255 / 0.88), rgb(240 248 255 / 0.78));
   box-shadow: inset 0 1px 0 #fff, 0 6px 20px rgb(14 116 204 / 0.1);
   transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
@@ -412,10 +412,10 @@
 .app-bg-light dl > div.rounded-xl:hover {
   transform: translateY(-2px);
   border-color: rgb(0 165 240 / 0.78);
-  box-shadow: inset 0 1px 0 #fff, 0 0 22px rgb(0 184 255 / 0.25);
+  box-shadow: inset 0 1px 0 #fff, 0 0 22px rgb(224 180 76 / 0.25);
 }
 .app-bg-light .card.group {
-  border-color: rgb(14 165 233 / 0.32);
+  border-color: rgb(184 137 46 / 0.32);
   box-shadow: inset 0 1px 0 #fff, 0 4px 16px rgb(14 116 204 / 0.08);
   transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
@@ -423,57 +423,57 @@
   border-top-color: rgb(0 170 235 / 0.65);
   border-right-color: rgb(0 170 235 / 0.65);
   border-bottom-color: rgb(0 170 235 / 0.65);
-  box-shadow: inset 0 1px 0 #fff, 0 0 18px rgb(0 184 255 / 0.25);
+  box-shadow: inset 0 1px 0 #fff, 0 0 18px rgb(224 180 76 / 0.25);
 }
 .app-bg-light .card.group:hover {
   transform: translateY(-2px);
   border-top-color: rgb(0 165 240 / 0.82);
   border-right-color: rgb(0 165 240 / 0.82);
   border-bottom-color: rgb(0 165 240 / 0.82);
-  box-shadow: inset 0 1px 0 #fff, 0 0 22px rgb(0 184 255 / 0.28);
+  box-shadow: inset 0 1px 0 #fff, 0 0 22px rgb(224 180 76 / 0.28);
 }
 .app-bg-light .bg-emerald-500 { background-color: #00a8e8; box-shadow: 0 0 6px rgb(0 168 232 / 0.6); }
 
 /* CaseDetail Light HUD */
 .case-hud-light {
   background: linear-gradient(rgb(252 248 238 / 0.42), rgb(252 248 238 / 0.52)), #fcf8ee url('/bg-forensic-light.jpg') center / cover no-repeat;
-  color: #0f2544;
+  color: #2b2414;
 }
 .case-hud-light > header {
   background-color: rgb(255 255 255 / 0.84);
-  color: #0a1f44;
+  color: #15110a;
   backdrop-filter: blur(14px);
-  border-bottom-color: rgb(14 165 233 / 0.25);
+  border-bottom-color: rgb(184 137 46 / 0.25);
 }
-.case-hud-light > header > div:first-child .text-white { color: #0a1f44; }
-.case-hud-light > header > div:first-child .text-\[\#00b8ff\] { color: #0077cc; }
-.case-hud-light > header > div:first-child button:not(.bg-\[\#0077cc\]),
+.case-hud-light > header > div:first-child .text-white { color: #15110a; }
+.case-hud-light > header > div:first-child .text-\[\#e0b44c\] { color: #8f6a1f; }
+.case-hud-light > header > div:first-child button:not(.bg-\[\#8f6a1f\]),
 .case-hud-light > header > div:first-child select {
   background-color: rgb(255 255 255 / 0.88);
-  color: #0a1f44;
-  border: 1px solid rgb(14 165 233 / 0.35);
+  color: #15110a;
+  border: 1px solid rgb(184 137 46 / 0.35);
 }
 .case-hud-light > header > div:nth-child(2) {
   background-color: rgb(241 247 254 / 0.88);
-  color: #0f2544;
-  border-top-color: rgb(14 165 233 / 0.2);
+  color: #2b2414;
+  border-top-color: rgb(184 137 46 / 0.2);
 }
 .case-hud-light > header > div:nth-child(2) span.text-slate-300 { color: #475569; }
 .case-hud-light > header > div:nth-child(2) select,
 .case-hud-light > header > div:nth-child(2) input[type='date'] {
   background-color: #ffffff;
-  color: #0f2544;
-  border-color: rgb(14 165 233 / 0.35);
+  color: #2b2414;
+  border-color: rgb(184 137 46 / 0.35);
 }
 .case-hud-light .bg-white {
   background-color: rgb(255 255 255 / 0.88);
   backdrop-filter: blur(10px);
 }
 .case-hud-light aside .bg-\[\#0078d4\] {
-  background: linear-gradient(90deg, rgb(0 184 255 / 0.16), rgb(14 165 233 / 0.08));
-  border: 1px solid rgb(14 165 233 / 0.65);
-  color: #0a1f44;
-  box-shadow: 0 0 12px rgb(0 184 255 / 0.22);
+  background: linear-gradient(90deg, rgb(224 180 76 / 0.16), rgb(184 137 46 / 0.08));
+  border: 1px solid rgb(184 137 46 / 0.65);
+  color: #15110a;
+  box-shadow: 0 0 12px rgb(224 180 76 / 0.22);
 }
 
 /* === PRIVACY BLUR MODE === */
@@ -541,8 +541,8 @@
   animation: usb-spin 1.6s linear infinite;
 }
 
-.app-bg select option, .case-hud select option { background-color: #0a1f44; color: #f8fafc; }
-.app-bg-light select option, .case-hud-light select option { background-color: #ffffff; color: #0f2544; }
+.app-bg select option, .case-hud select option { background-color: #15110a; color: #f8fafc; }
+.app-bg-light select option, .case-hud-light select option { background-color: #ffffff; color: #2b2414; }
 
 @keyframes case-border-spin {
   to { transform: rotate(360deg); }
@@ -555,7 +555,7 @@
   padding: 2px;
   border-radius: 8px;
   overflow: hidden;
-  background: rgb(0 184 255 / 0.14);
+  background: rgb(224 180 76 / 0.14);
   box-shadow: 0 0 12px rgb(2 132 199 / 0.32);
 }
 
@@ -568,7 +568,7 @@
 }
 
 .case-highlight-box::before {
-  background: conic-gradient(from 0deg, transparent 0deg 255deg, #0284c7 280deg, #00d4ff 335deg, #e0f2fe 356deg, transparent 360deg);
+  background: conic-gradient(from 0deg, transparent 0deg 255deg, #0284c7 280deg, #00d4ff 335deg, #f7efd9 356deg, transparent 360deg);
   animation: case-border-spin 2.8s linear infinite;
 }
 
@@ -582,11 +582,11 @@
   position: relative;
   z-index: 1;
   border-radius: 6px;
-  background-color: #081a38;
+  background-color: #15110a;
   color: #f8fafc;
 }
 
 .app-bg-light .case-highlight-inner {
   background-color: #ffffff;
-  color: #0a1f44;
+  color: #15110a;
 }

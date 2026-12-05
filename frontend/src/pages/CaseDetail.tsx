@@ -152,7 +152,7 @@ function HighlightText({ text, query }: { text?: string | null; query: string })
   return (
     <>
       {s.slice(0, idx)}
-      <mark className="rounded bg-[#00b8ff]/30 px-0.5 text-inherit">{s.slice(idx, idx + q.length)}</mark>
+      <mark className="rounded bg-[#e0b44c]/30 px-0.5 text-inherit">{s.slice(idx, idx + q.length)}</mark>
       {s.slice(idx + q.length)}
     </>
   )
@@ -1390,16 +1390,16 @@ export default function CaseDetail() {
 
   return (
     <CaseShell caseName={name} active="evidence">
-    <div className={`${theme === 'dark' ? 'case-hud ' : theme === 'light' ? 'case-hud-light ' : ''}flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border border-line bg-[#f0f3f6] text-[#1c2d42] font-sans overflow-hidden select-none`}>
+    <div className={`${theme === 'dark' ? 'case-hud ' : theme === 'light' ? 'case-hud-light ' : ''}flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border border-line bg-[#f6f2ea] text-[#1c2d42] font-sans overflow-hidden select-none`}>
       {/* =========================================================================
           ROW 1: MAGNET AXIOM TOP BAR
           ========================================================================= */}
-      <header className="relative z-50 shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
+      <header className="relative z-50 shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
 
         {/* =====================================================================
             ROW 2: FILTERS BAR
             ===================================================================== */}
-        <div className="flex h-9 items-center justify-between bg-[#14375e] px-3 text-xs border-t border-white/10">
+        <div className="flex h-9 items-center justify-between bg-[#2a2212] px-3 text-xs border-t border-white/10">
           <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
             <span className="font-bold tracking-wider text-slate-300 mr-2 text-[11px]">{t('FILTERS')}</span>
 
@@ -1411,13 +1411,13 @@ export default function CaseDetail() {
                   setSelectedCategory(e.target.value)
                   setSelectedSubCategory('all')
                 }}
-                className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#00b8ff] [&>option]:bg-[#0c223c] [&>option]:text-white"
+                className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] [&>option]:bg-[#1c170c] [&>option]:text-white"
               >
-                <option value="all" className="bg-[#0c223c] text-white">{t('Artifacts: ')}{t('All types')}</option>
-                <option value="chat" className="bg-[#0c223c] text-white">{t('Messages & Chats (CHAT)')}</option>
-                <option value="call" className="bg-[#0c223c] text-white">{t('Call logs (CALLS)')}</option>
-                <option value="contact" className="bg-[#0c223c] text-white">{t('Contacts (CONTACTS)')}</option>
-                {STORE.map((s) => <option key={s.key} value={`store:${s.key}`} className="bg-[#0c223c] text-white">{L('Tệp:', 'File:')} {isVi ? s.label : s.en}</option>)}
+                <option value="all" className="bg-[#1c170c] text-white">{t('Artifacts: ')}{t('All types')}</option>
+                <option value="chat" className="bg-[#1c170c] text-white">{t('Messages & Chats (CHAT)')}</option>
+                <option value="call" className="bg-[#1c170c] text-white">{t('Call logs (CALLS)')}</option>
+                <option value="contact" className="bg-[#1c170c] text-white">{t('Contacts (CONTACTS)')}</option>
+                {STORE.map((s) => <option key={s.key} value={`store:${s.key}`} className="bg-[#1c170c] text-white">{L('Tệp:', 'File:')} {isVi ? s.label : s.en}</option>)}
               </select>
               <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-300" />
             </div>
@@ -1428,28 +1428,28 @@ export default function CaseDetail() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#00b8ff]"
+              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
             />
             <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-300">{L("Đến", "To")}</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#00b8ff]"
+              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
             />
             <input
               type="time"
               value={timeFrom}
               onChange={(e) => setTimeFrom(e.target.value)}
               title={L('Từ giờ (HH:MM)', 'From time')}
-              className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-1 text-[11px] cursor-pointer focus:outline-none focus:border-[#00b8ff]"
+              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
             />
             <input
               type="time"
               value={timeTo}
               onChange={(e) => setTimeTo(e.target.value)}
               title={L('Đến giờ (HH:MM)', 'To time')}
-              className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-1 text-[11px] cursor-pointer focus:outline-none focus:border-[#00b8ff]"
+              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
             />
             <input
               type="text"
@@ -1457,14 +1457,14 @@ export default function CaseDetail() {
               onChange={(e) => setLocationFilter(e.target.value)}
               placeholder={L('Địa điểm / GPS...', 'Location / GPS...')}
               title={L('Lọc theo tên địa điểm, địa chỉ, hoặc tọa độ GPS', 'Filter by place, address, or GPS coordinates')}
-              className="h-6 w-32 rounded bg-[#0c223c] text-white placeholder:text-slate-400 border border-white/20 px-2 text-[11px] focus:outline-none focus:border-[#00b8ff]"
+              className="h-6 w-32 rounded bg-[#1c170c] text-white placeholder:text-slate-400 border border-white/20 px-2 text-[11px] focus:outline-none focus:border-[#e0b44c]"
             />
             <button
               type="button"
               onClick={() => setOnlyHasGps((v) => !v)}
               title={L('Chỉ hiện mục có tọa độ GPS / địa điểm', 'Only show items with GPS / location')}
               className={`h-6 inline-flex items-center gap-1 rounded border px-2 text-[11px] font-medium cursor-pointer transition-colors ${
-                onlyHasGps ? 'bg-[#00b8ff] border-[#00b8ff] text-white' : 'bg-[#0c223c] border-white/20 text-slate-200 hover:border-[#00b8ff]'
+                onlyHasGps ? 'bg-[#e0b44c] border-[#e0b44c] text-white' : 'bg-[#1c170c] border-white/20 text-slate-200 hover:border-[#e0b44c]'
               }`}
             >
               <MapPin size={11} />
@@ -1484,11 +1484,11 @@ export default function CaseDetail() {
                   }
                 }}
                 title={L("Lọc ảnh/video theo đối tượng nhận diện (tag AI, chữ OCR, GPS)", "Filter photos/videos by detected object (AI tag, OCR, GPS)")}
-                className="h-6 rounded bg-[#0c223c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#00b8ff] [&>option]:bg-[#0c223c] [&>option]:text-white"
+                className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] [&>option]:bg-[#1c170c] [&>option]:text-white"
               >
-                <option value="all" className="bg-[#0c223c] text-white">{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
+                <option value="all" className="bg-[#1c170c] text-white">{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
                 {OBJ.map((o) => (
-                  <option key={o.key} value={o.key} className="bg-[#0c223c] text-white">{o.label} ({objCounts[o.key] || 0})</option>
+                  <option key={o.key} value={o.key} className="bg-[#1c170c] text-white">{o.label} ({objCounts[o.key] || 0})</option>
                 ))}
               </select>
               <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-300" />
@@ -1520,10 +1520,10 @@ export default function CaseDetail() {
               <HardDrive size={13} />
               <span>{t('Devices')} ({devs?.items.length || 0})</span>
               <span
-                className={`ml-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${live.bad ? 'bg-red-500/20 text-red-300' : live.n ? 'bg-[#00b8ff]/20 text-[#00b8ff]' : 'bg-white/10 text-slate-400'}`}
+                className={`ml-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${live.bad ? 'bg-red-500/20 text-red-300' : live.n ? 'bg-[#e0b44c]/20 text-[#e0b44c]' : 'bg-white/10 text-slate-400'}`}
                 title="Devices connected"
               >
-                <span className={`h-1.5 w-1.5 rounded-full ${live.bad ? 'bg-red-400 animate-pulse' : live.n ? 'bg-[#00b8ff] animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
+                <span className={`h-1.5 w-1.5 rounded-full ${live.bad ? 'bg-red-400 animate-pulse' : live.n ? 'bg-[#e0b44c] animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
                 {live.n > 0 ? `${t('Connected')}: ${live.n}${live.bad ? ` · ${live.bad} ${t('errors')}` : ''}` : t('No connection')}
               </span>
             </button>
@@ -1551,7 +1551,7 @@ export default function CaseDetail() {
                 placeholder={t('Type a search term...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-6 w-44 lg:w-60 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#0077cc]"
+                className="h-6 w-44 lg:w-60 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#8f6a1f]"
               />
               {searchQuery && (
                 <button
@@ -1568,7 +1568,7 @@ export default function CaseDetail() {
             </div>
             <button
               type="submit"
-              className="h-6 px-2.5 rounded bg-[#0077cc] hover:bg-[#0063ad] text-white text-[11px] font-bold tracking-wider cursor-pointer"
+              className="h-6 px-2.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white text-[11px] font-bold tracking-wider cursor-pointer"
             >
               {t('GO')}
             </button>
@@ -1587,11 +1587,11 @@ export default function CaseDetail() {
         {/* =====================================================================
             CỘT 1 (TRÁI): ARTIFACTS CATEGORIES TREE
             ===================================================================== */}
-        <aside className="w-48 lg:w-52 shrink-0 bg-white border-r border-[#d3dbe3] flex flex-col overflow-hidden">
+        <aside className="w-48 lg:w-52 shrink-0 bg-white border-r border-[#e2d9c6] flex flex-col overflow-hidden">
           {/* Header Cột trái */}
-          <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs font-semibold text-[#0a1f44]">
+          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs font-semibold text-[#15110a]">
             <span className="flex items-center gap-1.5">
-              <Layers size={14} className="text-[#0077cc]" />
+              <Layers size={14} className="text-[#8f6a1f]" />
               <span>{L('Danh mục', 'Categories')}</span>
             </span>
             <span className="text-[11px] px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-medium">
@@ -1612,7 +1612,7 @@ export default function CaseDetail() {
               className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer border ${
                 selectedCategory === 'all' && selectedSubCategory === 'all' && !src
                   ? 'bg-[#0078d4] border-[#0078d4] text-white font-semibold shadow-xs'
-                  : 'border-slate-200 bg-slate-50/70 text-[#0a1f44] hover:bg-slate-100'
+                  : 'border-slate-200 bg-slate-50/70 text-[#15110a] hover:bg-slate-100'
               }`}
             >
               <span className="flex items-center gap-1.5 text-[11.5px]">
@@ -1639,7 +1639,7 @@ export default function CaseDetail() {
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <HardDrive size={13} className="shrink-0 text-slate-600" />
-                  <span className="truncate text-[10.5px] font-semibold text-[#0a1f44]">
+                  <span className="truncate text-[10.5px] font-semibold text-[#15110a]">
                     {L('Lưu trữ', 'Storage')} · {fmtSize(storeStats.size)}
                   </span>
                 </span>
@@ -1874,9 +1874,9 @@ export default function CaseDetail() {
           </div>
 
           {/* Footer Cột trái */}
-          <div className="h-8 px-3 bg-[#f7f9fa] border-t border-[#d3dbe3] flex items-center justify-between text-[11px] text-slate-500">
+          <div className="h-8 px-3 bg-[#f7f9fa] border-t border-[#e2d9c6] flex items-center justify-between text-[11px] text-slate-500">
             <span>{t('Devices')}: {activeDevice || t('All devices')}</span>
-            <span className="text-[#0077cc] font-semibold" title={files.length < fileTotal ? 'Đang hiện các tệp mới nhất' : undefined}>{files.length < fileTotal ? `${files.length}/${fileTotal}` : files.length} tệp</span>
+            <span className="text-[#8f6a1f] font-semibold" title={files.length < fileTotal ? 'Đang hiện các tệp mới nhất' : undefined}>{files.length < fileTotal ? `${files.length}/${fileTotal}` : files.length} tệp</span>
           </div>
         </aside>
 
@@ -1884,11 +1884,11 @@ export default function CaseDetail() {
             CỘT 2 (GIỮA): EVIDENCE GRID / CONVERSATION VIEW
             ===================================================================== */}
         {!(selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0) && (
-        <section className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden border-r border-[#d3dbe3]">
+        <section className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden border-r border-[#e2d9c6]">
           {/* Header Cột giữa */}
-          <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs">
+          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-[#0a1f44]">{selectedCategory === 'map' ? L('Bản đồ vị trí', 'Location Map') : t('Evidence')}</span>
+              <span className="font-bold text-[#15110a]">{selectedCategory === 'map' ? L('Bản đồ vị trí', 'Location Map') : t('Evidence')}</span>
               <span className="text-slate-500">({selectedCategory === 'map' ? locPoints.length : shownTotal})</span>
               {activeSearch && (
                 <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-medium">
@@ -1912,7 +1912,7 @@ export default function CaseDetail() {
             )}
           </div>
           {selectedCategory === 'call' && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#d3dbe3] bg-white px-3 py-1.5 text-[11px]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e2d9c6] bg-white px-3 py-1.5 text-[11px]">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { sub: 'all', label: L('Tất cả', 'All'), cnt: categoryCounts.c.call || 0 },
@@ -1978,8 +1978,8 @@ export default function CaseDetail() {
             const ap = apps.find((x) => x.src === src)
             if (!ap?.by.chat) return null
             return (
-              <div role="radiogroup" aria-label={`Lọc trong ${src}`} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#d3dbe3] bg-white px-3 py-1.5 text-[11px]">
-                <span className="mr-1 font-semibold text-[#0a1f44]">{src}</span>
+              <div role="radiogroup" aria-label={`Lọc trong ${src}`} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#e2d9c6] bg-white px-3 py-1.5 text-[11px]">
+                <span className="mr-1 font-semibold text-[#15110a]">{src}</span>
                 {STORE.filter((s) => ap.by[s.key]).map((s) => {
                   const on = storeKey === s.key
                   return (
@@ -2009,8 +2009,8 @@ export default function CaseDetail() {
               <div className="p-12 text-center text-xs text-slate-400">{t('Loading case data...')}</div>
             ) : selectedCategory === 'map' ? (
               <div className="flex h-full flex-col overflow-hidden bg-white">
-                <div className="flex items-center justify-between border-b border-[#d3dbe3] bg-[#f8fafc] px-4 py-2 text-xs">
-                  <span className="font-semibold text-[#0a1f44]">{L('Lịch sử di chuyển & Tọa độ', 'Movement History & Coordinates')} ({locPoints.length})</span>
+                <div className="flex items-center justify-between border-b border-[#e2d9c6] bg-[#f8fafc] px-4 py-2 text-xs">
+                  <span className="font-semibold text-[#15110a]">{L('Lịch sử di chuyển & Tọa độ', 'Movement History & Coordinates')} ({locPoints.length})</span>
                   {focusPt !== null && (
                     <button type="button" onClick={() => setFocusPt(null)} className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-100">
                       {L('Xem toàn bộ tuyến', 'Fit all points')}
@@ -2060,7 +2060,7 @@ export default function CaseDetail() {
               /* Conversation View */
               <div className="flex h-full">
                 {/* Danh sách hội thoại */}
-                <div className="w-68 shrink-0 border-r border-[#d3dbe3] bg-white overflow-y-auto">
+                <div className="w-68 shrink-0 border-r border-[#e2d9c6] bg-white overflow-y-auto">
                   <div className="sticky top-0 z-10 bg-white border-b border-slate-200 p-2">
                     <input
                       type="text"
@@ -2460,7 +2460,7 @@ export default function CaseDetail() {
                         </td>
                         <td
                           className={`py-1.5 px-2.5 font-medium border-r truncate max-w-40 ${
-                            isSelected ? 'border-blue-500/40 text-white' : 'border-slate-200/70 text-[#0a1f44]'
+                            isSelected ? 'border-blue-500/40 text-white' : 'border-slate-200/70 text-[#15110a]'
                           }`}
                           title={item.chatId || item.displayName}
                         >
@@ -2509,7 +2509,7 @@ export default function CaseDetail() {
                 type="button"
                 disabled={srvBusy}
                 onClick={() => loadSrv(srv.page + 1)}
-                className="mx-auto my-2 block rounded border border-[#d3dbe3] bg-white px-3 py-1 text-[11px] text-[#0a1f44] cursor-pointer hover:bg-[#e8eef3] disabled:cursor-wait disabled:opacity-60"
+                className="mx-auto my-2 block rounded border border-[#e2d9c6] bg-white px-3 py-1 text-[11px] text-[#15110a] cursor-pointer hover:bg-[#f1ece1] disabled:cursor-wait disabled:opacity-60"
               >
                 {srvBusy ? L('Đang tải…', 'Loading…') : `${L('Tải thêm', 'Load more')} (${srv.items.length} / ${srv.total})`}
               </button>
@@ -2517,7 +2517,7 @@ export default function CaseDetail() {
           </div>
 
           {/* Footer Cột giữa */}
-          <div className="h-8 px-3 bg-[#f7f9fa] border-t border-[#d3dbe3] flex items-center justify-between text-[11px] text-slate-500">
+          <div className="h-8 px-3 bg-[#f7f9fa] border-t border-[#e2d9c6] flex items-center justify-between text-[11px] text-slate-500">
             <span>{t('Showing')} {filteredArtifacts.length}{srvMode ? ` / ${shownTotal}` : ''} {t('records')}</span>
             <span className="text-slate-400 font-mono">{t('Time zone: GMT+7 (Hanoi, Bangkok)')}</span>
           </div>
@@ -2528,11 +2528,11 @@ export default function CaseDetail() {
         {/* =====================================================================
             CỘT 3 (PHẢI): ARTIFACT PREVIEW & DETAILS
             ===================================================================== */}
-        <aside className={`${selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0 ? 'flex-1 min-w-0' : 'w-80 lg:w-96 shrink-0'} bg-[#fbfcfd] flex flex-col overflow-hidden border-r border-[#d3dbe3]`}>
+        <aside className={`${selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0 ? 'flex-1 min-w-0' : 'w-80 lg:w-96 shrink-0'} bg-[#fbfcfd] flex flex-col overflow-hidden border-r border-[#e2d9c6]`}>
           {selectedCategory === 'map' ? (
             <>
-              <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs">
-                <span className="font-bold text-[#0a1f44]">{L('Mốc tọa độ', 'Location Timeline')} ({locPoints.length})</span>
+              <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs">
+                <span className="font-bold text-[#15110a]">{L('Mốc tọa độ', 'Location Timeline')} ({locPoints.length})</span>
                 {focusPt !== null && (
                   <button type="button" onClick={() => setFocusPt(null)} className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-[11px] font-medium hover:bg-slate-50 cursor-pointer">
                     {L('Xem toàn bộ', 'Show all')}
@@ -2546,8 +2546,8 @@ export default function CaseDetail() {
                   <table className="w-full border-collapse text-left text-[11.5px]">
                     <thead className="sticky top-0 bg-[#eef3f7] text-[10.5px] text-slate-600">
                       <tr>
-                        <th className="border-b border-[#d3dbe3] px-2.5 py-1.5">{L('Thời gian & Nguồn', 'Time & Source')}</th>
-                        <th className="border-b border-[#d3dbe3] px-2.5 py-1.5 text-right">{L('Tọa độ', 'Coords')}</th>
+                        <th className="border-b border-[#e2d9c6] px-2.5 py-1.5">{L('Thời gian & Nguồn', 'Time & Source')}</th>
+                        <th className="border-b border-[#e2d9c6] px-2.5 py-1.5 text-right">{L('Tọa độ', 'Coords')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2579,9 +2579,9 @@ export default function CaseDetail() {
           ) : (
             <>
           {/* Header Cột phải */}
-          <div className="h-9 px-3 bg-[#e8eef3] border-b border-[#d3dbe3] flex items-center justify-between text-xs">
+          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs">
             <span
-              className="font-bold text-[#0a1f44] truncate max-w-56"
+              className="font-bold text-[#15110a] truncate max-w-56"
               title={selectedArtifact?.displayName}
             >
               {selectedArtifact?.displayName || 'Artifact Preview'}
@@ -2604,7 +2604,7 @@ export default function CaseDetail() {
                     .then(() => { loadData(); notify(L("Đã xoá tài liệu khỏi vụ án", "Deleted file from case")) })
                     .catch(() => {})
                 }}
-                className="ml-1 px-2 py-0.5 rounded bg-[#00b8ff]/10 text-[#38c8ff] border border-[#00b8ff]/40 text-[11px] font-medium hover:bg-[#00b8ff]/20 cursor-pointer"
+                className="ml-1 px-2 py-0.5 rounded bg-[#e0b44c]/10 text-[#e8c160] border border-[#e0b44c]/40 text-[11px] font-medium hover:bg-[#e0b44c]/20 cursor-pointer"
               >
                 <Trash2 size={11} className="inline mr-0.5" /> {L("Xoá", "Delete")}
               </button>
@@ -2616,10 +2616,10 @@ export default function CaseDetail() {
             {selectedArtifact ? (
               <>
                 {/* 1. KHUNG PREVIEW */}
-                <div className="border-b border-[#d3dbe3] bg-white p-3 flex flex-col shrink-0">
+                <div className="border-b border-[#e2d9c6] bg-white p-3 flex flex-col shrink-0">
                   <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-150 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                     <span>{t('PREVIEW')}</span>
-                    <span className="text-[10px] text-[#0077cc] font-semibold">
+                    <span className="text-[10px] text-[#8f6a1f] font-semibold">
                       {t(selectedArtifact.subCategory)}
                     </span>
                   </div>
@@ -2746,7 +2746,7 @@ export default function CaseDetail() {
         <div
           onClick={() => setShowTagsDrawer(!showTagsDrawer)}
           title={L("Mở bảng Gắn thẻ & Ghi chú nghiệp vụ", "Open Tags & Investigator Notes")}
-          className="w-7 shrink-0 bg-[#e3e9ef] hover:bg-[#d5dfe8] border-l border-[#ccd5de] flex flex-col items-center py-4 select-none cursor-pointer transition-colors"
+          className="w-7 shrink-0 bg-[#efe7d6] hover:bg-[#d5dfe8] border-l border-[#ccd5de] flex flex-col items-center py-4 select-none cursor-pointer transition-colors"
         >
           <div className="rotate-90 origin-center whitespace-nowrap text-[10px] font-bold tracking-widest text-slate-500 uppercase mt-16 flex items-center gap-1.5">
             <Tag size={11} />
@@ -2757,7 +2757,7 @@ export default function CaseDetail() {
         {/* SLIDE-OUT DRAWER KHI BẤM "TAGS, COMMENTS & PROFILES" */}
         {showTagsDrawer && (
           <aside className="absolute right-7 top-0 bottom-0 w-80 bg-white border-l border-[#d5dce3] shadow-2xl z-40 flex flex-col">
-            <div className="h-9 px-3 bg-[#0a1f44] text-white flex items-center justify-between text-xs font-semibold">
+            <div className="h-9 px-3 bg-[#15110a] text-white flex items-center justify-between text-xs font-semibold">
               <span className="flex items-center gap-1.5">
                 <Tag size={13} className="text-[#00bcd4]" />
                 <span>TAGS, COMMENTS & PROFILES</span>
@@ -2862,7 +2862,7 @@ export default function CaseDetail() {
                     setItemNotes({ ...itemNotes, [id]: currentNoteInput })
                     setCurrentNoteInput('')
                   }}
-                  className="mt-1.5 w-full py-1 bg-[#0077cc] hover:bg-[#0063ad] text-white rounded text-[11px] font-medium transition-colors cursor-pointer"
+                  className="mt-1.5 w-full py-1 bg-[#8f6a1f] hover:bg-[#77581a] text-white rounded text-[11px] font-medium transition-colors cursor-pointer"
                 >
                   {L('Lưu ghi chú chứng cứ', 'Save Evidence Note')}
                 </button>
@@ -2897,7 +2897,7 @@ export default function CaseDetail() {
           ? 'bg-[#050f22]/90 border-cyan-400/25 text-slate-300'
           : theme === 'light'
           ? 'bg-white/85 border-sky-300/40 text-slate-600'
-          : 'bg-[#e8eef3] border-[#d3dbe3] text-slate-600'
+          : 'bg-[#f1ece1] border-[#e2d9c6] text-slate-600'
       }`}>
         <div className="flex items-center gap-3 truncate">
           <span className="inline-flex items-center gap-1.5">
@@ -2971,7 +2971,7 @@ export default function CaseDetail() {
               </>
             )}
           </div>
-          <aside className="hidden md:block w-80 shrink-0 overflow-y-auto bg-[#0a1f44] p-4 text-xs" onClick={(e) => e.stopPropagation()}>
+          <aside className="hidden md:block w-80 shrink-0 overflow-y-auto bg-[#15110a] p-4 text-xs" onClick={(e) => e.stopPropagation()}>
             <p className="mb-3 break-all text-sm font-semibold">{lbItem.displayName}</p>
             <dl className="space-y-2">
               {Object.entries(lbItem.metadata).map(([k, v]) =>
@@ -2993,9 +2993,9 @@ export default function CaseDetail() {
       {openTgQrModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-4">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden text-slate-800">
-            <div className="flex items-center justify-between bg-[#0a1f44] px-4 py-3 text-white">
+            <div className="flex items-center justify-between bg-[#15110a] px-4 py-3 text-white">
               <div className="flex items-center gap-2">
-                <QrCode size={16} className="text-[#00b8ff]" />
+                <QrCode size={16} className="text-[#e0b44c]" />
                 <span className="text-sm font-bold">Kéo Telegram qua mã QR (Telethon)</span>
               </div>
               <button
@@ -3075,7 +3075,7 @@ export default function CaseDetail() {
                     <button
                       type="submit"
                       disabled={tgBusy}
-                      className="rounded bg-[#0077cc] px-3 py-1.5 text-white font-semibold cursor-pointer disabled:opacity-50"
+                      className="rounded bg-[#8f6a1f] px-3 py-1.5 text-white font-semibold cursor-pointer disabled:opacity-50"
                     >
                       Xác nhận
                     </button>
@@ -3161,7 +3161,7 @@ export default function CaseDetail() {
       <dialog ref={syncDlg} onClick={e => e.target === syncDlg.current && syncDlg.current.close()} className="m-auto w-[min(52rem,calc(100vw-2rem))] max-h-[85vh] rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/40">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
-            <h3 className="text-sm font-bold text-[#0a1f44]">{L('Đồng bộ sang CDS', 'Sync to CDS')} · {name}</h3>
+            <h3 className="text-sm font-bold text-[#15110a]">{L('Đồng bộ sang CDS', 'Sync to CDS')} · {name}</h3>
             <p className="text-[11px] text-slate-500">
               {L('Chọn thiết bị và tích các tệp cần đẩy sang mục Forensic của CDS (không tích tệp nào: gửi toàn bộ dữ liệu đã trích của thiết bị).', 'Select device and check files to send to CDS Forensic (none checked: sends all extracted data of the device).')}
             </p>
@@ -3276,8 +3276,8 @@ export default function CaseDetail() {
       {openAuditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setOpenAuditModal(false)}>
           <div className="w-full max-w-2xl rounded-xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[82vh]" onClick={e => e.stopPropagation()}>
-            <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
-              <span className="font-bold text-xs flex items-center gap-2 text-[#00b8ff]">
+            <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
+              <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
                 <History size={14} />
                 {L('Nhật ký vụ án', 'Case Log')}: {name}
               </span>
@@ -3318,7 +3318,7 @@ export default function CaseDetail() {
                     {list.map(a => (
                       <li key={a.id} className="flex items-start justify-between gap-3 py-2">
                         <div className="min-w-0 flex-1">
-                          <span className="rounded bg-[#0077cc]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#0077cc] mr-2">
+                          <span className="rounded bg-[#8f6a1f]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#8f6a1f] mr-2">
                             {actLabel(a.action)}
                           </span>
                           {a.target && <span className="font-medium text-slate-800">{a.target}</span>}
@@ -3338,8 +3338,8 @@ export default function CaseDetail() {
       {openGraphModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-5xl rounded-xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
-              <span className="font-bold text-xs flex items-center gap-2 text-[#00b8ff]">
+            <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
+              <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
                 <Network size={14} />
                 Sơ đồ liên kết thực thể & bằng chứng vụ án: {name}
               </span>
@@ -3424,7 +3424,7 @@ export function GraphView({ name, all = false }: { name: string; all?: boolean }
         <button
           type="button"
           onClick={() => void download()}
-          className="ml-auto inline-flex items-center gap-1.5 rounded bg-[#0077cc] hover:bg-[#0063ad] text-white px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
+          className="ml-auto inline-flex items-center gap-1.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
         >
           <Download className="h-3.5 w-3.5" /> Tải file HTML
         </button>
@@ -3527,8 +3527,8 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#00b8ff]">
+        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
+          <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
             <Smartphone size={14} />
             {L('Thu thập dữ liệu USB / ADB', 'Collect USB / ADB Data')}
           </span>
@@ -3548,7 +3548,7 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
-                  className="h-full bg-[#0077cc] transition-all duration-300"
+                  className="h-full bg-[#8f6a1f] transition-all duration-300"
                   style={{ width: `${pull.pct}%` }}
                 />
               </div>
@@ -3641,7 +3641,7 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded bg-[#0077cc] hover:bg-[#0063ad] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                  className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? t('Starting...') : t('Start collection')}
                 </button>
@@ -3722,8 +3722,8 @@ function CaseManagerDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#00b8ff]">
+        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
+          <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
             <Plus size={14} /> Quản lý vụ án / dự án
           </span>
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
@@ -3737,7 +3737,7 @@ function CaseManagerDialog({
             <label className="block text-xs font-semibold text-slate-700">Tạo vụ án mới:</label>
             <input value={newCase} onChange={(e) => setNewCase(e.target.value)} placeholder="Tên vụ án mới" className="w-full rounded border border-slate-300 p-2 text-xs" />
             <input value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="Ghi chú (tuỳ chọn)" className="w-full rounded border border-slate-300 p-2 text-xs" />
-            <button type="submit" disabled={busy} className="rounded bg-[#0077cc] hover:bg-[#0063ad] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">
+            <button type="submit" disabled={busy} className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">
               {busy ? '...' : 'Tạo vụ án'}
             </button>
           </form>
@@ -3749,7 +3749,7 @@ function CaseManagerDialog({
             <input value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full rounded border border-slate-300 p-2 text-xs" />
             <input value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Ghi chú (tuỳ chọn)" className="w-full rounded border border-slate-300 p-2 text-xs" />
             <div className="flex gap-2">
-              <button type="button" onClick={renameCase} disabled={busy} className="rounded bg-[#0077cc] hover:bg-[#0063ad] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Đổi tên</button>
+              <button type="button" onClick={renameCase} disabled={busy} className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Đổi tên</button>
               <button type="button" onClick={deleteCase} disabled={busy} className="rounded bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Xoá vụ án</button>
             </div>
           </div>
@@ -3811,7 +3811,7 @@ function UploadModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-md rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
+        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
           <span className="font-bold text-xs flex items-center gap-2 text-[#00bcd4]">
             <Upload size={14} />
             {L('Tải lên tài liệu chứng cứ', 'Upload Evidence Files')}
@@ -3865,7 +3865,7 @@ function UploadModal({
             <button
               type="submit"
               disabled={busy}
-              className="rounded bg-[#0077cc] hover:bg-[#0063ad] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+              className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
             >
               {busy ? t('Uploading...') : t('Upload now')}
             </button>
@@ -3913,7 +3913,7 @@ function PackageModal({ name, onClose }: { name: string; onClose: () => void }) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
+        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
           <span className="font-bold text-xs flex items-center gap-2 text-[#00bcd4]">
             <Archive size={14} />
             {L('Đóng gói & Báo cáo hồ sơ chứng cứ vụ án', 'Package & Report Case Evidence')}
@@ -3939,7 +3939,7 @@ function PackageModal({ name, onClose }: { name: string; onClose: () => void }) 
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded bg-[#0077cc] hover:bg-[#0063ad] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
               >
                 {busy ? t('Creating...') : t('Package')}
               </button>
@@ -4027,7 +4027,7 @@ function DeviceMgrModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#0a1f44] text-white px-4">
+        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
           <span className="font-bold text-xs flex items-center gap-2 text-[#00bcd4]">
             <HardDrive size={14} />
             {L('Quản lý thiết bị thu giữ trong vụ án', 'Manage Seized Devices in Case')}
@@ -4064,7 +4064,7 @@ function DeviceMgrModal({
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded bg-[#0077cc] hover:bg-[#0063ad] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
               >
                 Thêm
               </button>

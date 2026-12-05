@@ -68,8 +68,8 @@ export default function Login() {
 
   return (
     <div
-      className={`relative flex min-h-screen flex-col lg:flex-row font-sans overflow-hidden selection:bg-[#00b8ff]/30 ${
-        isDark ? 'text-[#e6f1ff] selection:text-white' : 'bg-[#f4f7fb] text-slate-800 selection:text-[#0077cc]'
+      className={`relative flex min-h-screen flex-col lg:flex-row font-sans overflow-hidden selection:bg-[#e0b44c]/30 ${
+        isDark ? 'text-[#f5ecd8] selection:text-white' : 'bg-[#f4f7fb] text-slate-800 selection:text-[#8f6a1f]'
       }`}
       style={rootBg}
     >
@@ -77,7 +77,7 @@ export default function Login() {
       <div className={`fixed top-4 right-5 z-50 flex flex-wrap items-center gap-4 text-[13px] ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>
         <div className="flex items-center gap-2">
           <span className={`inline-flex items-center gap-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-            {isDark ? <Moon size={15} className="text-[#38c8ff]" /> : isLightHud ? <Sun size={15} className="text-[#0077cc]" /> : <Monitor size={15} className="text-[#0077cc]" />}
+            {isDark ? <Moon size={15} className="text-[#e8c160]" /> : isLightHud ? <Sun size={15} className="text-[#8f6a1f]" /> : <Monitor size={15} className="text-[#8f6a1f]" />}
             <span>{isVi ? 'Giao diện' : 'Theme'}</span>
           </span>
           <select
@@ -86,8 +86,8 @@ export default function Login() {
             aria-label={isVi ? 'Giao diện' : 'Theme'}
             className={`rounded-lg border px-3 py-1.5 text-sm transition-all cursor-pointer focus:outline-none ${
               isDark
-                ? 'border-cyan-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(0,184,255,0.22)] focus:border-cyan-300 hover:border-cyan-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
-                : 'border-sky-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#0077cc] hover:border-sky-400'
+                ? 'border-cyan-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(224,180,76,0.22)] focus:border-cyan-300 hover:border-cyan-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
+                : 'border-sky-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#8f6a1f] hover:border-sky-400'
             }`}
           >
             <option value="dark">{isVi ? 'Tối' : 'Dark'}</option>
@@ -98,7 +98,7 @@ export default function Login() {
 
         <div className="flex items-center gap-2">
           <span className={`inline-flex items-center gap-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-            <Globe size={15} className={isDark ? 'text-[#38c8ff]' : 'text-[#0077cc]'} />
+            <Globe size={15} className={isDark ? 'text-[#e8c160]' : 'text-[#8f6a1f]'} />
             <span>{isVi ? 'Ngôn ngữ' : 'Language'}</span>
           </span>
           <select
@@ -107,8 +107,8 @@ export default function Login() {
             aria-label={isVi ? 'Ngôn ngữ' : 'Language'}
             className={`rounded-lg border px-3 py-1.5 text-sm transition-all cursor-pointer focus:outline-none ${
               isDark
-                ? 'border-cyan-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(0,184,255,0.22)] focus:border-cyan-300 hover:border-cyan-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
-                : 'border-sky-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#0077cc] hover:border-sky-400'
+                ? 'border-cyan-400/40 bg-[#081c3a]/80 backdrop-blur-md text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_0_14px_rgba(224,180,76,0.22)] focus:border-cyan-300 hover:border-cyan-300/80 [&>option]:bg-[#081c3a] [&>option]:text-white'
+                : 'border-sky-300/70 bg-white/85 backdrop-blur-md text-slate-800 shadow-sm focus:border-[#8f6a1f] hover:border-sky-400'
             }`}
           >
             <option value="en">English</option>
@@ -120,14 +120,14 @@ export default function Login() {
       {/* ===================== CỘT TRÁI (50% DESKTOP) ===================== */}
       <div
         className="relative flex w-full flex-col justify-center px-8 py-14 sm:px-14 lg:w-1/2 lg:min-h-screen"
-        style={!isDark && !isLightHud ? { background: 'radial-gradient(circle at 14% 16%, #123a63 0%, #0a1f44 45%, #061423 100%)' } : undefined}
+        style={!isDark && !isLightHud ? { background: 'radial-gradient(circle at 14% 16%, #123a63 0%, #15110a 45%, #061423 100%)' } : undefined}
       >
         <div className="relative z-10 max-w-md mx-auto lg:mx-0 lg:ml-16 xl:ml-24">
           {/* Logo DFIS */}
           <div className="mb-10 flex items-center gap-3.5">
             <img src="/logo.png" alt="" aria-hidden="true" className="h-16 w-16 shrink-0 drop-shadow-[0_0_14px_rgba(212,175,55,0.45)]" />
             <div className="flex flex-col leading-tight">
-              <span className={`font-display text-lg font-bold tracking-wide ${isLightHud ? 'text-[#0a1f44]' : 'text-white'}`}>
+              <span className={`font-display text-lg font-bold tracking-wide ${isLightHud ? 'text-[#15110a]' : 'text-white'}`}>
                 {isVi ? 'HTGĐ' : 'DFIS'}
               </span>
               <span className={`text-xs ${isLightHud ? 'text-slate-600' : 'text-slate-300/90'}`}>
@@ -137,9 +137,9 @@ export default function Login() {
           </div>
 
           {/* Tiêu đề ứng dụng */}
-          <h1 className={`font-display text-4xl lg:text-[48px] font-bold tracking-tight leading-[1.12] ${isLightHud ? 'text-[#0a1f44]' : 'text-white'}`}>
+          <h1 className={`font-display text-4xl lg:text-[48px] font-bold tracking-tight leading-[1.12] ${isLightHud ? 'text-[#15110a]' : 'text-white'}`}>
             <span className="block">{isVi ? 'Giám định' : 'Forensic'}</span>
-            <span className={`block ${isLightHud ? 'text-[#0077cc]' : 'text-[#38e8ff] drop-shadow-[0_0_18px_rgba(56,232,255,0.45)]'}`}>
+            <span className={`block ${isLightHud ? 'text-[#8f6a1f]' : 'text-[#f3d27a] drop-shadow-[0_0_18px_rgba(243,210,122,0.45)]'}`}>
               {isVi ? 'Điều tra số' : 'Investigation'}
             </span>
           </h1>
@@ -150,10 +150,10 @@ export default function Login() {
           </p>
 
           {/* Thanh gạch ngang phát sáng */}
-          <div className={`mt-5 mb-8 h-1 w-14 rounded-full ${isLightHud ? 'bg-[#0077cc] shadow-[0_0_10px_rgba(0,119,204,0.45)]' : 'bg-[#38e8ff] shadow-[0_0_14px_rgba(56,232,255,0.85)]'}`} />
+          <div className={`mt-5 mb-8 h-1 w-14 rounded-full ${isLightHud ? 'bg-[#8f6a1f] shadow-[0_0_10px_rgba(143,106,31,0.45)]' : 'bg-[#f3d27a] shadow-[0_0_14px_rgba(243,210,122,0.85)]'}`} />
 
           {/* 3 tính năng nổi bật */}
-          <div className={`flex flex-col gap-4 text-[15px] lg:text-[16px] font-medium ${isLightHud ? 'text-[#0f2544]' : 'text-white/95'}`}>
+          <div className={`flex flex-col gap-4 text-[15px] lg:text-[16px] font-medium ${isLightHud ? 'text-[#2b2414]' : 'text-white/95'}`}>
             {[
               [ShieldCheck, isVi ? 'An toàn dữ liệu' : 'Data Security'],
               [Zap, isVi ? 'Xác thực nhanh chóng' : 'Fast Authentication'],
@@ -164,8 +164,8 @@ export default function Login() {
                 <div key={idx} className="flex items-center gap-3.5">
                   <div className={`flex h-8 w-8 items-center justify-center rounded-lg border ${
                     isLightHud
-                      ? 'border-sky-400/45 bg-white/80 text-[#0077cc] shadow-[0_2px_10px_rgba(14,116,204,0.14)]'
-                      : 'border-cyan-400/40 bg-cyan-400/10 text-[#38e8ff] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_12px_rgba(0,184,255,0.25)]'
+                      ? 'border-sky-400/45 bg-white/80 text-[#8f6a1f] shadow-[0_2px_10px_rgba(143,106,31,0.14)]'
+                      : 'border-cyan-400/40 bg-cyan-400/10 text-[#f3d27a] shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_0_12px_rgba(224,180,76,0.25)]'
                   }`}>
                     <Ic className="h-4.5 w-4.5 stroke-[2.2]" />
                   </div>
@@ -182,9 +182,9 @@ export default function Login() {
         <div
           className={`relative z-10 w-full max-w-[430px] rounded-[26px] border p-8 sm:p-10 transition-colors ${
             isDark
-              ? 'border-cyan-400/45 bg-[#061836]/72 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(186,245,255,0.4),inset_0_0_32px_rgba(0,184,255,0.1),0_0_42px_rgba(0,170,255,0.28)]'
+              ? 'border-cyan-400/45 bg-[#0e0b06]/72 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(186,245,255,0.4),inset_0_0_32px_rgba(224,180,76,0.1),0_0_42px_rgba(0,170,255,0.28)]'
               : isLightHud
-              ? 'border-sky-300/65 bg-white/75 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_44px_rgba(14,116,204,0.16)]'
+              ? 'border-sky-300/65 bg-white/75 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_18px_44px_rgba(143,106,31,0.16)]'
               : 'border-slate-200 bg-white shadow-[0_24px_60px_-12px_rgba(15,42,74,0.12)]'
           }`}
         >
@@ -193,10 +193,10 @@ export default function Login() {
             <img src="/logo.png" alt="" aria-hidden="true" className="h-14 w-14 shrink-0 drop-shadow-[0_0_12px_rgba(212,175,55,0.45)]" />
 
             <div className="flex flex-col">
-              <span className={`font-display text-[19px] font-extrabold tracking-wider leading-none ${isDark ? 'text-white' : 'text-[#0a1f44]'}`}>
+              <span className={`font-display text-[19px] font-extrabold tracking-wider leading-none ${isDark ? 'text-white' : 'text-[#15110a]'}`}>
                 {isVi ? 'GIÁM ĐỊNH' : 'FORENSIC'}
               </span>
-              <span className={`font-display text-[19px] font-extrabold tracking-wider leading-none mt-1 ${isDark ? 'text-[#38e8ff]' : 'text-[#0077cc]'}`}>
+              <span className={`font-display text-[19px] font-extrabold tracking-wider leading-none mt-1 ${isDark ? 'text-[#f3d27a]' : 'text-[#8f6a1f]'}`}>
                 {isVi ? 'ĐIỀU TRA SỐ' : 'INVESTIGATION'}
               </span>
               <span className={`mt-1 text-[11px] ${isDark ? 'text-slate-300/85' : 'text-slate-500'}`}>
@@ -224,7 +224,7 @@ export default function Login() {
                   className={`h-[48px] w-full rounded-xl border pl-11 pr-4 text-[15px] placeholder:text-slate-400 transition-all outline-none ${
                     isDark
                       ? `bg-[#061630]/80 text-white ${err.name ? 'border-rose-400/80 focus:border-rose-400' : 'border-cyan-400/35 focus:border-cyan-300 focus:shadow-[0_0_16px_rgba(0,200,255,0.42)] hover:border-cyan-400/60'}`
-                      : `bg-white/90 text-slate-800 ${err.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0077cc] focus:ring-2 focus:ring-[#0077cc]/15'}`
+                      : `bg-white/90 text-slate-800 ${err.name ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#8f6a1f] focus:ring-2 focus:ring-[#8f6a1f]/15'}`
                   }`}
                 />
               </div>
@@ -248,7 +248,7 @@ export default function Login() {
                   className={`h-[48px] w-full rounded-xl border pl-11 pr-11 text-[15px] placeholder:text-slate-400 transition-all outline-none ${
                     isDark
                       ? `bg-[#061630]/80 text-white ${err.pass ? 'border-rose-400/80 focus:border-rose-400' : 'border-cyan-400/35 focus:border-cyan-300 focus:shadow-[0_0_16px_rgba(0,200,255,0.42)] hover:border-cyan-400/60'}`
-                      : `bg-white/90 text-slate-800 ${err.pass ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#0077cc] focus:ring-2 focus:ring-[#0077cc]/15'}`
+                      : `bg-white/90 text-slate-800 ${err.pass ? 'border-red-400 focus:border-red-500' : 'border-slate-200 focus:border-[#8f6a1f] focus:ring-2 focus:ring-[#8f6a1f]/15'}`
                   }`}
                 />
                 <button
@@ -279,7 +279,7 @@ export default function Login() {
                   type="checkbox"
                   checked={remember}
                   onChange={(e) => setRemember(e.target.checked)}
-                  className="h-4 w-4 rounded border-cyan-400/50 accent-[#00b8ff] cursor-pointer"
+                  className="h-4 w-4 rounded border-cyan-400/50 accent-[#e0b44c] cursor-pointer"
                 />
                 <span>{isVi ? 'Ghi nhớ đăng nhập' : 'Remember me'}</span>
               </label>
@@ -293,8 +293,8 @@ export default function Login() {
                 isDark
                   ? 'border border-cyan-300/75 bg-gradient-to-r from-[#00dcff] via-[#0099ee] to-[#0066cc] text-[#04142c] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_0_22px_rgba(0,200,255,0.55)] hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_0_32px_rgba(0,220,255,0.8)]'
                   : isLightHud
-                  ? 'border border-sky-400/60 bg-gradient-to-r from-[#00b8ff] to-[#0077cc] text-white shadow-[0_6px_20px_rgba(0,140,230,0.32)] hover:-translate-y-0.5 hover:brightness-105'
-                  : 'bg-[#0077cc] text-white shadow-md shadow-[#0077cc]/25 hover:bg-[#0063ad]'
+                  ? 'border border-sky-400/60 bg-gradient-to-r from-[#e0b44c] to-[#8f6a1f] text-white shadow-[0_6px_20px_rgba(0,140,230,0.32)] hover:-translate-y-0.5 hover:brightness-105'
+                  : 'bg-[#8f6a1f] text-white shadow-md shadow-[#8f6a1f]/25 hover:bg-[#77581a]'
               }`}
             >
               <LogIn size={19} />
@@ -313,7 +313,7 @@ export default function Login() {
               type="button"
               onClick={() => setShowHelp(true)}
               className={`mx-auto flex items-center justify-center gap-2 text-[14px] transition-colors cursor-pointer py-1 ${
-                isDark ? 'text-slate-300 hover:text-[#38e8ff]' : 'text-slate-500 hover:text-slate-800'
+                isDark ? 'text-slate-300 hover:text-[#f3d27a]' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <HelpCircle size={17} className="text-slate-400" />
@@ -328,11 +328,11 @@ export default function Login() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
           <div className={`w-full max-w-sm rounded-2xl border p-6 ${
             isDark
-              ? 'border-cyan-400/45 bg-[#06142e]/95 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(165,243,252,0.25),0_0_32px_rgba(0,184,255,0.38)]'
+              ? 'border-cyan-400/45 bg-[#06142e]/95 backdrop-blur-xl shadow-[inset_0_1px_0_rgba(165,243,252,0.25),0_0_32px_rgba(224,180,76,0.38)]'
               : 'border-slate-200 bg-white shadow-xl'
           }`}>
             <div className="flex items-start justify-between">
-              <div className={`flex items-center gap-2 font-semibold text-base ${isDark ? 'text-[#38e8ff]' : 'text-[#0077cc]'}`}>
+              <div className={`flex items-center gap-2 font-semibold text-base ${isDark ? 'text-[#f3d27a]' : 'text-[#8f6a1f]'}`}>
                 <HelpCircle size={20} />
                 <span>{isVi ? 'Hỗ trợ đăng nhập' : 'Sign-in Support'}</span>
               </div>
@@ -361,7 +361,7 @@ export default function Login() {
             <button
               type="button"
               onClick={() => setShowHelp(false)}
-              className="mt-5 w-full rounded-xl border border-cyan-300/70 bg-gradient-to-r from-[#00d2ff] to-[#0077cc] py-2.5 text-sm font-semibold text-white shadow-[0_0_18px_rgba(0,184,255,0.45)] hover:brightness-110 transition-all cursor-pointer"
+              className="mt-5 w-full rounded-xl border border-cyan-300/70 bg-gradient-to-r from-[#00d2ff] to-[#8f6a1f] py-2.5 text-sm font-semibold text-white shadow-[0_0_18px_rgba(224,180,76,0.45)] hover:brightness-110 transition-all cursor-pointer"
             >
               {isVi ? 'Đã hiểu' : 'Got it'}
             </button>

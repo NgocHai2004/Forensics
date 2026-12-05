@@ -19,7 +19,7 @@ export function CaseRail({ caseName, active, onSubjects, className }: {
   const navigate = useNavigate()
   const { lang, theme } = useI18n()
   const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
-  const panelCls = theme === 'dark' ? 'bg-[#081a38]/85 border-white/10 text-white'
+  const panelCls = theme === 'dark' ? 'bg-[#15110a]/85 border-white/10 text-white'
     : theme === 'light' ? 'bg-white/95 border-slate-200 text-slate-800' : 'bg-card border-line text-ink'
   const c = encodeURIComponent(caseName)
   const items: { key: RailKey; icon: ReactNode; label: string; go: () => void }[] = [
@@ -38,7 +38,7 @@ export function CaseRail({ caseName, active, onSubjects, className }: {
           aria-label={m.label}
           aria-current={m.key === active ? 'page' : undefined}
           className={`group/rail relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors cursor-pointer ${
-            m.key === active ? 'bg-[#0077cc] text-white' : 'opacity-70 hover:opacity-100 hover:bg-current/10'
+            m.key === active ? 'bg-[#8f6a1f] text-white' : 'opacity-70 hover:opacity-100 hover:bg-current/10'
           }`}
         >
           {m.icon}
@@ -70,7 +70,7 @@ export function CaseShell({ caseName, active, onSubjects, children }: {
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
-      <header className="shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
+      <header className="shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
         <div className="flex h-11 items-center justify-between px-4 gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <button
@@ -82,7 +82,7 @@ export function CaseShell({ caseName, active, onSubjects, children }: {
               <span>{L('Trang chủ', 'Home')}</span>
             </button>
             <ChevronRight size={14} className="opacity-45 shrink-0" />
-            <span className="font-bold text-sm text-[#00b8ff] truncate">{caseName}</span>
+            <span className="font-bold text-sm text-[#e0b44c] truncate">{caseName}</span>
             {code && (
               <span className="hidden sm:inline rounded bg-white/10 px-1.5 py-0.5 text-[11px] font-mono text-white/85 shrink-0">
                 {code}
@@ -94,7 +94,7 @@ export function CaseShell({ caseName, active, onSubjects, children }: {
             <button
               type="button"
               onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)}
-              className="inline-flex items-center gap-1.5 rounded bg-[#0077cc] hover:bg-[#0066b3] text-white px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
             >
               <FolderSearch size={13} />
               <span>{L('Điều tra vụ án', 'Investigate')}</span>
