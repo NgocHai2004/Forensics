@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from data_pipeline.etl import indexer
 
-from .api import auth, cases, chat, devices, files, graph, system
+from .api import auth, cases, chat, devices, files, graph, sim_queue, system
 from .core.config import DIST
 from .core.db import close_pool, get_conn, init_schema
 from .services import acquisition, cds_sync
@@ -39,7 +39,7 @@ def home():
     return FileResponse(DIST / "index.html") if (DIST / "index.html").is_file() else {"service": "mobile-forensic"}
 
 
-for _router in (cases.router, devices.router, files.router, chat.router, graph.router, auth.router, system.router):
+for _router in (cases.router, devices.router, files.router, chat.router, graph.router, sim_queue.router, auth.router, system.router):
     app.include_router(_router)
 
 

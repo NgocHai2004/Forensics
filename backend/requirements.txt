@@ -10,3 +10,5 @@ psycopg[binary,pool]
 pgvector
 iphone_backup_decrypt==0.11.2
 zstandard
+telethon
+qrcode[pil]

@@ -85,11 +85,33 @@ export type IndexStatus = IndexRun | { status: 'idle' }
 
 export interface Case {
   name: string                 // = files.collection
+  code?: string | null
   note: string | null
+  officer?: string | null      // người phụ trách
+  place?: string | null        // địa điểm thu giữ
+  seized_on?: string | null    // ngày thu giữ YYYY-MM-DD
   created_at: string
   count: number
   by_kind: Partial<Record<Kind, number>>
   device_count: number         // số thiết bị thu giữ trong vụ án
+  subject_count?: number
+  total_bytes?: number
+}
+
+export type CaseExtra = { officer?: string; place?: string; seized_on?: string }
+export type SubjectExtra = { id_no?: string; dob?: string; phone?: string }
+export type SubjectRole = 'suspect' | 'related' | 'victim' | 'other'
+export interface Subject {
+  id: number
+  case_name: string
+  name: string
+  role: SubjectRole
+  note: string | null
+  id_no?: string | null        // CCCD / hộ chiếu
+  dob?: string | null          // ngày sinh YYYY-MM-DD
+  phone?: string | null
+  created_at: string
+  device_count: number
 }
 
 // Gói chứng cứ đã đóng gói (app/packaging.py): archive tar.gz + manifest SHA256
@@ -131,11 +153,13 @@ export interface DeviceAcqState {
   log: string
   image_id?: number | null; image_sha256: string | null
   image_name: string | null
+  screen_apps?: Record<string, "running" | "done" | "not_logged_in">
 }
 
 export type DeviceType = 'laptop' | 'hdd' | 'phone' | 'camera' | 'video' | 'other'
 export interface Device {
   name: string; type: DeviceType; note: string | null; created_at: string; count: number
+  subject_id?: number | null
   serial?: string | null                    // máy đã đóng image: serial để nhận lại khi cắm
   stage?: 'new' | 'imaged' | 'partial' | 'done'  // suy từ dữ liệu: có gói image / trích xuất dở (bị ngắt) / xong
   image_id?: number | null; image_sha256?: string | null; image_name?: string | null
@@ -147,7 +171,7 @@ export interface Device {
 // Đồng bộ về hệ thống trung tâm: lần gần nhất của mỗi thiết bị (skipped = chưa đóng image, không vào hàng chờ)
 export interface SyncItem {
   device: string; status: 'pending' | 'sending' | 'done' | 'error' | 'skipped'; error?: string | null
-  package_name?: string; sha256?: string; size?: number; created_at?: string
+  package_name?: string; sha256?: string; size?: number; created_at?: string; total: number; sent: number; failed: number
 }
 // Thông tin máy từ getprop/dumpsys (Android) hoặc ideviceinfo (iPhone) đã thu; storage_* = bộ nhớ máy (byte)
 export interface DeviceInfo {
@@ -185,9 +209,74 @@ async function req<T>(url: string, body?: unknown): Promise<T> {
 }
 
 // Bộ lọc tệp trên toàn bộ vụ án (server); giá trị rỗng/false thì bỏ khỏi URL
-export interface FileQuery { collection: string; device?: string; store?: string; cloud?: boolean; q?: string; date_from?: string; date_to?: string; src?: string }
+export interface FileQuery { collection: string; device?: string; store?: string; cloud?: boolean; q?: string; date_from?: string; date_to?: string; src?: string; gps?: boolean }
 const fileQs = (p: FileQuery & { obj?: string; page?: number }) =>
   new URLSearchParams(Object.entries(p).filter(([, v]) => v !== undefined && v !== '' && v !== false).map(([k, v]) => [k, String(v)]))
+
+export interface LocationPoint {
+  id: number
+  device: string
+  lat: number
+  lon: number
+  time: string
+  source: string
+  detail: string
+  thumb: string | null
+  url: string
+  loc1?: string
+  loc2?: string
+}
+
+export interface TelegramQrStatus {
+  running: boolean
+  done: boolean
+  phase: 'idle' | 'qr' | 'password' | 'pulling' | 'indexing' | 'done' | 'error'
+  case: string | null
+  device: string | null
+  qr_url: string | null
+  qr_data_uri: string | null
+  account: string | null
+  dialogs_done: number
+  dialogs_total: number
+  messages_count: number
+  files_written: number
+  current_chat: string | null
+  error: string | null
+  has_env_creds?: boolean
+}
+
+// Cache nhẹ trong RAM + IndexedDB cho danh sách tệp lớn (tránh tải lại hàng chục MB qua LAN khi F5/đổi máy)
+const _memFiles = new Map<string, { items: FileItem[]; total: number }>()
+function idbOpen(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null)
+  return new Promise((res) => {
+    try {
+      const rq = indexedDB.open('mf_cache_v1', 1)
+      rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('kv')) rq.result.createObjectStore('kv') }
+      rq.onsuccess = () => res(rq.result)
+      rq.onerror = () => res(null)
+    } catch { res(null) }
+  })
+}
+async function idbGet(k: string): Promise<{ items: FileItem[]; total: number } | null> {
+  const db = await idbOpen()
+  if (!db) return null
+  return new Promise((res) => {
+    try {
+      const rq = db.transaction('kv', 'readonly').objectStore('kv').get(k)
+      rq.onsuccess = () => res((rq.result as { items: FileItem[]; total: number } | undefined) ?? null)
+      rq.onerror = () => res(null)
+    } catch { res(null) }
+  })
+}
+async function idbSet(k: string, v: { items: FileItem[]; total: number }) {
+  const db = await idbOpen()
+  if (!db) return
+  try {
+    const tx = db.transaction('kv', 'readwrite')
+    tx.objectStore('kv').put(v, k)
+  } catch { /* ignore quota */ }
+}
 
 export const api = {
   stats: () => req<Stats>('/api/stats'),
@@ -197,15 +286,42 @@ export const api = {
   login: (username: string, password: string) => req<{ username: string; open: boolean }>('/api/login', { username, password }),
   // Tải đủ mọi trang (server giới hạn 200/lần) để danh sách và số đếm khớp tổng thật của vụ án.
   // shortcut: chỉ tải 20.000 tệp mới nhất (149k tệp ~ 575 MB JSON làm treo trình duyệt); cần phân trang phía server nếu muốn duyệt hết
-  allFiles: async (collection: string, max = 20000, device?: string) => {
+  allFiles: async (
+    collection: string,
+    max = 20000,
+    device?: string,
+    cacheSig?: string,
+    onProgress?: (items: FileItem[], total: number) => void,
+  ) => {
+    const ck = cacheSig ? `files:${collection}:${device || '*'}:${max}:${cacheSig}` : ''
+    if (ck) {
+      const mem = _memFiles.get(ck)
+      if (mem) {
+        onProgress?.(mem.items, mem.total)
+        return mem
+      }
+      const disk = await idbGet(ck)
+      if (disk) {
+        _memFiles.set(ck, disk)
+        onProgress?.(disk.items, disk.total)
+        return disk
+      }
+    }
     const first = await api.files({ collection, device: device || undefined, page: 1, limit: 200 })
     const items: FileItem[] = [...first.items]
+    onProgress?.(items, first.total)
     const pages = Math.min(Math.ceil(first.total / 200), max / 200)
     for (let p = 2; p <= pages; p += 6) {
       const rs = await Promise.all(Array.from({ length: Math.min(6, pages - p + 1) }, (_, i) => api.files({ collection, device: device || undefined, page: p + i, limit: 200 })))
       for (const r of rs) items.push(...r.items)
+      if (p === 2 || p + 6 > pages || (p - 2) % 18 === 0) onProgress?.([...items], first.total)
     }
-    return { items, total: first.total }
+    const out = { items, total: first.total }
+    if (ck) {
+      _memFiles.set(ck, out)
+      void idbSet(ck, out)
+    }
+    return out
   },
   fileObjects: (p: FileQuery) => req<Record<string, number>>(`/api/files/objects?${fileQs(p)}`),
   locations: (collection: string, device?: string) => req<{ points: { time: string; lat: number; lon: number; source: string; detail: string; path: string }[] }>(`/api/locations?collection=${encodeURIComponent(collection)}${device ? `&device=${encodeURIComponent(device)}` : ''}`),
@@ -245,9 +361,17 @@ export const api = {
     return data as { saved: number; folder: string; status: 'started' }
   },
   cases: () => req<Case[]>('/api/cases'),
-  createCase: (name: string, note?: string) => req<Case>('/api/cases', { name, note: note || null }),
-  updateCase: (name: string, newName: string, note: string) => req<Case>('/api/cases/update', { name, new_name: newName, note: note || null }),
+  createCase: (name: string, note?: string, code?: string, extra?: CaseExtra) => req<Case>('/api/cases', { name, code: code || null, note: note || null, ...extra }),
+  updateCase: (name: string, newName: string, note: string, code?: string, extra?: CaseExtra) => req<Case>('/api/cases/update', { name, new_name: newName, code: code || null, note: note || null, ...extra }),
   deleteCase: (name: string) => req<{ deleted: number; trashed: number; trash: string | null }>('/api/cases/delete', { name }),
+  subjects: (c: string) => req<{ case: Case; subjects: Subject[]; unassigned_devices: number }>(`/api/cases/${encodeURIComponent(c)}/subjects`),
+  createSubject: (c: string, name: string, role: SubjectRole, note?: string, extra?: SubjectExtra) =>
+    req<Subject>(`/api/cases/${encodeURIComponent(c)}/subjects`, { name, role, note: note || null, ...extra }),
+  updateSubject: (id: number, name: string, role: SubjectRole, note?: string, extra?: SubjectExtra) =>
+    req<Subject>('/api/subjects/update', { id, name, role, note: note || null, ...extra }),
+  deleteSubject: (id: number) => req<{ ok: boolean }>('/api/subjects/delete', { id }),
+  assignDeviceSubject: (c: string, device: string, subject_id: number | null) =>
+    req<{ ok: boolean }>('/api/devices/assign-subject', { case: c, device, subject_id }),
   devices: (c: string) => req<{ items: Device[]; unassigned: number }>(`/api/devices?case=${encodeURIComponent(c)}`),
   // adb: 'device' sẵn sàng | 'unauthorized' chờ cho phép | 'offline' | null = chưa bật gỡ lỗi USB (chỉ sạc/MTP)
   usb: () => req<{ items: { type: DeviceType; name: string; model?: string | null; serial?: string | null; usb_id?: string | null; ios?: boolean; adb?: string | null; block?: string | null; size?: number }[] }>('/api/usb'),
@@ -257,12 +381,14 @@ export const api = {
   deviceStatus: () => req<{ items: DeviceAcqState[] }>('/api/device/status'),
   deviceEstimate: (serial: string) => req<{ bytes: number; files: number | null }>(`/api/device/estimate?serial=${encodeURIComponent(serial)}`),
   deviceImage: (c: string, device: string, serial?: string) => req<{ status: 'started'; serial: string }>('/api/device/image', { case: c, device, serial: serial || null }),
+  devicePackage: (caseName: string, device: string) =>
+    req<{ status: string }>('/api/device/package', { method: 'POST', body: JSON.stringify({ case: caseName, device }) }),
   deviceExtract: (c: string, device: string) => req<{ status: 'started' }>('/api/device/extract', { case: c, device }),
   syncs: (c: string) => req<{ items: SyncItem[] }>(`/api/sync?case=${encodeURIComponent(c)}`),
   syncQueue: (c: string, devices: string[], files?: Record<string, number[]>) => req<{ items: SyncItem[] }>('/api/sync', { case: c, devices, ...(files ? { files } : {}) }),
   pull: (c: string, device: string, serial?: string) => req<{ status: 'started'; serial: string }>('/api/pull', { case: c, device, serial: serial || null }),
   pullStatus: () => req<{ running: boolean; device: string | null; phase: 'count' | 'pull' | 'index' | null; files: number; total_files: number; bytes: number; total_bytes: number; pct: number; done: boolean; error: string | null; log: string; index?: { status: string; done: number; total: number } }>('/api/pull/status'),
-  createDevice: (c: string, name: string, type: DeviceType) => req<Device>('/api/devices', { case: c, name, type }),
+  createDevice: (c: string, name: string, type: DeviceType, subject_id?: number | null) => req<Device>('/api/devices', { case: c, name, type, ...(subject_id != null ? { subject_id } : {}) }),
   deleteDevice: (c: string, name: string) => req<{ deleted: number; trashed: number }>('/api/devices/delete', { case: c, name }),
   renameDevice: (c: string, name: string, new_name: string) => req<{ renamed: boolean; name: string }>('/api/devices/rename', { case: c, name, new_name }),
   createPackage: (c: string, device?: string) => req<{ status: 'started' }>('/api/image', { case: c, device: device || null }),
@@ -273,6 +399,13 @@ export const api = {
   sessions: (c?: string) => req<SessionItem[]>(`/api/sessions${c ? `?case=${encodeURIComponent(c)}` : ''}`),
   graph: (c: string) => req<Graph>(`/api/graph?case=${encodeURIComponent(c)}`),
   graphAll: () => req<Graph>('/api/graph/all'),
+  mapLocations: (c: string, device?: string) =>
+    req<{ items: LocationPoint[]; devices: string[] }>(`/api/map/locations?case=${encodeURIComponent(c)}${device ? `&device=${encodeURIComponent(device)}` : ''}`),
+  telegramQrStatus: () => req<TelegramQrStatus>('/api/telegram/qr/status'),
+  telegramQrStart: (c: string, device: string, api_id?: number, api_hash?: string) =>
+    req<TelegramQrStatus>('/api/telegram/qr/start', { case: c, device, ...(api_id ? { api_id } : {}), ...(api_hash ? { api_hash } : {}) }),
+  telegramQrPassword: (password: string) => req<TelegramQrStatus>('/api/telegram/qr/password', { password }),
+  telegramQrCancel: () => req<TelegramQrStatus>('/api/telegram/qr/cancel', {}),
   ask: (question: string, history: ChatMsg[], collection?: string, extra: string[] = []) =>
     req<AskResult>('/api/ask', { question, history, collection: collection || null, extra }),
 }

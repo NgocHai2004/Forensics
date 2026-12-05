@@ -214,7 +214,7 @@ export default function Chat() {
                   ))}
                 </ul>
               )}
-              {upErr && <p role="alert" className="mt-1 text-xs text-danger">{upErr}</p>}
+              <p role="alert" title={upErr} className="mt-1 h-4 truncate text-xs text-danger">{upErr}</p>
               <button type="button" onClick={() => void upload()} disabled={busy || !files.length}
                 className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
                 <Upload className="h-4 w-4" aria-hidden="true" />{busy ? 'Đang tải...' : `Tải lên${files.length ? ` (${files.length})` : ''}`}

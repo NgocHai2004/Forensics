@@ -201,7 +201,7 @@ export default function Cases() {
             <textarea id="case-note" value={note} onChange={e => setNote(e.target.value)} maxLength={200} rows={3}
               className="w-full resize-none rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink placeholder:text-muted" />
           </div>
-          {err && <p id="case-err" role="alert" className="text-sm text-danger">{err}</p>}
+          <p id="case-err" role="alert" title={err} className="h-5 truncate text-sm text-danger">{err}</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={closeCreate} className={BTN2}>Huỷ</button>
             <button type="submit" disabled={busy} className={BTN}><Plus className="h-4 w-4" aria-hidden="true" /> {busy ? 'Đang tạo…' : 'Tạo vụ án'}</button>

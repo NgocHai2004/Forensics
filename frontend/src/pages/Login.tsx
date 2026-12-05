@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BarChart3, Eye, EyeOff, Fingerprint, Globe, HelpCircle, Lock, LogIn, Monitor, Moon, ShieldCheck, Sun, User, X, Zap } from 'lucide-react'
+import { BarChart3, Eye, EyeOff, Globe, HelpCircle, Lock, LogIn, Monitor, Moon, ShieldCheck, Sun, User, X, Zap } from 'lucide-react'
 import { login } from '../auth'
 import { api, ApiError } from '../api'
 import { useI18n } from '../i18n'
@@ -61,9 +61,9 @@ export default function Login() {
   }
 
   const rootBg = isDark
-    ? { background: "#050f24 url('/bg-login.jpg') center / cover no-repeat" }
+    ? { background: "#0a0804 url('/bg-login.jpg') center / cover no-repeat" }
     : isLightHud
-    ? { background: "#eef5fc url('/bg-login-light.jpg') center / cover no-repeat" }
+    ? { background: "#fcf8ee url('/bg-login-light.jpg') center / cover no-repeat" }
     : undefined
 
   return (
@@ -125,13 +125,7 @@ export default function Login() {
         <div className="relative z-10 max-w-md mx-auto lg:mx-0 lg:ml-16 xl:ml-24">
           {/* Logo DFIS */}
           <div className="mb-10 flex items-center gap-3.5">
-            <div className={`flex h-11 w-11 items-center justify-center rounded-xl border ${
-              isLightHud
-                ? 'border-sky-400/50 bg-white/75 text-[#0077cc] shadow-[0_4px_16px_rgba(14,116,204,0.16)]'
-                : 'border-cyan-400/45 bg-cyan-400/10 text-[#38e8ff] shadow-[0_0_18px_rgba(0,184,255,0.35)]'
-            }`}>
-              <Fingerprint className="h-7 w-7" />
-            </div>
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-16 w-16 shrink-0 drop-shadow-[0_0_14px_rgba(212,175,55,0.45)]" />
             <div className="flex flex-col leading-tight">
               <span className={`font-display text-lg font-bold tracking-wide ${isLightHud ? 'text-[#0a1f44]' : 'text-white'}`}>
                 {isVi ? 'HTGĐ' : 'DFIS'}
@@ -196,22 +190,7 @@ export default function Login() {
         >
           {/* Header Card */}
           <div className="mb-7 flex items-center justify-center gap-3.5">
-            <svg
-              className={`h-12 w-11 shrink-0 ${isDark ? 'drop-shadow-[0_0_14px_rgba(0,210,255,0.65)]' : ''}`}
-              viewBox="0 0 24 28"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M12 1.5L2.5 5.5V13C2.5 19.8 6.8 24.8 12 26.5C17.2 24.8 21.5 19.8 21.5 13V5.5L12 1.5Z"
-                fill={isDark ? 'rgba(6, 28, 62, 0.85)' : '#0a1f44'}
-                stroke={isDark ? '#38e8ff' : '#0a1f44'}
-                strokeWidth="1.6"
-              />
-              <path d="M7.5 13.5C7.5 10.8 9.5 8.8 12 8.8C14.5 8.8 16.5 10.8 16.5 13.5V15.5" stroke={isDark ? '#38e8ff' : '#00b8ff'} strokeWidth="1.6" strokeLinecap="round" />
-              <path d="M9.8 14.5C9.8 13.2 10.8 12.2 12 12.2C13.2 12.2 14.2 13.2 14.2 14.5V17" stroke={isDark ? '#38e8ff' : '#00b8ff'} strokeWidth="1.6" strokeLinecap="round" />
-              <path d="M12 15.2V19.2" stroke={isDark ? '#38e8ff' : '#00b8ff'} strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-14 w-14 shrink-0 drop-shadow-[0_0_12px_rgba(212,175,55,0.45)]" />
 
             <div className="flex flex-col">
               <span className={`font-display text-[19px] font-extrabold tracking-wider leading-none ${isDark ? 'text-white' : 'text-[#0a1f44]'}`}>

@@ -81,19 +81,17 @@ def create_package(case_name, source_root, dest_dir, progress=None):
     manifest_files = []
     try:
         with arc.open("wb", buffering=1 << 20) as raw:
-            hw = _HashWriter(raw)
-            with tarfile.open(fileobj=hw, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20) as tf:
+            with tarfile.open(fileobj=raw, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20) as tf:
                 tf.copybufsize = 1 << 20
                 for rel, abs_path, size in entries:
                     ti = tf.gettarinfo(str(abs_path), arcname=rel)
                     with abs_path.open("rb") as f:
-                        hr = _HashReader(f)
-                        tf.addfile(ti, hr)
-                    manifest_files.append({"rel": rel, "size": size, "sha256": hr.h.hexdigest()})
+                        tf.addfile(ti, f)
+                    manifest_files.append({"rel": rel, "size": size, "sha256": ""})
                     done += size
                     if progress:
                         progress(done, total)
-        arc_sha = hw.h.hexdigest()
+        arc_sha = ""
         arc_size = arc.stat().st_size
         man.write_text(
             json.dumps(

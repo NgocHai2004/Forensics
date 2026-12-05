@@ -36,7 +36,7 @@
 /* Nền màn chính: ảnh forensic (navy + vân tay + sóng dữ liệu); màu dự phòng khi ảnh chưa tải.
    Kiểu HUD tối theo mẫu: chỉ đổi token trong phạm vi .app-bg, bố cục/TSX giữ nguyên; trang khác vẫn sáng */
 @utility app-bg {
-  background: linear-gradient(rgb(4 14 34 / 0.55), rgb(4 14 34 / 0.65)), #06142e url('/bg-case.jpg') center / cover no-repeat;
+  background: linear-gradient(rgb(10 8 4 / 0.55), rgb(10 8 4 / 0.65)), #0a0804 url('/bg-case.jpg') center / cover no-repeat;
   --color-card: rgb(8 24 54 / 0.82);
   --color-ink: #e6f1ff;
   --color-muted: #94aecb;          /* trên nền thẻ tối ~7:1 */
@@ -198,7 +198,7 @@
 
 /* === CASE DETAIL HUD === */
 .case-hud {
-  background: linear-gradient(rgb(4 14 34 / 0.55), rgb(4 14 34 / 0.65)), #06142e url('/bg-case.jpg') center / cover no-repeat;
+  background: linear-gradient(rgb(10 8 4 / 0.55), rgb(10 8 4 / 0.65)), #0a0804 url('/bg-case.jpg') center / cover no-repeat;
   color: #e6f1ff;
   color-scheme: dark;
 }
@@ -363,7 +363,7 @@
 
 /* === LIGHT HUD THEME === */
 .app-bg-light {
-  background: linear-gradient(rgb(238 245 252 / 0.42), rgb(238 245 252 / 0.52)), #eef5fc url('/bg-forensic-light.jpg') center / cover no-repeat;
+  background: linear-gradient(rgb(252 248 238 / 0.42), rgb(252 248 238 / 0.52)), #fcf8ee url('/bg-forensic-light.jpg') center / cover no-repeat;
   --color-card: rgb(255 255 255 / 0.78);
   --color-ink: #0f2544;
   --color-muted: #4b6484;
@@ -436,7 +436,7 @@
 
 /* CaseDetail Light HUD */
 .case-hud-light {
-  background: linear-gradient(rgb(238 245 252 / 0.42), rgb(238 245 252 / 0.52)), #eef5fc url('/bg-forensic-light.jpg') center / cover no-repeat;
+  background: linear-gradient(rgb(252 248 238 / 0.42), rgb(252 248 238 / 0.52)), #fcf8ee url('/bg-forensic-light.jpg') center / cover no-repeat;
   color: #0f2544;
 }
 .case-hud-light > header {
@@ -555,15 +555,27 @@
   padding: 2px;
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: 0 0 10px rgb(2 132 199 / 0.28);
+  background: rgb(0 184 255 / 0.14);
+  box-shadow: 0 0 12px rgb(2 132 199 / 0.32);
+}
+
+.case-highlight-box::before,
+.case-highlight-box::after {
+  content: "";
+  position: absolute;
+  inset: -180%;
+  pointer-events: none;
 }
 
 .case-highlight-box::before {
-  content: "";
-  position: absolute;
-  inset: -150%;
-  background: conic-gradient(from 0deg, #0284c7 0deg, #00d4ff 90deg, #10b981 180deg, #0284c7 270deg, #00d4ff 360deg);
-  animation: case-border-spin 3.5s linear infinite;
+  background: conic-gradient(from 0deg, transparent 0deg 255deg, #0284c7 280deg, #00d4ff 335deg, #e0f2fe 356deg, transparent 360deg);
+  animation: case-border-spin 2.8s linear infinite;
+}
+
+.case-highlight-box::after {
+  background: conic-gradient(from 0deg, transparent 0deg 255deg, #059669 280deg, #10b981 335deg, #a7f3d0 356deg, transparent 360deg);
+  animation: case-border-spin 2.8s linear infinite;
+  animation-delay: -1.4s;
 }
 
 .case-highlight-inner {

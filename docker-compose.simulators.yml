@@ -1,0 +1,27 @@
+# Pool 10 simulator Android nhẹ (Redroid) cho agent chạy song song (~1.5-2GB RAM/con).
+# Yêu cầu kernel có binder_linux:
+#   sudo modprobe binder_linux devices="binder,hwbinder,vndbinder"
+x-sim: &sim-base
+  image: redroid/redroid:13.0.0-latest
+  privileged: true
+  restart: unless-stopped
+  mem_limit: 2g
+  cpus: "2.0"
+  command:
+    - androidboot.redroid_width=720
+    - androidboot.redroid_height=1280
+    - androidboot.redroid_dpi=240
+    - androidboot.redroid_fps=15
+    - androidboot.redroid_gpu_mode=guest
+
+services:
+  sim-1:  { <<: *sim-base, container_name: mf-sim-1,  ports: ["127.0.0.1:5555:5555"], volumes: ["./data/simulators/sim-1:/data"] }
+  sim-2:  { <<: *sim-base, container_name: mf-sim-2,  ports: ["127.0.0.1:5556:5555"], volumes: ["./data/simulators/sim-2:/data"] }
+  sim-3:  { <<: *sim-base, container_name: mf-sim-3,  ports: ["127.0.0.1:5557:5555"], volumes: ["./data/simulators/sim-3:/data"] }
+  sim-4:  { <<: *sim-base, container_name: mf-sim-4,  ports: ["127.0.0.1:5558:5555"], volumes: ["./data/simulators/sim-4:/data"] }
+  sim-5:  { <<: *sim-base, container_name: mf-sim-5,  ports: ["127.0.0.1:5559:5555"], volumes: ["./data/simulators/sim-5:/data"] }
+  sim-6:  { <<: *sim-base, container_name: mf-sim-6,  ports: ["127.0.0.1:5560:5555"], volumes: ["./data/simulators/sim-6:/data"] }
+  sim-7:  { <<: *sim-base, container_name: mf-sim-7,  ports: ["127.0.0.1:5561:5555"], volumes: ["./data/simulators/sim-7:/data"] }
+  sim-8:  { <<: *sim-base, container_name: mf-sim-8,  ports: ["127.0.0.1:5562:5555"], volumes: ["./data/simulators/sim-8:/data"] }
+  sim-9:  { <<: *sim-base, container_name: mf-sim-9,  ports: ["127.0.0.1:5563:5555"], volumes: ["./data/simulators/sim-9:/data"] }
+  sim-10: { <<: *sim-base, container_name: mf-sim-10, ports: ["127.0.0.1:5564:5555"], volumes: ["./data/simulators/sim-10:/data"] }

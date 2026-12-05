@@ -70,7 +70,7 @@ APP_DIRS = {d.lower(): d for d in "Zalo Messenger Facebook Telegram Threads What
 
 # thùng rác (ảnh đã xoá) và .thumbnails (ảnh thu nhỏ còn lại sau khi ảnh gốc bị xoá) là chứng cứ -> quét
 # _ios_backup: file tên hash, được index qua cây _ios_files có tên thật (main._ios_files)
-SKIP_DIRS = {".git", ".svn", "__macosx", "system volume information", "_ios_backup"}
+SKIP_DIRS = {".git", ".svn", "__macosx", "system volume information", "_ios_backup", "_pending"}
 SKIP_FILES = {".nomedia", ".ds_store", "thumbs.db", "desktop.ini"}
 
 # Cache ứng dụng (Android/data/<pkg>/cache, code_cache, semicache của Zalo, spotifycache...): file tạm, rất nhiều,
@@ -555,7 +555,7 @@ def scan(folder, data_dir, progress=None, collection=None, device=None, ai=True)
                 ext = os.path.splitext(path)[1][1:].lower()
                 c.execute(
                     "INSERT INTO files(path,name,ext,kind,size,mtime,sha256,indexed_at,error) "
-                    "VALUES (%s,%s,%s,%s,0,'',%s,%s) "
+                    "VALUES (%s,%s,%s,%s,0,'','',%s,%s) "
                     "ON CONFLICT(path) DO UPDATE SET error=excluded.error, indexed_at=excluded.indexed_at",
                     (path, os.path.basename(path), ext, EXT_KIND.get(ext, "other"), now(), f"{type(e).__name__}: {e}"[:500]),
                 )
@@ -863,27 +863,34 @@ def ensure_case(conn, name):
 
 
 def cases(conn):
-    """Bảng cases + vụ án chỉ có trong files, kèm count/by_kind/device_count."""
+    """Bảng cases + vụ án chỉ có trong files, kèm count/by_kind/device_count/subject_count/total_bytes."""
     kinds: dict[str, dict[str, int]] = {}
+    sizes: dict[str, int] = {}
     for r in conn.execute(
-        "SELECT collection, kind, COUNT(*) AS n FROM files WHERE collection IS NOT NULL GROUP BY collection, kind"
+        "SELECT collection, kind, COUNT(*) AS n, COALESCE(SUM(size), 0) AS sz FROM files WHERE collection IS NOT NULL GROUP BY collection, kind"
     ).fetchall():
         kinds.setdefault(r["collection"], {})[r["kind"]] = r["n"]
+        sizes[r["collection"]] = sizes.get(r["collection"], 0) + int(r["sz"] or 0)
     devs = {
         r["case_name"]: r["n"]
         for r in conn.execute("SELECT case_name, COUNT(*) AS n FROM devices GROUP BY case_name").fetchall()
     }
-    rows = [dict(r) for r in conn.execute("SELECT name, note, created_at FROM cases").fetchall()]
+    subjs = {
+        r["case_name"]: r["n"]
+        for r in conn.execute("SELECT case_name, COUNT(*) AS n FROM subjects GROUP BY case_name").fetchall()
+    }
+    rows = [dict(r) for r in conn.execute("SELECT name, code, note, officer, place, seized_on, created_at FROM cases").fetchall()]
     named = {r["name"] for r in rows}
     for r in conn.execute(
         "SELECT collection, MIN(indexed_at) AS first_at FROM files WHERE collection IS NOT NULL GROUP BY collection"
     ).fetchall():
         if r["collection"] not in named:
-            rows.append({"name": r["collection"], "note": None, "created_at": r["first_at"]})
+            rows.append({"name": r["collection"], "code": None, "note": None, "officer": None, "place": None, "seized_on": None, "created_at": r["first_at"]})
     rows.sort(key=lambda r: r["created_at"], reverse=True)
     return [
         {**r, "count": sum(kinds.get(r["name"], {}).values()), "by_kind": kinds.get(r["name"], {}),
-         "device_count": devs.get(r["name"], 0)}
+         "device_count": devs.get(r["name"], 0), "subject_count": subjs.get(r["name"], 0),
+         "total_bytes": sizes.get(r["name"], 0)}
         for r in rows
     ]
 
@@ -895,7 +902,7 @@ def devices(conn, case):
         for r in conn.execute("SELECT device, COUNT(*) AS n FROM files WHERE collection=%s GROUP BY device", (case,)).fetchall()
     }
     rows = conn.execute(
-        "SELECT name, type, serial, note, created_at FROM devices WHERE case_name=%s ORDER BY created_at ASC, name ASC",
+        "SELECT name, type, serial, note, subject_id, created_at FROM devices WHERE case_name=%s ORDER BY created_at ASC, name ASC",
         (case,),
     ).fetchall()
     return {"items": [{**dict(r), "count": counts.get(r["name"], 0)} for r in rows], "unassigned": counts.get(None, 0)}

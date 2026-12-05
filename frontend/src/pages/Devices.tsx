@@ -1,13 +1,16 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { ErrorToast } from '../components/ErrorToast'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FormEvent, MouseEvent, ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { FolderPlus, FolderCog, X, ChevronLeft, ChevronRight, ChevronDown, HardDrive, Smartphone, Layers, Files, AlertTriangle, Plus, LogOut, Play, RotateCcw, KeyRound, Download, RefreshCw, History, Pencil, Trash2, Eye, FolderOpen, BarChart3, PieChart, ListTree, CheckCircle2, Activity } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { MapPin, Route, FolderPlus, ArrowLeft, FolderCog, X, ChevronLeft, ChevronRight, ChevronDown, HardDrive, Smartphone, Layers, Files, AlertTriangle, Plus, LogOut, Play, RotateCcw, KeyRound, Download, RefreshCw, History, Pencil, Trash2, Eye, FolderOpen, Activity, Network, Package } from 'lucide-react'
 import { logout } from '../auth'
 import { DeviceThumb } from '../components/DeviceThumb'
+import { CaseShell } from '../components/CaseRail'
+const ForensicForceGraph = lazy(() => import('../components/force-graph/ForensicForceGraph'))
 import { useI18n } from '../i18n'
 import { NotificationBell, useNotify } from '../notify'
 import { api, ApiError, fmtSize } from '../api'
-import type { AuditEntry, Case, Device, FileItem, Kind, DeviceAcqState, DeviceInfo, SystemStats, SyncItem } from '../api'
+import type { AuditEntry, Case, Device, Subject, FileItem, Kind, DeviceAcqState, DeviceInfo, SystemStats, SyncItem, LocationPoint } from '../api'
 
 type Usb = Awaited<ReturnType<typeof api.usb>>['items'][number]
 type Stage = DeviceAcqState['stage']
@@ -18,7 +21,7 @@ const STAGE_CONFIG: Record<
   { label: string; enLabel: string; btn: string; enBtn: string; borderCls: string }
 > = {
   // màu vạch trái của thẻ thay cho nhãn (viền ngoài để xám nhạt): vàng = đã có image, xanh dương = đang chạy, xanh lá = xong, đỏ = lỗi
-  new: { label: 'Chưa image', enLabel: 'Not imaged', btn: 'Đóng image & Hash SHA-256', enBtn: 'Create Image & SHA-256', borderCls: 'border-l-line' },
+  new: { label: 'Chưa image', enLabel: 'Not imaged', btn: 'Thu thập dữ liệu', enBtn: 'Collect Data', borderCls: 'border-l-line' },
   imaging: { label: 'Đang image…', enLabel: 'Imaging…', btn: 'Đang đóng image…', enBtn: 'Creating image…', borderCls: 'border-l-blue-500' },
   imaged: { label: 'Đã image', enLabel: 'Imaged', btn: 'Bắt đầu trích xuất', enBtn: 'Start Extraction', borderCls: 'border-l-amber-400' },
   partial: { label: 'Thu dở', enLabel: 'Partial', btn: 'Tiếp tục trích xuất', enBtn: 'Resume Extraction', borderCls: 'border-l-amber-400' },
@@ -28,19 +31,8 @@ const STAGE_CONFIG: Record<
 }
 
 const CASE_KEY = 'mf_case'
+const MAP_COLORS = ['#0078d4', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#4f46e5', '#0d9488', '#65a30d']
 // loại tệp cho dashboard: cùng key/màu với STORE ở CaseDetail.tsx và _STORE_SQL ở main.py
-const FILE_TYPES = [
-  { key: 'image', label: 'Hình ảnh', en: 'Images', color: '#2a78d6' },
-  { key: 'video', label: 'Video', en: 'Videos', color: '#eb6834' },
-  { key: 'audio', label: 'Âm thanh', en: 'Audio', color: '#1baf7a' },
-  { key: 'document', label: 'Tài liệu', en: 'Documents', color: '#eda100' },
-  { key: 'chat', label: 'Tin nhắn', en: 'Messages', color: '#0ea5e9' },
-  { key: 'archive', label: 'Tệp nén', en: 'Archives', color: '#e87ba4' },
-  { key: 'apk', label: 'Tệp cài đặt', en: 'Installers', color: '#008300' },
-  { key: 'appdata', label: 'Dữ liệu ứng dụng', en: 'App Data', color: '#6250d6' },
-  { key: 'system', label: 'Hệ thống', en: 'System', color: '#e34948' },
-  { key: 'other', label: 'Khác', en: 'Other', color: '#9ca3af' },
-]
 const FIELD = 'h-10 w-full rounded-lg border border-line bg-card px-3 text-sm text-ink placeholder:text-muted focus:border-primary focus:outline-none'
 const BTN = 'inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover disabled:opacity-50'
 const BTN2 = 'inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-line bg-card px-4 text-sm font-medium text-ink transition-colors duration-150 hover:bg-hover'
@@ -93,7 +85,344 @@ export default function Devices() {
   const isVi = lang === 'vi'
   const L = (vi: string, en: string) => (isVi ? vi : en)
   const [cases, setCases] = useState<Case[] | null>(null)
+  const [searchParams] = useSearchParams()
+  const urlCase = searchParams.get('case') || ''
+  const urlSubject = searchParams.get('subject')
   const [caseName, setCaseName] = useState('')
+  const [subjects, setSubjects] = useState<Subject[]>([])
+  const [subjectId, setSubjectId] = useState<number | null>(urlSubject ? Number(urlSubject) : null)
+  const [mapOpen, setMapOpen] = useState(searchParams.get('open') === 'map')
+  const [graphOpen, setGraphOpen] = useState(searchParams.get('open') === 'graph')
+  // mở từ rail trang Đối tượng (?open=) thì đóng là quay về trang đó
+  const backToSubjects = () => navigate(`/cases/${encodeURIComponent(urlCase)}/subjects`)
+  const closeMap = () => (searchParams.get('open') === 'map' && urlCase ? backToSubjects() : setMapOpen(false))
+  const closeGraph = () => (searchParams.get('open') === 'graph' && urlCase ? backToSubjects() : setGraphOpen(false))
+  const fromRail = !!(urlCase && searchParams.get('open'))
+  // chuyển map <-> graph trên rail chỉ đổi query, trang không mount lại
+  useEffect(() => {
+    const o = searchParams.get('open')
+    if (o === 'map' || o === 'graph') { setMapOpen(o === 'map'); setGraphOpen(o === 'graph') }
+  }, [searchParams])
+  const [mapLoading, setMapLoading] = useState(false)
+  const [mapPoints, setMapPoints] = useState<LocationPoint[]>([])
+  const [mapDevices, setMapDevices] = useState<string[]>([])
+  const [mapHidden, setMapHidden] = useState<Record<string, boolean>>({})
+  const [mapShowPath, setMapShowPath] = useState(true)
+  const [mapDetail, setMapDetail] = useState<{ pt: LocationPoint; text?: string; loading?: boolean } | null>(null)
+  const openMapDetail = (pt: LocationPoint) => {
+    setMapCrossDetail(null)
+    const s = (pt.source || '').toLowerCase()
+    const isMedia = s.includes('ảnh') || s.includes('image') || s.includes('video')
+    if (isMedia) {
+      setMapDetail({ pt, loading: false })
+      return
+    }
+    setMapDetail({ pt, loading: true })
+    fetch(pt.url)
+      .then((r) => r.text())
+      .then((text) => setMapDetail({ pt, text, loading: false }))
+      .catch(() => setMapDetail({ pt, text: pt.detail, loading: false }))
+  }
+  const [mapFrom, setMapFrom] = useState('')
+  const [mapTo, setMapTo] = useState('')
+  const mapDivRef = useRef<HTMLDivElement>(null)
+  const mapInstRef = useRef<any>(null)
+  const [mapOpenDevs, setMapOpenDevs] = useState<Record<string, boolean>>({})
+  const [mapOpenCats, setMapOpenCats] = useState<Record<string, boolean>>({})
+  const [mapLoc1, setMapLoc1] = useState('')
+  const [mapLoc2, setMapLoc2] = useState('')
+
+  const mapLoc1Options = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const p of mapPoints) {
+      if (mapHidden[p.device]) continue
+      const l1 = (p.loc1 || '').trim()
+      if (l1) counts.set(l1, (counts.get(l1) || 0) + 1)
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+  }, [mapPoints, mapHidden])
+
+  const mapLoc2Options = useMemo(() => {
+    if (!mapLoc1) return []
+    const counts = new Map<string, number>()
+    for (const p of mapPoints) {
+      if (mapHidden[p.device]) continue
+      if ((p.loc1 || '').trim() !== mapLoc1) continue
+      const l2 = (p.loc2 || '').trim()
+      if (l2) counts.set(l2, (counts.get(l2) || 0) + 1)
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+  }, [mapPoints, mapHidden, mapLoc1])
+
+  const mapFiltered = useMemo(() => mapPoints.filter((p) => {
+    if (mapHidden[p.device]) return false
+    const d = (p.time || '').slice(0, 10)
+    if (mapFrom && (!d || d < mapFrom)) return false
+    if (mapTo && (!d || d > mapTo)) return false
+    if (mapLoc1 && (p.loc1 || '').trim() !== mapLoc1) return false
+    if (mapLoc2 && (p.loc2 || '').trim() !== mapLoc2) return false
+    return true
+  }), [mapPoints, mapHidden, mapFrom, mapTo, mapLoc1, mapLoc2])
+
+  const [mapCrossDetail, setMapCrossDetail] = useState<{
+    key: string; lat: number; lon: number; pts: LocationPoint[]; devs: string[]; minTime: string; maxTime: string
+  } | null>(null)
+
+  const haversineM = (lat1: number, lon1: number, lat2: number, lon2: number) => {
+    const R = 6371000
+    const toRad = (v: number) => (v * Math.PI) / 180
+    const dLat = toRad(lat2 - lat1)
+    const dLon = toRad(lon2 - lon1)
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2
+    return 2 * R * Math.asin(Math.sqrt(a))
+  }
+
+  const mapCross = useMemo(() => {
+    const clusters: Array<{ lat: number; lon: number; pts: LocationPoint[] }> = []
+    for (const p of mapFiltered) {
+      let found = null as (typeof clusters)[number] | null
+      for (const c of clusters) {
+        if (haversineM(c.lat, c.lon, p.lat, p.lon) <= 50) {
+          found = c
+          break
+        }
+      }
+      if (found) found.pts.push(p)
+      else clusters.push({ lat: p.lat, lon: p.lon, pts: [p] })
+    }
+    return clusters
+      .map((c, idx) => {
+        const devs = Array.from(new Set(c.pts.map((x) => x.device)))
+        const times = c.pts.map((x) => x.time).filter(Boolean).sort()
+        return {
+          key: `cross-${idx}-${c.lat.toFixed(5)}-${c.lon.toFixed(5)}`,
+          lat: c.lat,
+          lon: c.lon,
+          pts: c.pts,
+          devs,
+          minTime: times[0] || '',
+          maxTime: times[times.length - 1] || '',
+        }
+      })
+      .filter((c) => c.devs.length >= 2)
+      .sort((a, b) => b.pts.length - a.pts.length)
+  }, [mapFiltered])
+
+  const mapTimeline = useMemo(() => {
+    return [...mapFiltered].sort((a, b) => (b.time || '').localeCompare(a.time || ''))
+  }, [mapFiltered])
+
+  const mapTree = useMemo(() => {
+    const catOf = (source: string) => {
+      const s = (source || '').toLowerCase()
+      if (s.includes('ảnh') || s.includes('image') || s.includes('photo')) return 'photo'
+      if (s.includes('chat') || s.includes('zalo') || s.includes('telegram') || s.includes('messenger')) return 'chat'
+      if (s.includes('video')) return 'video'
+      return 'loc'
+    }
+    const byDev = new Map<string, Record<'photo' | 'chat' | 'video' | 'loc', LocationPoint[]>>()
+    for (const p of mapFiltered) {
+      let cats = byDev.get(p.device)
+      if (!cats) {
+        cats = { photo: [], chat: [], video: [], loc: [] }
+        byDev.set(p.device, cats)
+      }
+      cats[catOf(p.source)].push(p)
+    }
+    return Array.from(byDev.entries()).map(([device, cats]) => ({
+      device,
+      total: cats.photo.length + cats.chat.length + cats.video.length + cats.loc.length,
+      cats,
+    }))
+  }, [mapFiltered])
+
+  const focusMapPoint = (pt: LocationPoint, openDetail = true) => {
+    mapInstRef.current?.setView([pt.lat, pt.lon], Math.max(mapInstRef.current?.getZoom?.() || 12, 16), { animate: true })
+    if (openDetail) openMapDetail(pt)
+  }
+
+  useEffect(() => {
+    if (!mapOpen || !caseName) return
+    let alive = true
+    setMapLoading(true)
+    api.mapLocations(caseName)
+      .then((r) => {
+        if (!alive) return
+        setMapPoints(r.items)
+        setMapDevices(r.devices)
+        setMapHidden({})
+      })
+      .catch(() => { if (alive) { setMapPoints([]); setMapDevices([]) } })
+      .finally(() => { if (alive) setMapLoading(false) })
+    return () => { alive = false }
+  }, [mapOpen, caseName])
+
+  useEffect(() => {
+    if (!mapOpen || !mapDivRef.current) return
+    const filtered = mapFiltered
+    let map: any = null
+    let cancelled = false
+    const render = () => {
+      const L = (window as any).L
+      if (cancelled || !L || !mapDivRef.current) return
+      map = L.map(mapDivRef.current).setView([21.0285, 105.8542], 12)
+      mapInstRef.current = map
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap',
+      }).addTo(map)
+      const colorMap: Record<string, string> = {}
+      mapDevices.forEach((dev, i) => { colorMap[dev] = MAP_COLORS[i % MAP_COLORS.length] })
+      const byDev: Record<string, [number, number][]> = {}
+      const bounds: [number, number][] = []
+      const esc = (s: string) => String(s || '').replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch] || ch))
+      const clusters = new Map<string, typeof filtered>()
+      const clusterCenters: Array<{ key: string; lat: number; lon: number }> = []
+      filtered.forEach((pt) => {
+        const ll: [number, number] = [pt.lat, pt.lon]
+        bounds.push(ll)
+        ;(byDev[pt.device] ||= []).push(ll)
+        let matchedKey: string | null = null
+        for (const cc of clusterCenters) {
+          if (haversineM(cc.lat, cc.lon, pt.lat, pt.lon) <= 50) {
+            matchedKey = cc.key
+            break
+          }
+        }
+        if (!matchedKey) {
+          matchedKey = `c-${clusterCenters.length}`
+          clusterCenters.push({ key: matchedKey, lat: pt.lat, lon: pt.lon })
+          clusters.set(matchedKey, [pt])
+        } else {
+          clusters.get(matchedKey)!.push(pt)
+        }
+      })
+
+      const kindSvg = (source: string, sz = 16) => {
+        const s = (source || '').toLowerCase()
+        if (s.includes('ảnh') || s.includes('image') || s.includes('photo')) {
+          return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="#fff"><path d="M9 3L7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 14.5A4.5 4.5 0 1 1 16.5 13 4.5 4.5 0 0 1 12 17.5z"/></svg>`
+        }
+        if (s.includes('video')) {
+          return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="#fff"><path d="M17 10.5V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3.5l5 4v-11l-5 4z"/></svg>`
+        }
+        if (s.includes('chat') || s.includes('zalo') || s.includes('telegram') || s.includes('messenger') || s.includes('tin nhắn')) {
+          return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="#fff"><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></svg>`
+        }
+        return `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="#fff"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 14.5 9 2.5 2.5 0 0 1 12 11.5z"/></svg>`
+      }
+
+      const sortedClusters = Array.from(clusters.values()).sort((a, b) => {
+        const ac = new Set(a.map((p) => p.device)).size >= 2 ? 1 : 0
+        const bc = new Set(b.map((p) => p.device)).size >= 2 ? 1 : 0
+        return ac - bc
+      })
+      sortedClusters.forEach((pts) => {
+        const first = pts[0]
+        const ll: [number, number] = [first.lat, first.lon]
+        const devsInCluster = Array.from(new Set(pts.map((p) => p.device)))
+        const isMulti = pts.length >= 2
+        const isCrossDevice = devsInCluster.length >= 2
+
+        if (!isMulti) {
+          const col = colorMap[first.device] || '#0078d4'
+          const icon = L.divIcon({
+            className: '',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+            html: `<div style="width:28px;height:28px;border-radius:9999px;background:${col};border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;cursor:pointer;">${kindSvg(first.source, 16)}</div>`,
+          })
+          const mk = L.marker(ll, { icon }).addTo(map)
+          const idx0 = filtered.indexOf(first)
+          const thumbHtml = first.thumb
+            ? `<img src="${first.thumb}" data-map-idx="${idx0}" style="max-width:190px;max-height:130px;border-radius:6px;margin-bottom:6px;display:block;object-fit:cover;cursor:pointer;" />`
+            : ''
+          mk.bindPopup(
+            `<div data-map-idx="${idx0}" style="min-width:190px;font-size:12px;cursor:pointer;">${thumbHtml}<div style="font-weight:700;color:${col};margin-bottom:2px;">${esc(first.device)}</div><div><b>${esc(first.time || 'Không rõ giờ')}</b> · ${esc(first.source)}</div><div style="color:#1e293b;margin:3px 0;text-decoration:underline;text-decoration-color:#94a3b8;">${esc(first.detail)}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;"><code style="font-size:11px;color:#64748b;">${first.lat.toFixed(6)}, ${first.lon.toFixed(6)}</code><span style="font-size:11px;font-weight:700;color:#0284c7;">Xem chi tiết →</span></div></div>`,
+            { maxWidth: 290 }
+          )
+        } else {
+          const col = colorMap[first.device] || '#0078d4'
+          const hiColor = isCrossDevice ? '#ef4444' : col
+          const ringColor = isCrossDevice ? '#fef08a' : '#ffffff'
+          if (isCrossDevice) {
+            L.circleMarker(ll, {
+            radius: 16,
+            color: hiColor,
+            weight: 2,
+            opacity: 0.6,
+            fillColor: hiColor,
+            fillOpacity: 0.22,
+              interactive: false,
+            }).addTo(map)
+          }
+          const warnSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M12 2L1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2V8h2v4z"/></svg>'
+          const innerIcon = isCrossDevice ? warnSvg : kindSvg(first.source, 18)
+          const pulseStyle = isCrossDevice ? 'animation:mfCrossPulse 1.2s ease-in-out infinite;' : ''
+          const sz = isCrossDevice ? 36 : 30
+          const half = sz / 2
+          const icon = L.divIcon({
+            className: '',
+            iconSize: [sz, sz],
+            iconAnchor: [half, half],
+            html: `<div style="position:relative;width:${sz}px;height:${sz}px;border-radius:9999px;background:${hiColor};color:#fff;border:2.5px solid ${ringColor};box-shadow:0 0 14px ${hiColor};display:flex;align-items:center;justify-content:center;cursor:pointer;${pulseStyle}">${innerIcon}<span style="position:absolute;top:-6px;right:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:9999px;background:${isCrossDevice ? '#b91c1c' : '#0f172a'};color:#fff;border:1.5px solid #fff;font-size:10px;font-weight:800;line-height:14px;text-align:center;">${pts.length}</span></div>`,
+          })
+          const mk = L.marker(ll, { icon, zIndexOffset: isCrossDevice ? 5000 : 10, riseOnHover: true }).addTo(map)
+          const rowsHtml = pts.map((p) => {
+            const pCol = colorMap[p.device] || '#0078d4'
+            const pIdx = filtered.indexOf(p)
+            const thumb = p.thumb
+              ? `<img src="${p.thumb}" style="width:46px;height:46px;border-radius:4px;object-fit:cover;flex-shrink:0;border:1px solid #e2e8f0;" />`
+              : ''
+            return `<div data-map-idx="${pIdx}" style="display:flex;gap:8px;padding:6px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer;border-radius:4px;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">${thumb}<div style="min-width:0;flex:1;"><div style="font-weight:700;color:${pCol};font-size:11.5px;">${esc(p.device)}</div><div style="font-size:11px;"><b>${esc(p.time || 'Không rõ giờ')}</b> · ${esc(p.source)}</div><div style="color:#334155;font-size:11px;word-break:break-word;text-decoration:underline;text-decoration-color:#cbd5e1;">${esc(p.detail)}</div><div style="font-size:10.5px;font-weight:700;color:#0284c7;margin-top:2px;">Xem chi tiết →</div></div></div>`
+          }).join('')
+          mk.bindPopup(
+            `<div style="min-width:240px;max-width:320px;font-size:12px;"><div style="font-weight:800;color:${hiColor};margin-bottom:4px;">${isCrossDevice ? `⚠ Giao nhau đa thiết bị: ${pts.length} bản ghi (${devsInCluster.length} thiết bị)` : `${esc(first.device)}: ${pts.length} bản ghi tại đây`}</div><code style="font-size:10.5px;color:#64748b;">${first.lat.toFixed(6)}, ${first.lon.toFixed(6)}</code><div style="max-height:220px;overflow-y:auto;margin-top:4px;">${rowsHtml}</div></div>`,
+            { maxWidth: 340 }
+          )
+        }
+      })
+      if (mapShowPath) {
+        Object.entries(byDev).forEach(([dev, pts]) => {
+          if (pts.length > 1) {
+            L.polyline(pts, { color: colorMap[dev] || '#0078d4', weight: 2.5, opacity: 0.75, dashArray: '5, 5' }).addTo(map)
+          }
+        })
+      }
+      if (bounds.length === 1) map.setView(bounds[0], 15)
+      else if (bounds.length > 1) map.fitBounds(bounds, { padding: [32, 32] })
+      setTimeout(() => map?.invalidateSize(), 80)
+    }
+    if ((window as any).L) {
+      render()
+    } else {
+      if (!document.getElementById('leaflet-css')) {
+        const l = document.createElement('link')
+        l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+        document.head.appendChild(l)
+      }
+      const sc = document.createElement('script')
+      sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      sc.onload = render
+      document.head.appendChild(sc)
+    }
+    const hostEl = mapDivRef.current
+    const onPopupClick = (ev: Event) => {
+      const target = (ev.target as HTMLElement | null)?.closest('[data-map-idx]') as HTMLElement | null
+      if (!target) return
+      const idx = Number(target.getAttribute('data-map-idx'))
+      if (Number.isInteger(idx) && filtered[idx]) {
+        openMapDetail(filtered[idx])
+      }
+    }
+    hostEl?.addEventListener('click', onPopupClick)
+    return () => {
+      cancelled = true
+      hostEl?.removeEventListener('click', onPopupClick)
+      if (map) map.remove()
+      if (mapInstRef.current === map) mapInstRef.current = null
+    }
+  }, [mapOpen, mapFiltered, mapDevices, mapShowPath])
   const [usb, setUsb] = useState<Usb[]>([])
   const [devs, setDevs] = useState<Device[]>([])
   const [states, setStates] = useState<Record<string, DeviceAcqState>>({})
@@ -165,7 +494,9 @@ export default function Devices() {
       .then((cs) => {
         setCases(cs)
         const saved = localStorage.getItem(CASE_KEY)
-        setCaseName(cs.find(c => c.name === saved)?.name ?? cs[0]?.name ?? '')
+        const picked = (urlCase && cs.find(c => c.name === urlCase)?.name) || cs.find(c => c.name === saved)?.name || cs[0]?.name || ''
+        setCaseName(picked)
+        if (picked) localStorage.setItem(CASE_KEY, picked)
       })
       .catch((e: Error) => setErr(e.message))
   }, [])
@@ -173,7 +504,20 @@ export default function Devices() {
   const pickCase = (name: string) => {
     setCaseName(name)
     localStorage.setItem(CASE_KEY, name)
+    setSubjectId(null)
   }
+
+  useEffect(() => {
+    if (!caseName) { setSubjects([]); return }
+    api.subjects(caseName)
+      .then(r => {
+        setSubjects(r.subjects)
+        if (urlSubject && r.subjects.some(s => s.id === Number(urlSubject))) {
+          setSubjectId(Number(urlSubject))
+        }
+      })
+      .catch(() => setSubjects([]))
+  }, [caseName, urlSubject])
 
   const [mgrEditCase, setMgrEditCase] = useState<string | null>(null)
   const [mgrEditVal, setMgrEditVal] = useState('')
@@ -306,6 +650,20 @@ export default function Devices() {
   const [syncBusy, setSyncBusy] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
   const byDevice = (items: SyncItem[]) => Object.fromEntries(items.filter(s => s.status !== 'skipped').map(s => [s.device, s]))
+
+  useEffect(() => {
+    if (!caseName) { setSyncs({}); return }
+    api.syncs(caseName).then(r => setSyncs(byDevice(r.items))).catch(() => {})
+  }, [caseName])
+
+  const hasActiveSync = Object.values(syncs).some(s => s.status === 'pending' || s.status === 'sending')
+  useEffect(() => {
+    if (!caseName || !hasActiveSync) return
+    const t = setInterval(() => {
+      api.syncs(caseName).then(r => setSyncs(byDevice(r.items))).catch(() => {})
+    }, 2000)
+    return () => clearInterval(t)
+  }, [caseName, hasActiveSync])
 
   const [syncExpand, setSyncExpand] = useState<string | null>(null)
   const [syncFiles, setSyncFiles] = useState<Record<string, FileItem[]>>({})
@@ -532,6 +890,7 @@ export default function Devices() {
     if (!caseName || !c.serial) return
     setErr('')
     try {
+      if (subjectId != null) await api.createDevice(caseName, c.name, c.usb?.type || 'phone', subjectId).catch(() => {})
       await api.deviceImage(caseName, c.name, c.serial)
       notify(L(`Bắt đầu thu thập & đóng gói "${c.name}"`, `Started acquisition for "${c.name}"`))
     } catch (err) {
@@ -549,11 +908,17 @@ export default function Devices() {
         if (!ready || !c.serial) {
           setErr(c.usb.type === 'hdd'
             ? L('Chưa có thẻ nhớ trong khe', 'No memory card inserted')
-            : L(`Thiết bị "${c.name}" chưa bật Gỡ lỗi USB / Tin cậy máy tính`, `Device "${c.name}" has not enabled USB Debugging / Trust Computer`))
+            : L('Chưa cấp quyền USB', 'USB not authorized'))
           return
+        }
+        if (subjectId != null) {
+          await api.createDevice(caseName, c.name, c.usb?.type || 'phone', subjectId).catch(() => {})
         }
         await api.deviceImage(caseName, c.name, c.serial)
         notify(L(`Bắt đầu thu thập & đóng gói "${c.name}"`, `Started acquisition for "${c.name}"`))
+      } else if ((stage === 'partial' || stage === 'error') && c.serial) {
+        await api.deviceImage(caseName, c.name, c.serial)
+        notify(L(`Tiếp tục thu thập dữ liệu "${c.name}"`, `Resumed acquisition for "${c.name}"`))
       } else if (stage === 'imaged' || stage === 'partial' || stage === 'error') {
         await api.deviceExtract(caseName, c.name)
         notify(L(`Bắt đầu trích xuất dữ liệu "${c.name}"`, `Started extraction for "${c.name}"`))
@@ -565,12 +930,455 @@ export default function Devices() {
     }
   }
 
+  const railView = fromRail && (mapOpen || graphOpen)
+  const caseViews = (
+    <>
+      {graphOpen && caseName && (
+        <div
+          className={railView ? 'flex flex-1 min-h-0 min-w-0' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-2 backdrop-blur-sm'}
+          role="dialog"
+          aria-modal="true"
+          aria-label={L('Đồ thị quan hệ vụ án', 'Relationship Graph')}
+          onClick={closeGraph}
+        >
+          <div
+            className={`${railView ? 'h-full w-full rounded-xl' : 'h-[95vh] w-[97vw] rounded-2xl'} overflow-hidden border border-slate-700/80 bg-[#071226] shadow-2xl`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-300">Đang tải đồ thị quan hệ…</div>}>
+              <ForensicForceGraph caseName={caseName} lang={lang} onClose={closeGraph} />
+            </Suspense>
+          </div>
+        </div>
+      )}
+
+      {mapOpen && (
+        <div className={railView ? 'flex flex-1 min-h-0 min-w-0' : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-[1px] p-1.5'}>
+          <style>{`@keyframes mfCrossPulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.85), 0 0 14px #ef4444; } 50% { transform: scale(1.14); box-shadow: 0 0 0 10px rgba(239,68,68,0), 0 0 22px #ef4444; } }`}</style>
+          <div className={`${railView ? 'h-full w-full' : 'h-[95vh] w-[97vw]'} flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xl`}>
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+                {L('Thiết bị:', 'Devices:')}
+              </span>
+              {mapDevices.length === 0 && !mapLoading && (
+                <span className="text-[11px] text-slate-400 italic">{L('Chưa có dữ liệu GPS trong vụ án này', 'No GPS data in this case yet')}</span>
+              )}
+              <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-[10.5px] font-semibold text-red-700">
+                <span className="h-2 w-2 rounded-full bg-red-500" />
+                {L('Giao nhau đa thiết bị', 'Cross-device')}
+              </span>
+              {mapDevices.map((dev, idx) => {
+                const col = MAP_COLORS[idx % MAP_COLORS.length]
+                const hidden = Boolean(mapHidden[dev])
+                const cnt = mapPoints.filter((p) => p.device === dev).length
+                return (
+                  <button
+                    key={dev}
+                    type="button"
+                    onClick={() => setMapHidden((h) => ({ ...h, [dev]: !h[dev] }))}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer transition-all ${
+                      hidden ? 'border-slate-200 bg-white text-slate-400 opacity-50' : 'border-slate-300 bg-white text-slate-800 shadow-2xs'
+                    }`}
+                  >
+                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: col }} />
+                    <span>{dev}</span>
+                    <span className="text-[10px] text-slate-400">({cnt})</span>
+                  </button>
+                )
+              })}
+              <span className="rounded-full bg-[#0077cc]/10 px-2 py-0.5 text-[11px] font-semibold text-[#0077cc]">
+                  {mapPoints.length.toLocaleString()} {L('điểm tọa độ', 'points')}
+                </span>
+              <div className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
+                {/* Lọc địa điểm 2 cấp dạng select: Tỉnh / Thành phố -> Quận / Huyện */}
+                <select
+                  value={mapLoc1}
+                  onChange={(e) => { setMapLoc1(e.target.value); setMapLoc2('') }}
+                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#00b8ff] focus:outline-none cursor-pointer"
+                  title={L('Chọn Tỉnh / Thành phố', 'Select Province / City')}
+                >
+                  <option value="">{L('Tỉnh / Thành phố', 'Province / City')}</option>
+                  {mapLoc1Options.map(([l1, cnt]) => (
+                    <option key={l1} value={l1}>{l1} ({cnt})</option>
+                  ))}
+                </select>
+                <select
+                  value={mapLoc2}
+                  disabled={!mapLoc1}
+                  onChange={(e) => setMapLoc2(e.target.value)}
+                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#00b8ff] focus:outline-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  title={L('Chọn Quận / Huyện', 'Select District / Ward')}
+                >
+                  <option value="">{L('Quận / Huyện', 'District / Ward')}</option>
+                  {mapLoc2Options.map(([l2, cnt]) => (
+                    <option key={l2} value={l2}>{l2} ({cnt})</option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  value={mapFrom}
+                  onChange={(e) => setMapFrom(e.target.value)}
+                  className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700"
+                  title={L('Từ ngày', 'From date')}
+                />
+                <input
+                  type="date"
+                  value={mapTo}
+                  onChange={(e) => setMapTo(e.target.value)}
+                  className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700"
+                  title={L('Đến ngày', 'To date')}
+                />
+                {(mapFrom || mapTo) && (
+                  <button
+                    type="button"
+                    onClick={() => { setMapFrom(''); setMapTo('') }}
+                    className="rounded p-1 text-slate-500 hover:bg-slate-200 cursor-pointer"
+                    title={L('Xoá lọc ngày', 'Clear date filter')}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMapShowPath((v) => !v)}
+                  className={`inline-flex h-7 items-center gap-1 rounded border px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
+                    mapShowPath ? 'border-[#0077cc] bg-[#0077cc]/10 text-[#0077cc]' : 'border-slate-300 bg-white text-slate-600'
+                  }`}
+                >
+                  <Route size={12} />
+                  <span>{L('Nối lộ trình', 'Show Path')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={closeMap}
+                  className="rounded p-1 text-slate-600 hover:bg-slate-200 cursor-pointer"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex min-h-0 flex-1 overflow-hidden">
+              {/* Menu trái: Giao nhau đa thiết bị + Chi tiết dữ liệu GPS */}
+              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-r border-slate-200 bg-white min-h-0">
+                <div className="border-b border-slate-200 bg-rose-50/70 px-3 py-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-rose-700">
+                      {L('Giao nhau đa thiết bị', 'Cross-device Overlaps')}
+                    </span>
+                    <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{mapCross.length}</span>
+                  </div>
+                  <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto pr-0.5">
+                    {mapCross.length === 0 ? (
+                      <div className="text-[11px] text-slate-400 italic">{L('Không có điểm giao nhau', 'No overlaps found')}</div>
+                    ) : mapCross.map((c) => (
+                      <button
+                        key={c.key}
+                        type="button"
+                        onClick={() => {
+                          setMapDetail(null)
+                          setMapCrossDetail(c)
+                          mapInstRef.current?.setView([c.lat, c.lon], 17, { animate: true })
+                        }}
+                        className="w-full rounded-lg border border-rose-200 bg-white px-2 py-1.5 text-left transition-colors hover:bg-rose-50 cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-rose-700">
+                          <span className="truncate">{c.devs.join(' ↔ ')}</span>
+                          <span className="shrink-0 rounded bg-rose-100 px-1 text-[10px]">{c.pts.length}</span>
+                        </div>
+                        <div className="mt-0.5 text-[10px] font-mono text-slate-500">{c.lat.toFixed(5)}, {c.lon.toFixed(5)} · R≤50m</div>
+                        {c.minTime && (
+                          <div className="mt-0.5 truncate text-[9.5px] text-slate-500">{c.minTime === c.maxTime ? c.minTime : `${c.minTime} → ${c.maxTime}`}</div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                    {L('Dữ liệu có GPS', 'GPS Records')} ({mapFiltered.length})
+                  </span>
+                </div>
+                <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
+                  {mapTree.length === 0 ? (
+                    <div className="py-4 text-center text-[11px] text-slate-400 italic">{L('Không có dữ liệu GPS', 'No GPS data')}</div>
+                  ) : mapTree.map((node) => {
+                    const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(node.device)) % MAP_COLORS.length]
+                    const devOpen = Boolean(mapOpenDevs[node.device])
+                    const catMeta: Array<{ key: 'photo' | 'chat' | 'video' | 'loc'; label: string }> = [
+                      { key: 'photo', label: L('Ảnh', 'Photos') },
+                      { key: 'chat', label: 'Chat' },
+                      { key: 'video', label: 'Video' },
+                      { key: 'loc', label: L('Vị trí khác', 'Locations') },
+                    ]
+                    return (
+                      <div key={node.device} className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setMapOpenDevs((m) => ({ ...m, [node.device]: !m[node.device] }))}
+                          className="flex w-full items-center gap-1.5 px-2.5 py-2 text-left text-[11.5px] font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                        >
+                          {devOpen ? <ChevronDown size={13} className="shrink-0 text-slate-500" /> : <ChevronRight size={13} className="shrink-0 text-slate-500" />}
+                          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: col }} />
+                          <span className="truncate flex-1">{node.device}</span>
+                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">{node.total}</span>
+                        </button>
+                        {devOpen && (
+                          <div className="border-t border-slate-100 bg-slate-50/50 pl-3 pr-1.5 py-1 space-y-1">
+                            {catMeta.filter((cm) => node.cats[cm.key].length > 0).map((cm) => {
+                              const items = node.cats[cm.key]
+                              const cKey = `${node.device}\n${cm.key}`
+                              const catOpen = Boolean(mapOpenCats[cKey])
+                              return (
+                                <div key={cKey} className="rounded border border-slate-200/80 bg-white overflow-hidden">
+                                  <button
+                                    type="button"
+                                    onClick={() => setMapOpenCats((m) => ({ ...m, [cKey]: !m[cKey] }))}
+                                    className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                  >
+                                    {catOpen ? <ChevronDown size={12} className="shrink-0 text-slate-400" /> : <ChevronRight size={12} className="shrink-0 text-slate-400" />}
+                                    <span className="flex-1 truncate">{cm.label}</span>
+                                    <span className="rounded bg-sky-50 px-1.5 text-[10px] font-bold text-sky-700">{items.length}</span>
+                                  </button>
+                                  {catOpen && (
+                                    <div className="border-t border-slate-100 max-h-56 overflow-y-auto divide-y divide-slate-100">
+                                      {items.slice(0, 200).map((p, idx) => (
+                                        <button
+                                          key={`${p.id}-${idx}`}
+                                          type="button"
+                                          onClick={() => focusMapPoint(p, true)}
+                                          className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-sky-50/70 cursor-pointer"
+                                        >
+                                          {p.thumb && (
+                                            <img src={p.thumb} alt="" className="h-7 w-7 shrink-0 rounded object-cover border border-slate-200" />
+                                          )}
+                                          <div className="min-w-0 flex-1">
+                                            <div className="truncate text-[10.5px] font-medium text-slate-800">{p.detail}</div>
+                                            <div className="flex justify-between text-[9.5px] text-slate-400">
+                                              <span>{p.time || 'Không rõ giờ'}</span>
+                                              <span className="font-mono">{p.lat.toFixed(4)}, {p.lon.toFixed(4)}</span>
+                                            </div>
+                                          </div>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              </aside>
+
+              {/* Bản đồ trung tâm */}
+              <div className="relative flex-1 bg-slate-100 min-w-0">
+                {mapLoading && (
+                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/70 text-xs font-medium text-slate-600">
+                    {L('Đang tải dữ liệu tọa độ GPS...', 'Loading GPS coordinates...')}
+                  </div>
+                )}
+                <div ref={mapDivRef} className="h-full w-full" />
+              {mapCrossDetail && !mapDetail && (
+                <div className="absolute inset-y-3 right-3 z-[1000] flex w-[min(28rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-xl border border-rose-200 bg-white shadow-2xl">
+                  <div className="flex items-start justify-between gap-2 border-b border-rose-200 bg-rose-50 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-rose-700">
+                        {L('Chi tiết giao nhau (bán kính ≤ 50m)', 'Overlap Details (radius ≤ 50m)')}
+                      </div>
+                      <div className="mt-0.5 text-[11px] font-semibold text-slate-800">
+                        {mapCrossDetail.pts.length} {L('bản ghi', 'records')} · {mapCrossDetail.devs.length} {L('thiết bị', 'devices')} ({mapCrossDetail.devs.join(' ↔ ')})
+                      </div>
+                      <div className="mt-0.5 text-[10.5px] text-slate-600">
+                        {mapCrossDetail.minTime
+                          ? (mapCrossDetail.minTime === mapCrossDetail.maxTime
+                              ? `${L('Thời gian:', 'Time:')} ${mapCrossDetail.minTime}`
+                              : `${L('Khoảng thời gian:', 'Time range:')} ${mapCrossDetail.minTime} → ${mapCrossDetail.maxTime}`)
+                          : L('Không rõ thời gian', 'Unknown time')}
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => setMapCrossDetail(null)} className="rounded p-1 text-slate-500 hover:bg-rose-100 cursor-pointer">
+                      <X size={15} />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 border-b border-slate-100 bg-slate-50/70 px-3 py-2">
+                    {mapCrossDetail.devs.map((dev) => {
+                      const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(dev)) % MAP_COLORS.length]
+                      const cnt = mapCrossDetail.pts.filter((p) => p.device === dev).length
+                      return (
+                        <span key={dev} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
+                          {dev}: {cnt}
+                        </span>
+                      )
+                    })}
+                  </div>
+                  <div className="flex-1 space-y-1.5 overflow-y-auto p-3 text-xs">
+                    {[...mapCrossDetail.pts]
+                      .sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+                      .map((p, idx) => {
+                        const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(p.device)) % MAP_COLORS.length]
+                        const dist = Math.round(haversineM(mapCrossDetail.lat, mapCrossDetail.lon, p.lat, p.lon))
+                        return (
+                          <button
+                            key={`cd-${p.id}-${idx}`}
+                            type="button"
+                            onClick={() => openMapDetail(p)}
+                            className="flex w-full items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-2 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50 cursor-pointer"
+                          >
+                            {p.thumb && (
+                              <img src={p.thumb} alt="" className="h-11 w-11 shrink-0 rounded object-cover border border-slate-200" />
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: col }}>
+                                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: col }} />
+                                <span className="truncate">{p.device}</span>
+                                <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-600">{dist}m</span>
+                              </div>
+                              <div className="mt-0.5 text-[11px] font-semibold text-slate-800">{p.time || 'Không rõ giờ'} · <span className="font-normal text-sky-700">{p.source}</span></div>
+                              <div className="mt-0.5 truncate text-[11px] text-slate-600">{p.detail}</div>
+                            </div>
+                          </button>
+                        )
+                      })}
+                  </div>
+                </div>
+              )}
+              {mapDetail && (() => {
+                const pt = mapDetail.pt
+                const s = (pt.source || '').toLowerCase()
+                const isImg = s.includes('ảnh') || s.includes('image')
+                const isVid = s.includes('video')
+                const lines = (mapDetail.text || '').split(/\r?\n/).filter((l) => l.trim())
+                const media = isImg || isVid
+                return (
+                  <div className={`absolute right-3 top-3 z-[1000] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ${
+                    media ? 'max-h-[calc(100%-1.5rem)] w-[min(20rem,calc(100%-1.5rem))]' : 'bottom-3 w-[min(28rem,calc(100%-1.5rem))]'
+                  }`}>
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold text-slate-900">{pt.device} · {pt.source}</div>
+                        <div className="text-[11px] text-slate-500">{pt.time || 'Không rõ giờ'} · {pt.lat.toFixed(6)}, {pt.lon.toFixed(6)}</div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => { setMapDetail(null); setMapOpen(false); navigate(`/cases/${encodeURIComponent(caseName)}?device=${encodeURIComponent(pt.device)}`) }}
+                          className="rounded border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 cursor-pointer"
+                        >
+                          {L('Mở vụ án', 'Open Case')}
+                        </button>
+                        <button type="button" onClick={() => setMapDetail(null)} className="rounded p-1 text-slate-500 hover:bg-slate-200 cursor-pointer">
+                          <X size={15} />
+                        </button>
+                      </div>
+                    </div>
+                    <div className={`overflow-y-auto text-xs text-slate-800 ${media ? 'p-2' : 'flex-1 p-3'}`}>
+                      {isImg ? (
+                        <div className="space-y-2">
+                          <a href={pt.url} target="_blank" rel="noreferrer">
+                            <img src={pt.url} alt={pt.detail} className="aspect-square w-full rounded-lg border border-slate-200 object-cover bg-slate-950/5" />
+                          </a>
+                          <div className="text-[11px] font-medium text-slate-700 break-all">{pt.detail}</div>
+                        </div>
+                      ) : isVid ? (
+                        <div className="space-y-2">
+                          <video src={pt.url} controls autoPlay className="aspect-square w-full rounded-lg bg-black object-contain" />
+                          <div className="text-[11px] font-medium text-slate-700 break-all">{pt.detail}</div>
+                        </div>
+                      ) : mapDetail.loading ? (
+                        <div className="py-8 text-center text-slate-500">{L('Đang tải nội dung hội thoại…', 'Loading conversation…')}</div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          {lines.map((ln, idx) => {
+                            const parts = ln.split(' | ')
+                            const isMatch = !!pt.time && ln.includes(pt.time.slice(0, 16))
+                            if (parts.length >= 3) {
+                              const [tStr, sender, ...rest] = parts
+                              const msg = rest.join(' | ')
+                              const isMe = sender.trim() === 'Chủ máy'
+                              return (
+                                <div key={idx} ref={isMatch ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined} className={`rounded-lg px-2.5 py-1.5 ${isMatch ? 'ring-2 ring-amber-400 bg-amber-50' : isMe ? 'bg-sky-50 ml-4' : 'bg-slate-100 mr-4'}`}>
+                                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                                    <span className="font-bold text-slate-700">{sender}</span>
+                                    <span>{tStr}</span>
+                                  </div>
+                                  <div className="mt-0.5 whitespace-pre-wrap break-words text-[11.5px] text-slate-900">{msg}</div>
+                                </div>
+                              )
+                            }
+                            return (
+                              <div key={idx} className={`rounded px-2 py-1 text-[11px] ${isMatch ? 'bg-amber-50 ring-1 ring-amber-400 font-semibold' : 'text-slate-600'}`}>{ln}</div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })()}
+              </div>
+
+              {/* Menu phải: Lịch sử di chuyển theo thời gian */}
+              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-slate-200 bg-white min-h-0">
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                    {L('Lịch sử di chuyển', 'Location History')}
+                  </span>
+                  <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{mapTimeline.length}</span>
+                </div>
+
+                <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+                  {mapTimeline.length === 0 ? (
+                    <div className="py-6 text-center text-[11px] text-slate-400 italic">{L('Chưa có lịch sử tọa độ', 'No location history')}</div>
+                  ) : mapTimeline.slice(0, 400).map((p, i) => {
+                    const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(p.device)) % MAP_COLORS.length]
+                    return (
+                      <button
+                        key={`tl-${p.id}-${i}`}
+                        type="button"
+                        onClick={() => focusMapPoint(p, true)}
+                        className="relative w-full rounded-lg border border-slate-200 bg-white pl-4 pr-2.5 py-1.5 text-left transition-colors hover:border-sky-300 hover:bg-sky-50/50 cursor-pointer"
+                      >
+                        <span className="absolute left-1.5 top-2.5 h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
+                        <div className="flex items-center justify-between gap-1 text-[10.5px]">
+                          <span className="font-bold text-slate-800">{p.time || 'Không rõ giờ'}</span>
+                          <span className="truncate text-[10px] font-medium text-sky-700">{p.source}</span>
+                        </div>
+                        <div className="truncate text-[11px] font-medium text-slate-700">{p.device}</div>
+                        <div className="truncate text-[10.5px] text-slate-500">{p.detail}</div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </aside>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  )
+  if (railView) return <CaseShell caseName={urlCase} active={mapOpen ? 'map' : 'graph'}>{caseViews}</CaseShell>
+
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       {/* Header: cùng kiểu thanh menu trang chứng cứ (CaseDetail ROW 1) */}
       <header className="sticky top-0 z-30 shrink-0 bg-[#0a1f44] text-white border-b border-[#081833]">
         <div className="flex h-11 items-center justify-between px-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigate(caseName ? `/cases/${encodeURIComponent(caseName)}/subjects` : '/')}
+              title={L('Quay lại vụ án', 'Back to case')}
+              className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-white/20 text-white px-2 py-1 text-xs font-medium transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft size={13} />
+              <span className="hidden sm:inline">{caseName || L('Trang chủ', 'Home')}</span>
+            </button>
             <div className="flex items-center min-w-0">
               <span className="case-highlight-box">
                 <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#00b8ff] whitespace-nowrap">
@@ -592,6 +1400,19 @@ export default function Devices() {
                 <option key={c.name} value={c.name} className="bg-[#0a1f44] text-white">{c.name}</option>
               ))}
             </select>
+            {subjects.length > 0 && (
+              <select
+                value={subjectId ?? ''}
+                onChange={e => setSubjectId(e.target.value ? Number(e.target.value) : null)}
+                title={L('Chọn đối tượng gắn khi trích xuất', 'Select subject for extraction')}
+                className="inline-flex items-center max-w-[160px] rounded bg-[#0c223c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#0a1f44] [&>option]:text-white"
+              >
+                <option value="" className="bg-[#0a1f44] text-white">{L('Đối tượng: --', 'Subject: --')}</option>
+                {subjects.map(s => (
+                  <option key={s.id} value={s.id} className="bg-[#0a1f44] text-white">{s.name}</option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={openCreate}
@@ -638,40 +1459,17 @@ export default function Devices() {
           </div>
         )}
 
-        {err && (
-          <div className="mb-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700" role="alert">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{err}</span>
-          </div>
-        )}
+        <ErrorToast msg={err} onClose={() => setErr('')} />
 
         {/* Dashboard thống kê đồng bộ toàn hệ thống (hiển thị giống nhau ở mọi vụ án) */}
         {caseName && (() => {
           const allDevList = globalDevs.length ? globalDevs : devs.map(d => ({ ...d, _case: caseName }))
-          const devStates = allDevList.map(d => {
-            const st = states[`${d._case}\n${d.name}`]
-            return { st, stage: ((st && st.stage !== 'new' ? st.stage : d.stage) ?? 'new') as Stage }
-          })
-          const devTotalCount = Math.max(allDevList.length, cards.length)
           const fsUse = globalFstat ?? fstat
           const totalN = fsUse?.n ?? (cases ?? []).reduce((s, c) => s + c.count, 0)
-          const totalSize = fsUse?.size ?? allDevList.reduce((s, d) => s + (d.size ?? 0), 0)
-          // 2) cột ngang: tệp theo loại; 3) cột ngang: dung lượng theo thiết bị (toàn hệ thống)
-          const types = FILE_TYPES.map(t => ({ ...t, n: fsUse?.by[t.key]?.n ?? 0, size: fsUse?.by[t.key]?.size ?? 0 }))
-            .filter(t => t.n).sort((a, b) => b.n - a.n)
-          const maxType = Math.max(1, ...types.map(t => t.n))
-          const perDev = allDevList.filter(d => d.count).map(d => ({ name: d.name, size: d.size ?? 0, n: d.count })).sort((a, b) => b.size - a.size)
-          const maxDev = Math.max(1, ...perDev.map(d => d.size))
           const isDark = theme === 'dark'
-          const H = `mb-1.5 flex items-center justify-between text-sm font-semibold ${isDark ? 'text-white' : 'text-navy'}`
-          const CARD = `flex flex-col rounded-2xl border p-2.5 shadow-sm backdrop-blur-md ${isDark ? 'border-[#00b8ff]/25 bg-[#061836]/75' : theme === 'light' ? 'border-sky-300/60 bg-white/80' : 'border-line bg-card'}`
-          const barTrack = isDark ? 'bg-slate-800/80' : 'bg-slate-200/80'
           const allDevs = (cases ?? []).reduce((s, c) => s + c.device_count, 0) || allDevList.length
           const allFiles = (cases ?? []).reduce((s, c) => s + c.count, 0) || totalN
           const diskPct = sys ? Math.round((100 * sys.disk.used) / sys.disk.total) : 0
-          const doneCount = devStates.filter(x => !x.st?.error && x.stage === 'done').length
-          const busyCount = devStates.filter(x => !x.st?.error && (x.stage === 'imaging' || x.stage === 'extracting')).length
-          const errCount = devStates.filter(x => x.st?.error || x.stage === 'error').length
           const sysKpis = [
             {
               k: L('Vụ án', 'Cases'),
@@ -742,129 +1540,6 @@ export default function Devices() {
                 ))}
               </dl>
 
-              <div className="grid gap-2 lg:grid-cols-3">
-              <div className={CARD}>
-                <p className={H}>
-                  <span className="inline-flex items-center gap-2"><BarChart3 size={16} className="text-[#00b8ff]" />{L('Trạng thái', 'Device Status')}</span>
-                  <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{devTotalCount} {L('máy', 'devices')} · {usb.length} {L('đang cắm', 'connected')}</span>
-                </p>
-                <div className="flex flex-1 flex-col py-0.5">
-                    {(() => {
-                      const days: { key: string; label: string; n: number }[] = []
-                      const nowD = new Date()
-                      for (let off = 6; off >= 0; off--) {
-                        const d = new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate() - off)
-                        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-                        const lbl = `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
-                        days.push({ key: k, label: lbl, n: 0 })
-                      }
-                      const dayMap = new Map(days.map(x => [x.key, x]))
-                      const srcDevs = devs.length ? devs : globalDevs
-                      srcDevs.forEach(dv => {
-                        const k = (dv.created_at || '').slice(0, 10)
-                        const hit = dayMap.get(k)
-                        if (hit) hit.n += 1
-                      })
-                      const mx = Math.max(1, ...days.map(x => x.n))
-                      const pts = days.map((x, idx) => `${((idx + 0.5) * 100) / 7},${92 - (x.n / mx) * 74}`).join(' ')
-                      return (
-                        <div className={`flex flex-1 flex-col justify-between rounded-xl border px-3 py-2 ${isDark ? 'border-white/10 bg-white/5' : 'border-line bg-slate-50/70'}`}>
-                          <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
-                            <span className="font-semibold">{L('7 ngày qua', '7-day Activity')}</span>
-                            <span className="tabular-nums font-medium">{days.reduce((a, b) => a + b.n, 0)} {L('máy', 'devices')}</span>
-                          </div>
-                          <div className="relative h-28 w-full flex-1">
-                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full overflow-visible">
-                              <polyline fill="none" stroke="#00b8ff" strokeWidth="2.4" vectorEffect="non-scaling-stroke" points={pts} />
-                            </svg>
-                            <div className="relative grid h-full grid-cols-7 items-end gap-2 pt-4">
-                              {days.map(x => (
-                                <div key={x.key} className="flex h-full flex-col items-center justify-end" title={`${x.label}: ${x.n} ${L('thiết bị', 'devices')}`}>
-                                  <span className={`mb-0.5 text-[10.5px] font-bold tabular-nums leading-none ${x.n > 0 ? (isDark ? 'text-white' : 'text-navy') : 'text-transparent'}`}>{x.n}</span>
-                                  <div
-                                    className="w-full max-w-7 rounded-t bg-gradient-to-t from-[#0284c7] to-[#00d4ff]/85 transition-all duration-300"
-                                    style={{ height: `${x.n > 0 ? Math.max(12, Math.round((x.n / mx) * 100)) : 4}%`, opacity: x.n > 0 ? 1 : 0.2 }}
-                                  />
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="mt-1.5 grid grid-cols-7 gap-2 text-center text-[10.5px] tabular-nums text-muted">
-                            {days.map(x => <span key={x.key}>{x.label}</span>)}
-                          </div>
-                        </div>
-                      )
-                    })()}
-                </div>
-                <div className={`mt-1.5 flex items-center justify-between rounded-xl border px-3 py-1.5 text-xs ${
-                  errCount > 0
-                    ? 'border-rose-500/35 bg-rose-500/10 text-rose-400'
-                    : busyCount > 0
-                    ? 'border-[#00b8ff]/35 bg-[#00b8ff]/10 text-[#00b8ff]'
-                    : doneCount > 0
-                    ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500'
-                    : 'border-[#00b8ff]/35 bg-[#00b8ff]/10 text-[#00b8ff]'
-                }`}>
-                  <span className="font-medium">
-                    {errCount > 0
-                      ? `${errCount} ${L('thiết bị gặp lỗi', 'device error(s)')}`
-                      : busyCount > 0
-                      ? `${busyCount} ${L('thiết bị đang xử lý…', 'device(s) processing…')}`
-                      : `${L('Đã trích xuất', 'Extracted')}: ${doneCount}/${devStates.length} ${L('thiết bị', 'devices')}`}
-                  </span>
-                  <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className={CARD}>
-                <p className={H}>
-                  <span className="inline-flex items-center gap-2"><ListTree size={16} className="text-[#00b8ff]" />{L('Loại tệp', 'File Types')}</span>
-                  <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{totalN.toLocaleString(isVi ? 'vi' : 'en')} {L('tệp', 'files')}</span>
-                </p>
-                <ul className="flex flex-1 flex-col justify-start gap-2 pt-0.5">
-                  {(types.length ? types : FILE_TYPES.slice(0, 5).map(t => ({ ...t, n: 0, size: 0 }))).map(t => (
-                    <li key={t.key} className={`grid grid-cols-[7.5rem_1fr_4.2rem] items-center gap-2 text-xs ${t.n === 0 ? 'opacity-45' : ''}`}
-                      title={`${t.label}: ${t.n.toLocaleString('vi')} tệp · ${fmtSize(t.size)}`}>
-                      <span className={`flex items-center gap-1.5 truncate ${isDark ? 'text-slate-200' : 'text-muted'}`}>
-                        <span className="h-2 w-2 rounded-full shrink-0" style={{ background: t.color }} aria-hidden="true" />
-                        <span className="truncate">{isVi ? t.label : t.en}</span>
-                      </span>
-                      <span className={`h-2.5 overflow-hidden rounded-full ${barTrack}`}>
-                        <span className="block h-full rounded-full transition-all duration-300" style={{ width: `${t.n > 0 ? Math.max(2, (100 * t.n) / maxType) : 0}%`, background: t.color }} />
-                      </span>
-                      <span className={`text-right font-semibold tabular-nums ${isDark ? 'text-white' : 'text-ink'}`}>{t.n.toLocaleString('vi')}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div className={CARD}>
-                <p className={H}>
-                  <span className="inline-flex items-center gap-2"><PieChart size={16} className="text-[#00b8ff]" />{L('Dung lượng', 'Device Storage')}</span>
-                  <span className={`text-xs font-normal ${isDark ? 'text-slate-300' : 'text-muted'}`}>{fmtSize(totalSize)} · {(perDev.length || cards.length)} {L('máy', 'devices')}</span>
-                </p>
-                <ul className="flex max-h-56 min-h-0 flex-1 flex-col justify-start gap-1.5 overflow-y-auto pr-1 pt-0.5">
-                  {(() => {
-                    const storageRows = perDev.length
-                      ? perDev
-                      : cards.map(c => ({ name: c.name, size: 0, n: 0 }))
-                    if (!storageRows.length) {
-                      return <li className="m-auto text-xs text-muted">{L('Chưa có thiết bị nào', 'No devices yet')}</li>
-                    }
-                    return storageRows.map(d => (
-                      <li key={d.name} className={`grid shrink-0 grid-cols-[8rem_1fr_4.5rem] items-center gap-2 text-xs ${d.size === 0 ? 'opacity-50' : ''}`}
-                        title={`${d.name}: ${fmtSize(d.size)} · ${d.n.toLocaleString('vi')} tệp`}>
-                        <span className={`truncate ${isDark ? 'text-slate-200' : 'text-muted'}`}>{d.name}</span>
-                        <span className={`h-2.5 overflow-hidden rounded-full ${barTrack}`}>
-                          <span className="block h-full rounded-full bg-gradient-to-r from-[#0284c7] to-[#00d4ff] transition-all duration-300" style={{ width: `${d.size > 0 ? Math.max(2, (100 * d.size) / maxDev) : 0}%` }} />
-                        </span>
-                        <span className={`text-right font-semibold tabular-nums ${isDark ? 'text-white' : 'text-ink'}`}>{fmtSize(d.size)}</span>
-                      </li>
-                    ))
-                  })()}
-                </ul>
-              </div>
-              </div>
             </section>
           )
         })()}
@@ -877,7 +1552,7 @@ export default function Devices() {
             <Smartphone className="mx-auto h-11 w-11 text-muted/40 mb-2.5" />
             <p className="font-medium text-ink">{L("Chưa có thiết bị nào trong vụ án", "No devices in this case yet")}</p>
             <p className="text-xs text-muted mt-1">
-              {L('Kết nối điện thoại hoặc USB vào máy chủ, bật Gỡ lỗi USB (Android) hoặc Tin cậy máy tính (iOS) để bắt đầu thu thập chỉ đọc.', 'Connect a phone or USB drive, enable USB Debugging (Android) or Trust Computer (iOS) to start read-only acquisition.')}
+              {L('Cắm thiết bị & cấp quyền USB để thu thập', 'Connect device & authorize USB')}
             </p>
           </div>
         )}
@@ -910,6 +1585,26 @@ export default function Devices() {
                 <span>{L('Chứng cứ', 'Evidence')}</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
+              <button
+                type="button"
+                disabled={!caseName}
+                onClick={() => setMapOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/50 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1 text-xs font-medium text-emerald-500 transition-colors cursor-pointer disabled:opacity-40"
+                title={L('Xem bản đồ GPS tất cả thiết bị (mỗi thiết bị 1 màu)', 'View GPS map of all devices (color-coded)')}
+              >
+                <MapPin size={13} />
+                <span>{L('Bản đồ GPS', 'GPS Map')}</span>
+              </button>
+              <button
+                type="button"
+                disabled={!caseName}
+                onClick={() => setGraphOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/50 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1 text-xs font-medium text-sky-400 transition-colors cursor-pointer disabled:opacity-40"
+                title={L('Xem đồ thị mạng quan hệ vụ án (Force Graph)', 'View Forensic Relationship Graph')}
+              >
+                <Network size={13} />
+                <span>{L('Đồ thị quan hệ', 'Relationship Graph')}</span>
+              </button>
             </div>
             {pages > 1 && (
               <nav className="flex shrink-0 items-center gap-1 text-xs" aria-label="Phân trang thiết bị">
@@ -937,7 +1632,7 @@ export default function Devices() {
             const st = states[`${caseName}\n${c.name}`]
             const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
             const isBusy = stage === 'imaging' || stage === 'extracting'
-            const openable = stage === 'done' || stage === 'extracting' // đang trích xuất vẫn bấm vào xem phần đã trích được
+            const openable = stage === 'done' || stage === 'extracting' || (stage === 'imaging' && ((st?.files ?? 0) > 0 || (c.dev?.count ?? 0) > 0)) || ((stage === 'partial' || stage === 'error') && (c.dev?.count ?? 0) > 0) // đang thu dở hoặc đang trích xuất vẫn bấm vào xem phần đã trích được
             const imageName = c.dev?.image_name || st?.image_name
             const serialDisplay = c.dev?.info?.serial || c.serial || c.usb?.serial || c.dev?.serial || null
             const isIos = c.usb ? !!c.usb.ios : (c.name.toLowerCase().includes('iphone') || c.name.toLowerCase().includes('ipad'))
@@ -993,6 +1688,11 @@ export default function Devices() {
                             <span>{st?.pct ?? 0}%</span>
                           </span>
                         )}
+                        {(stage === 'partial' || stage === 'error') && c.usb && c.serial && (
+                          <IconBtn disabled={!caseName} onClick={() => act(c, 'new')} label={L(`Tiếp tục thu thập ${c.name}`, `Resume acquisition ${c.name}`)} tip={L('Tiếp tục thu thập dữ liệu từ thiết bị', 'Resume data acquisition from device')}>
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          </IconBtn>
+                        )}
                         {(stage === 'imaged' || stage === 'partial' || stage === 'error') && (
                           <IconBtn disabled={!caseName} onClick={() => act(c, stage)} label={`${isVi ? cfg.btn : cfg.enBtn} ${c.name}`} tip={isVi ? cfg.btn : cfg.enBtn}>
                             {stage === 'error' ? <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -1006,18 +1706,36 @@ export default function Devices() {
                         )}
                         {c.dev && (
                           <>
-                            {stage === 'done' && (
-                              <IconBtn
-                                disabled={!c.dev.image_id}
-                                onClick={() => {
-                                  if (c.dev?.image_id) window.open(`/api/images/${c.dev.image_id}/file`, '_blank')
-                                }}
-                                label={`${L('Tải gói', 'Download')} ${c.name}`}
-                                tip={c.dev.image_id ? L('Tải file đóng gói thiết bị (.tar)', 'Download device package (.tar)') : L('Chưa có file gói (.tar)', 'No package file (.tar)')}
-                              >
-                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                              </IconBtn>
-                            )}
+                            {(stage === 'done' || stage === 'partial' || stage === 'imaged' || (c.dev?.count ?? 0) > 0) && (() => {
+                              const pkgId = c.dev?.image_id || st?.image_id
+                              const packing = Boolean(st?.running && st?.phase === 'package')
+                              if (pkgId) {
+                                return (
+                                  <IconBtn
+                                    onClick={() => window.open(`/api/images/${pkgId}/file`, '_blank')}
+                                    label={`${L('Tải gói', 'Download')} ${c.name}`}
+                                    tip={L('Đã đóng gói — bấm để tải file (.tar)', 'Packaged — click to download (.tar)')}
+                                  >
+                                    <Download className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                                  </IconBtn>
+                                )
+                              }
+                              return (
+                                <IconBtn
+                                  disabled={packing || isBusy}
+                                  onClick={() => {
+                                    if (!caseName) return
+                                    api.devicePackage(caseName, c.name)
+                                      .then(() => notify(L(`Bắt đầu đóng gói "${c.name}"`, `Started packaging "${c.name}"`)))
+                                      .catch((e: Error) => setErr(e.message))
+                                  }}
+                                  label={`${L('Đóng gói', 'Package')} ${c.name}`}
+                                  tip={packing ? L('Đang đóng gói (.tar)…', 'Packaging (.tar)…') : L('Đóng gói dữ liệu đã thu (.tar)', 'Package collected data (.tar)')}
+                                >
+                                  <Package className={`h-3.5 w-3.5 ${packing ? 'animate-pulse text-amber-400' : 'text-sky-400'}`} aria-hidden="true" />
+                                </IconBtn>
+                              )
+                            })()}
                             <IconBtn disabled={isBusy} onClick={e => openRename(c.name, e)} label={`${L('Sửa tên', 'Rename')} ${c.name}`} tip={L('Đổi tên', 'Rename')}>
                               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                             </IconBtn>
@@ -1050,14 +1768,19 @@ export default function Devices() {
                   </div>
                 </div>
 
-                {(isBusy || (!st?.error && stage === 'done') || (stage === 'partial' && !!c.dev?.raw_count)) && (() => {
+                {(() => {
+                  const showBar = isBusy || (!st?.error && stage === 'done') || (stage === 'partial' && !!c.dev?.raw_count)
+                  const estItem = c.serial ? est[c.serial] : undefined
+                  const estTotal = estItem && !('error' in estItem) ? estItem.bytes : 0
                   const pctVal = isBusy
                     ? (st?.pct ?? 0)
                     : stage === 'done'
                       ? 100
-                      : Math.min(99, Math.round((100 * (c.dev?.count ?? 0)) / Math.max(1, c.dev?.raw_count ?? 1)))
+                      : !c.dev?.image_id && estTotal > 0 && c.dev?.raw_size
+                        ? Math.min(99, Math.round((100 * c.dev.raw_size) / estTotal))
+                        : Math.min(99, Math.round((100 * (c.dev?.count ?? 0)) / Math.max(1, c.dev?.raw_count ?? 1)))
                   return (
-                    <div className="flex items-center gap-2">
+                    <div className={`flex items-center gap-2 ${showBar ? '' : 'invisible'}`} aria-hidden={!showBar}>
                       <div className={`h-1.5 flex-1 overflow-hidden rounded-full ${isBusy || stage === 'partial' ? 'bg-amber-500/20' : 'bg-emerald-500/20'}`}>
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${isBusy || stage === 'partial' ? 'bg-amber-400' : 'bg-emerald-500'}`}
@@ -1069,7 +1792,7 @@ export default function Devices() {
                   )
                 })()}
 
-                <div className="grid grid-cols-5 gap-1 border-t border-line/60 pt-1.5">
+                <div className="grid grid-cols-10 gap-x-1 gap-y-1.5 justify-items-center border-t border-line/60 pt-2">
                   {[
                     {
                       key: 'zalo',
@@ -1194,21 +1917,152 @@ export default function Devices() {
                         </svg>
                       ),
                     },
+                    {
+                      key: 'wechat',
+                      label: 'WeChat',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#07C160" />
+                          <ellipse cx="9.8" cy="10.5" rx="5.2" ry="4.2" fill="#fff" />
+                          <ellipse cx="14.8" cy="13.8" rx="4.4" ry="3.6" fill="#E6F9EE" stroke="#07C160" strokeWidth="0.6" />
+                          <circle cx="8.1" cy="10" r="0.8" fill="#07C160" />
+                          <circle cx="11.4" cy="10" r="0.8" fill="#07C160" />
+                          <circle cx="13.5" cy="13.5" r="0.7" fill="#07C160" />
+                          <circle cx="16.1" cy="13.5" r="0.7" fill="#07C160" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'viber',
+                      label: 'Viber',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#7360F2" />
+                          <path d="M12 4.5c-4.2 0-7.2 2.7-7.2 6.5 0 2.1 1 3.9 2.6 5.1v2.8l2.5-1.4c.7.2 1.4.3 2.1.3 4.2 0 7.2-2.7 7.2-6.8S16.2 4.5 12 4.5z" fill="#fff" />
+                          <path d="M10.1 8.5c-.3-.4-.6-.4-.9-.2l-.7.6c-.3.3-.4.8-.1 1.4.7 1.4 2.1 2.8 3.5 3.5.6.3 1.1.2 1.4-.1l.6-.7c.2-.3.2-.6-.2-.9l-1-.7c-.3-.2-.6-.1-.8.1l-.3.4c-.8-.4-1.5-1.1-1.9-1.9l.4-.3c.2-.2.3-.5.1-.8l-.1-.4z" fill="#7360F2" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'whatsapp',
+                      label: 'WhatsApp',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#25D366" />
+                          <path d="M12 4.8a7 7 0 0 0-6.1 10.4L5 19l3.9-.9A7 7 0 1 0 12 4.8z" fill="#fff" />
+                          <path d="M9.8 9.1c-.2-.4-.4-.4-.6-.4h-.5c-.2 0-.5.1-.7.4-.2.3-.9.9-.9 2.1s.9 2.4 1 2.6c.1.2 1.8 2.8 4.4 3.8 2.1.8 2.6.7 3 .6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2-.1-.1-.3-.2-.6-.4l-1.5-.7c-.2-.1-.4-.1-.6.1l-.6.8c-.1.2-.3.2-.6.1-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.1-.3 0-.4.1-.6l.5-.6c.1-.2.2-.4.1-.6l-.7-1.6z" fill="#25D366" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'instagram',
+                      label: 'Instagram',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <defs>
+                            <linearGradient id={`igG-${i}`} x1="0%" y1="100%" x2="100%" y2="0%">
+                              <stop offset="0%" stopColor="#F58529" />
+                              <stop offset="50%" stopColor="#DD2A7B" />
+                              <stop offset="100%" stopColor="#8134AF" />
+                            </linearGradient>
+                          </defs>
+                          <rect width="24" height="24" rx="6" fill={`url(#igG-${i})`} />
+                          <rect x="5.5" y="5.5" width="13" height="13" rx="3.8" fill="none" stroke="#fff" strokeWidth="1.7" />
+                          <circle cx="12" cy="12" r="3.1" fill="none" stroke="#fff" strokeWidth="1.7" />
+                          <circle cx="15.7" cy="8.3" r="0.9" fill="#fff" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'tiktok',
+                      label: 'TikTok',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#111827" />
+                          <path d="M14.2 6.2c.6 1.1 1.6 1.8 2.8 2v2.1a5 5 0 0 1-2.8-.9v4.5a4.2 4.2 0 1 1-3.6-4.2v2.2a2.1 2.1 0 1 0 1.5 2V6.2h2.1z" fill="#fff" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'line',
+                      label: 'LINE',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#00B900" />
+                          <path d="M12 5.2c-4.1 0-7.5 2.7-7.5 6 0 2.9 2.6 5.4 6.1 5.9.2.1.6.2.7.5.1.2 0 .6 0 .8l-.2 1c0 .2-.1.6.5.3.6-.3 3.4-2 4.6-3.4 1.9-1.5 3.3-3.2 3.3-5.1 0-3.3-3.4-6-7.5-6z" fill="#fff" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'map',
+                      label: L('Bản đồ / GPS', 'Map / GPS'),
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#0284C7" />
+                          <path d="M12 5a4.8 4.8 0 0 0-4.8 4.8c0 3.6 4.8 9.2 4.8 9.2s4.8-5.6 4.8-9.2A4.8 4.8 0 0 0 12 5z" fill="#fff" />
+                          <circle cx="12" cy="9.8" r="1.8" fill="#0284C7" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'email',
+                      label: 'Email',
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#EA4335" />
+                          <rect x="4.8" y="7" width="14.4" height="10" rx="1.8" fill="#fff" />
+                          <path d="M5.4 7.6 12 12.6l6.6-5" fill="none" stroke="#EA4335" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'browser',
+                      label: L('Trình duyệt', 'Browser'),
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#3B82F6" />
+                          <circle cx="12" cy="12" r="6.2" fill="none" stroke="#fff" strokeWidth="1.5" />
+                          <path d="M14.8 9.2 13 13l-3.8 1.8L11 11l3.8-1.8z" fill="#fff" />
+                        </svg>
+                      ),
+                    },
+                    {
+                      key: 'archive',
+                      label: L('Tệp nén', 'Archives'),
+                      icon: (
+                        <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+                          <rect width="24" height="24" rx="6" fill="#EC4899" />
+                          <rect x="6" y="6.5" width="12" height="11" rx="1.8" fill="#fff" />
+                          <path d="M10.5 6.5h3v4.5h-3z" fill="#EC4899" />
+                          <path d="M9.5 14h5" stroke="#EC4899" strokeWidth="1.4" strokeLinecap="round" />
+                        </svg>
+                      ),
+                    },
                   ].map(p => {
                     const cnt = c.dev?.app_counts?.[p.key] ?? 0
+                    const agState = st?.screen_apps?.[p.key]
+                    const isAgRun = agState === 'running'
+                    const isAgSkip = agState === 'not_logged_in' && cnt === 0
+                    const isAgDone = (agState === 'done' && !isAgSkip) || cnt > 0
                     const fmt = cnt >= 1000 ? `${(cnt / 1000).toFixed(cnt >= 10000 ? 0 : 1)}k` : String(cnt)
                     return (
                       <span
                         key={p.key}
-                        title={`${p.label}: ${cnt.toLocaleString('vi')}`}
-                        className={`inline-flex h-7 items-center justify-center gap-1 rounded-lg border px-1.5 transition-all duration-150 ${
-                          cnt > 0
-                            ? (theme === 'dark' ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200' : 'border-emerald-400/70 bg-emerald-50 text-emerald-800')
-                            : (theme === 'dark' ? 'border-white/10 bg-white/5 text-slate-400 opacity-70' : 'border-slate-200/90 bg-slate-50/90 text-slate-500 opacity-80')
+                        title={`${p.label}: ${cnt.toLocaleString('vi')}${isAgRun ? ' (đang chạy agent)' : isAgSkip ? ' (chưa đăng nhập — bỏ qua)' : ''}`}
+                        className={`relative inline-flex h-4 w-4 items-center justify-center rounded transition-transform duration-150 hover:scale-125 ${
+                          isAgRun
+                            ? 'ring-2 ring-amber-400 animate-pulse'
+                            : !isAgDone
+                            ? 'opacity-40 grayscale-[40%]'
+                            : ''
                         }`}
                       >
-                        <span className={`flex shrink-0 scale-90 ${cnt === 0 ? 'grayscale-[35%]' : ''}`}>{p.icon}</span>
-                        <span className="text-[10.5px] font-semibold tabular-nums leading-none">{fmt}</span>
+                        <span className="flex h-4 w-4 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{p.icon}</span>
+                        {cnt > 0 && (
+                          <span className={`absolute -top-1 -right-1.5 min-w-[12px] h-[12px] px-0.5 rounded-full bg-[#ef4444] text-white text-[7.5px] font-bold leading-[12px] text-center shadow-xs ring-1 tabular-nums ${theme === 'dark' ? 'ring-[#061836]' : 'ring-white'}`}>
+                            {fmt}
+                          </span>
+                        )}
                       </span>
                     )
                   })}
@@ -1220,7 +2074,7 @@ export default function Devices() {
                 <div
                   id={`dv-detail-${i}`}
                   onClick={e => e.stopPropagation()}
-                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 bg-card p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
+                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 ${theme === 'dark' ? 'bg-[#081a38]' : 'bg-white'} p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
                 >
                   {/* Phần chính: thông tin máy + dung lượng */}
                   <p className="font-display text-[13px] font-semibold text-navy">
@@ -1266,22 +2120,37 @@ export default function Devices() {
                   <div className="flex items-center justify-between gap-2 text-muted">
                     <span className="flex items-center gap-1"><Files className="h-3 w-3 text-slate-400" aria-hidden="true" /> {L('Dữ liệu trích xuất', 'Extracted Data')}</span>
                     <span className="font-semibold text-ink">{(() => {
-                      if (c.dev?.count && c.dev.raw_count) return `${fmtSize(c.dev.size ?? 0)} · ${c.dev.count.toLocaleString('vi')} / ${c.dev.raw_count.toLocaleString('vi')} tệp (dở)`
-                      if (c.dev?.count) return `${fmtSize(c.dev.size ?? 0)} · ${c.dev.count.toLocaleString('vi')} tệp`
-                      if (c.dev?.raw_size) return `${fmtSize(c.dev.raw_size)} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (chờ trích xuất)`
                       const e = c.serial ? est[c.serial] : undefined
+                      const estB = e && !('error' in e) ? e.bytes : 0
+                      if (c.dev?.count && c.dev.raw_count) {
+                        const rem = !c.dev.image_id && estB > 0 && c.dev.raw_size ? ` · còn ~${fmtSize(Math.max(0, estB - c.dev.raw_size))}` : ''
+                        return `${fmtSize(c.dev.size ?? 0)} · ${c.dev.count.toLocaleString('vi')} / ${c.dev.raw_count.toLocaleString('vi')} tệp (dở${rem})`
+                      }
+                      if (c.dev?.count) return `${fmtSize(c.dev.size ?? 0)} · ${c.dev.count.toLocaleString('vi')} tệp`
+                      if (c.dev?.raw_size) {
+                        if (!c.dev.image_id && estB > 0) {
+                          return `${fmtSize(c.dev.raw_size)} / ~${fmtSize(estB)} (còn ~${fmtSize(Math.max(0, estB - c.dev.raw_size))})`
+                        }
+                        return `${fmtSize(c.dev.raw_size)} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (chờ trích xuất)`
+                      }
                       if (e === null) return L('Đang ước tính…', 'Estimating…')
                       if (e && 'error' in e) return <span className="text-danger">{L("Không đọc được máy", "Cannot read device")}</span>
                       if (e) return `Dự kiến ~${fmtSize(e.bytes)}${e.files != null ? ` · ${e.files} tệp` : ''}`
                       return L('0 B · 0 tệp', '0 B · 0 files')
                     })()}</span>
                   </div>
-                  {stage === 'partial' && c.dev?.raw_size ? (
-                    <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] leading-snug text-amber-800">
-                      Đã thu về {fmtSize(c.dev.raw_size)} · {(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (image nguyên vẹn). Lần trích xuất trước bị ngắt
-                      {c.dev.index_run?.message ? ` (${c.dev.index_run.message})` : ''}; bấm Tiếp tục để lập chỉ mục phần còn lại.
-                    </p>
-                  ) : null}
+                  {stage === 'partial' && c.dev?.raw_size ? (() => {
+                    const e = c.serial ? est[c.serial] : undefined
+                    const estB = e && !('error' in e) ? e.bytes : 0
+                    const remainB = estB > 0 ? Math.max(0, estB - c.dev.raw_size) : 0
+                    return (
+                      <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] leading-snug text-amber-800">
+                        {!c.dev.image_id
+                          ? `Đã thu về ${fmtSize(c.dev.raw_size)}${estB > 0 ? ` / ~${fmtSize(estB)} (còn ~${fmtSize(remainB)})` : ''} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp. Bấm Tiếp tục thu thập để kéo phần còn lại.`
+                          : `Đã thu về ${fmtSize(c.dev.raw_size)} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (image nguyên vẹn). Lần trích xuất trước bị ngắt${c.dev.index_run?.message ? ` (${c.dev.index_run.message})` : ''}; bấm Tiếp tục để lập chỉ mục phần còn lại.`}
+                      </p>
+                    )
+                  })() : null}
                   {(() => {
                     const e = c.serial && !c.dev?.count && !c.dev?.raw_size ? est[c.serial] : undefined
                     return e && 'error' in e ? (
@@ -1308,7 +2177,7 @@ export default function Devices() {
                   {st?.error && (
                     <p className="flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 p-2 text-[11px] text-rose-700">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span className="break-words">{st.error}</span>
+                      <span className="line-clamp-3 break-words" title={st.error}>{st.error}</span>
                     </p>
                   )}
                 </div>
@@ -1316,49 +2185,6 @@ export default function Devices() {
             )
           })}
         </div>
-
-        {cards.slice(pg * PAGE, (pg + 1) * PAGE).length < 12 && (
-          <div className="mt-2.5 grid shrink-0 gap-2.5 md:grid-cols-2">
-            <div className={`rounded-xl border p-3 ${theme === 'dark' ? 'border-[#00b8ff]/20 bg-[#061836]/45' : 'border-line bg-card/75'}`}>
-              <div className="mb-2 flex items-center justify-between text-xs">
-                <span className={`font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{L('Chứng cứ', 'Evidence')}</span>
-                {caseName && (
-                  <button type="button" onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)} className="text-[11px] font-medium text-[#00b8ff] hover:underline">
-                    {L('Mở →', 'Open →')}
-                  </button>
-                )}
-              </div>
-              <div className="grid grid-cols-5 gap-1.5 text-center text-[11px]">
-                {FILE_TYPES.slice(0, 5).map(ft => (
-                  <div key={ft.key} className={`rounded-lg border px-1.5 py-1.5 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-line bg-bg/60'}`}>
-                    <div className={`font-bold tabular-nums ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{(fstat?.by?.[ft.key]?.n ?? 0).toLocaleString('vi')}</div>
-                    <div className="truncate text-[10px] text-muted">{isVi ? ft.label : ft.en}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className={`rounded-xl border p-3 ${theme === 'dark' ? 'border-[#00b8ff]/20 bg-[#061836]/45' : 'border-line bg-card/75'}`}>
-              <div className="mb-2 flex items-center justify-between text-xs">
-                <span className={`font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{L('Tài nguyên', 'Resources')}</span>
-                <span className="text-[11px] text-muted">{sys ? `${sys.cores} cores` : '—'}</span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div className={`rounded-lg border px-2.5 py-1.5 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-line bg-bg/60'}`}>
-                  <div className="text-[10px] text-muted">CPU</div>
-                  <div className={`font-bold tabular-nums ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{sys ? `${Math.round(sys.cpu)}%` : '—'}</div>
-                </div>
-                <div className={`rounded-lg border px-2.5 py-1.5 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-line bg-bg/60'}`}>
-                  <div className="text-[10px] text-muted">RAM</div>
-                  <div className={`font-bold tabular-nums ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{sys ? `${Math.round((100 * sys.ram.used) / Math.max(1, sys.ram.total))}%` : '—'}</div>
-                </div>
-                <div className={`rounded-lg border px-2.5 py-1.5 ${theme === 'dark' ? 'border-white/10 bg-white/5' : 'border-line bg-bg/60'}`}>
-                  <div className="text-[10px] text-muted">GPU</div>
-                  <div className={`truncate font-bold tabular-nums ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{sys?.gpu ? `${Math.round(sys.gpu.util)}% · ${sys.gpu.temp}°C` : 'Ready'}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
 
         </div>
 
@@ -1429,17 +2255,18 @@ export default function Devices() {
                             {st?.error || stage === 'error' ? L('Lỗi', 'Error') : stage === 'done' ? L('Xong', 'Done') : busy ? `${st?.pct ?? 0}%` : L('Chờ', 'Idle')}
                           </span>
                         </div>
-                        {busy && st && (
-                          <div className="mt-1.5 space-y-1">
-                            <div className="h-1.5 overflow-hidden rounded-full bg-slate-700/30">
-                              <div className="h-full rounded-full bg-[#00b8ff] transition-all duration-300" style={{ width: `${st.pct}%` }} />
+                        <div className="mt-1 h-[22px] overflow-hidden">
+                          {busy && st ? (
+                            <div className="space-y-0.5">
+                              <div className="h-1.5 overflow-hidden rounded-full bg-slate-700/30">
+                                <div className="h-full rounded-full bg-[#00b8ff] transition-all duration-300" style={{ width: `${st.pct}%` }} />
+                              </div>
+                              <p className="truncate font-mono text-[10px] text-muted" title={st.log}>{st.log}</p>
                             </div>
-                            {st.log && <p className="truncate font-mono text-[10px] text-muted">{st.log}</p>}
-                          </div>
-                        )}
-                        {!busy && c.dev?.count ? (
-                          <p className="mt-0.5 text-[10px] text-muted">{c.dev.count.toLocaleString('vi')} {L('tệp', 'files')} · {fmtSize(c.dev.size ?? 0)}</p>
-                        ) : null}
+                          ) : c.dev?.count ? (
+                            <p className="text-[10px] text-muted">{c.dev.count.toLocaleString('vi')} {L('tệp', 'files')} · {fmtSize(c.dev.size ?? 0)}</p>
+                          ) : null}
+                        </div>
                       </li>
                     )
                   })}
@@ -1451,12 +2278,24 @@ export default function Devices() {
               <div>
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Đồng bộ CDS', 'CDS Sync Queue')}</p>
                 <ul className="space-y-1">
-                  {Object.values(syncs).slice(0, 4).map(sy => (
-                    <li key={sy.device} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-card/60 px-2.5 py-1.5 text-[11px]">
-                      <span className={`truncate font-medium ${theme === 'dark' ? 'text-white' : 'text-ink'}`}>{sy.device}</span>
-                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${SYNC_CLS[sy.status]}`}>{SYNC_LABEL[sy.status]}</span>
-                    </li>
-                  ))}
+                  {Object.values(syncs).slice(0, 4).map(sy => {
+                    const pct = sy.status === 'sending' && sy.total > 0 ? Math.min(99, Math.round((100 * sy.sent) / sy.total)) : null
+                    return (
+                      <li key={sy.device} className="rounded-lg border border-line bg-card/60 px-2.5 py-1.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`truncate font-medium ${theme === 'dark' ? 'text-white' : 'text-ink'}`}>{sy.device}</span>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${SYNC_CLS[sy.status]}`}>
+                            {SYNC_LABEL[sy.status]}{pct !== null ? ` ${pct}%` : ''}
+                          </span>
+                        </div>
+                        {pct !== null && (
+                          <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-700/40">
+                            <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+                          </div>
+                        )}
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
             )}
@@ -1512,11 +2351,9 @@ export default function Devices() {
             </button>
           </form>
 
-          {createErr && (
-            <p id="new-case-err" role="alert" className="text-xs text-rose-400 font-medium">
-              {createErr}
-            </p>
-          )}
+          <p id="new-case-err" role="alert" title={createErr} className="h-4 truncate text-xs text-rose-400 font-medium">
+            {createErr}
+          </p>
 
           {mgrDelCase && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-400/40 bg-cyan-500/10 px-3 py-2 text-xs">
@@ -1632,7 +2469,7 @@ export default function Devices() {
                 </button>
               </div>
               <p className="text-xs leading-relaxed text-muted">
-                {L('Gửi sang CDS vào thư mục mang tên vụ án. Không chọn tệp: gửi tin nhắn, danh bạ, cuộc gọi, ghi chú đã trích.', 'Send to CDS into a folder named after the case. No files picked: send extracted chats, contacts, calls, notes.')}
+                {L('Gửi sang mục Forensic của CDS: vụ án thành hồ sơ, mỗi thiết bị thành một nguồn. Không chọn tệp: gửi toàn bộ dữ liệu đã trích của thiết bị, chia khúc, mất mạng thì gửi tiếp.', 'Send to CDS Forensic: the case becomes a case file, each device a source. No files picked: send all extracted data of the device, chunked and resumable.')}
               </p>
               <label className="flex items-center gap-2 text-sm font-medium text-ink">
                 <input
@@ -1674,14 +2511,25 @@ export default function Devices() {
                           <span className="block truncate text-xs text-muted">
                             {c.dev?.image_name ? c.dev.image_name : (c.dev?.count ? L('Đã trích xuất (chưa đóng gói)', 'Extracted (unpackaged)') : L('Chưa đóng image', 'Not imaged yet'))}
                             {c.dev?.count ? ` · ${c.dev.count.toLocaleString(isVi ? 'vi' : 'en')} ${L('tài liệu', 'files')}` : ''}
-                            {fsel?.size ? ` (${L('lọc chọn', 'filtered')} ${fsel.size})` : (c.dev?.count ? ` (${L('gửi tin nhắn, danh bạ, ghi chú', 'chats, contacts, notes')})` : '')}
+                            {fsel?.size ? ` (${L('lọc chọn', 'filtered')} ${fsel.size})` : (c.dev?.count ? ` (${L('gửi toàn bộ', 'send all')})` : '')}
                           </span>
                         </button>
-                        {s && (
-                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${(isVi ? SYNC_LABEL[s.status] : ({ pending: 'Pending', sending: 'Sending', done: 'Synced', error: 'Error', skipped: 'Skipped' }[s.status])) ? SYNC_CLS[s.status] : ''}`}>
-                            {isVi ? SYNC_LABEL[s.status] : ({ pending: 'Pending', sending: 'Sending', done: 'Synced', error: 'Error', skipped: 'Skipped' }[s.status])}
-                          </span>
-                        )}
+                        {s && (() => {
+                          const pct = s.status === 'sending' && s.total > 0 ? Math.min(99, Math.round((100 * s.sent) / s.total)) : null
+                          const lbl = isVi ? SYNC_LABEL[s.status] : ({ pending: 'Pending', sending: 'Sending', done: 'Synced', error: 'Error', skipped: 'Skipped' }[s.status])
+                          return (
+                            <div className="flex shrink-0 flex-col items-end gap-1" title={s.error || ''}>
+                              <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${lbl ? SYNC_CLS[s.status] : ''}`}>
+                                {lbl}{pct !== null ? ` ${pct}%` : ''}
+                              </span>
+                              {pct !== null && (
+                                <div className="h-1 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                                  <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })()}
                         <button
                           type="button"
                           onClick={() => toggleExpandSync(name)}
@@ -1816,7 +2664,7 @@ export default function Devices() {
                 })}
               </fieldset>
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Dữ liệu trong CDS: ai có quyền xem kho đều đọc và hỏi được. Tệp đã gửi mà không đổi nội dung thì không gửi lại.
+                Trên CDS chỉ thành viên của hồ sơ mới xem được. Tệp đã gửi mà không thay đổi thì không gửi lại.
               </p>
               {syncMsg && <p role="status" className="text-xs font-medium text-ink">{syncMsg}</p>}
               <div className="flex justify-end gap-2 border-t border-line pt-2">
@@ -1934,23 +2782,38 @@ export default function Devices() {
       </dialog>
 
       {/* Dialog xác nhận xoá thiết bị */}
-      <dialog ref={delDlg} onClick={e => e.target === delDlg.current && delDlg.current.close()} className={DLG}>
+      <dialog ref={delDlg} onClick={e => !delBusy && e.target === delDlg.current && delDlg.current.close()} className={DLG}>
         <div className="p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-display text-base font-semibold text-rose-400">
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
+          <div className="flex items-center justify-between border-b border-line pb-3">
+            <h2 className="flex items-center gap-2 font-display text-base font-semibold text-rose-500">
+              <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{L('Xoá thiết bị', 'Delete Device')}</span>
             </h2>
-            <button type="button" onClick={() => delDlg.current?.close()} aria-label={L('Đóng', 'Close')} className={CLOSE}><X className="h-4 w-4" /></button>
+            <button type="button" disabled={delBusy} onClick={() => delDlg.current?.close()} aria-label={L('Đóng', 'Close')} className={CLOSE}><X className="h-4 w-4" /></button>
           </div>
-          <p className="text-sm text-ink leading-relaxed">
-            {L('Xoá thiết bị', 'Delete device')} <strong className="text-white">{deletingDev}</strong> {L('khỏi vụ án', 'from case')} <strong>{caseName}</strong>? {L('Toàn bộ dữ liệu đã trích xuất của thiết bị này sẽ chuyển vào thùng rác.', 'All extracted data for this device will be moved to trash.')}
-          </p>
-          {delErr && <p className="text-xs text-danger">{delErr}</p>}
-          <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={() => delDlg.current?.close()} className={BTN2}>{L('Hủy', 'Cancel')}</button>
-            <button type="button" disabled={delBusy} onClick={confirmDelete} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-500 px-4 text-sm font-medium text-white cursor-pointer disabled:opacity-50">
-              {delBusy ? L('Đang xoá…', 'Deleting…') : L('Xoá thiết bị', 'Delete')}
+          <div className="space-y-3">
+            <p className="text-sm text-ink leading-relaxed">
+              {L('Xoá thiết bị', 'Delete device')}{' '}
+              <span className="inline-block rounded bg-hover px-1.5 py-0.5 font-semibold text-navy">{deletingDev}</span>{' '}
+              {L('khỏi vụ án', 'from case')}{' '}
+              <span className="font-semibold text-navy">{caseName}</span>?
+            </p>
+            <div className="flex items-start gap-2.5 rounded-lg border border-rose-500/25 bg-rose-500/10 p-3 text-xs leading-relaxed text-ink">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" aria-hidden="true" />
+              <span>{L('Xoá vĩnh viễn dữ liệu và tệp đóng gói của thiết bị này.', 'Permanently delete data and packages for this device.')}</span>
+            </div>
+            {delErr && (
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{delErr}</span>
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 border-t border-line pt-3">
+            <button type="button" disabled={delBusy} onClick={() => delDlg.current?.close()} className={BTN2}>{L('Hủy', 'Cancel')}</button>
+            <button type="button" disabled={delBusy} onClick={confirmDelete} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-medium text-white transition-colors hover:bg-rose-500 cursor-pointer disabled:opacity-50">
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>{delBusy ? L('Đang xoá…', 'Deleting…') : L('Xoá vĩnh viễn', 'Delete permanently')}</span>
             </button>
           </div>
         </div>
@@ -2035,6 +2898,8 @@ export default function Devices() {
           })()}
         </div>
       </dialog>
+
+      {caseViews}
 
     </div>
   )

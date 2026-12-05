@@ -3,6 +3,7 @@ import shutil
 import subprocess
 import threading
 import time
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -11,9 +12,9 @@ from pydantic import BaseModel
 
 from data_pipeline.etl import indexer
 
-from ..core.config import DATA, MIN_FREE, UPLOADS, clean_name
+from ..core.config import DATA, MIN_FREE, PACKAGES, UPLOADS, clean_name
 from ..core.db import get_conn
-from ..services import acquisition, android as android_svc, common as dev_common, device_info, ios as ios_svc, usb as usb_svc
+from ..services import acquisition, android as android_svc, common as dev_common, device_info, ios as ios_svc, screen_agent, telegram_qr, usb as usb_svc
 from .deps import audit, to_trash, track_phone
 
 router = APIRouter()
@@ -27,6 +28,7 @@ class DeviceReq(BaseModel):
     name: str
     type: Literal["laptop", "hdd", "phone", "camera", "video", "other"]
     note: str | None = None
+    subject_id: int | None = None
 
 
 class DeviceDelReq(BaseModel):
@@ -78,8 +80,17 @@ def _ensure_device(case: str, device: str, serial: str, dtype: str = "phone") ->
 
 
 def _not_extracted(case: str, device: str) -> None:
+    folder = str(UPLOADS / case / device)
     with get_conn() as c:
-        if c.execute("SELECT 1 FROM files WHERE collection=%s AND device=%s LIMIT 1", (case, device)).fetchone():
+        has_files = c.execute(
+            "SELECT 1 FROM files WHERE collection=%s AND device=%s LIMIT 1",
+            (case, device),
+        ).fetchone()
+        run = c.execute(
+            "SELECT status FROM index_runs WHERE folder=%s ORDER BY id DESC LIMIT 1",
+            (folder,),
+        ).fetchone()
+        if has_files and run and run["status"] == "done":
             raise HTTPException(409, "thiết bị đã trích xuất, không trích xuất lại")
 
 
@@ -169,29 +180,63 @@ def device_estimate(serial: str):
     return est
 
 
+_dev_stats_cache: dict[str, tuple[tuple[int, int], dict, dict]] = {}
+
+
 @router.get("/api/devices")
 def list_devices(case: str):
     with get_conn() as c:
         r = indexer.devices(c, case)
-        sizes = {}
-        app_counts = {}
-        for row in c.execute(
-            """SELECT device, SUM(size) AS sz,
-                      COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/zalo/%%' OR path ILIKE '%%zalo%%') AS zalo,
-                      COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/messenger/%%' OR path ILIKE '%%messenger%%') AS messenger,
-                      COUNT(*) FILTER (WHERE path ILIKE '%%facebook%%' OR path ILIKE '%%katana%%') AS facebook,
-                      COUNT(*) FILTER (WHERE path ILIKE '%%telegram%%') AS telegram,
-                      COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/imessage/%%' OR path ILIKE '%%/_aqf/sms%%' OR path ILIKE '%%sms.db%%') AS sms,
-                      COUNT(*) FILTER (WHERE kind = 'image') AS photo,
-                      COUNT(*) FILTER (WHERE kind = 'video') AS video,
-                      COUNT(*) FILTER (WHERE kind = 'audio') AS audio,
-                      COUNT(*) FILTER (WHERE path ILIKE '%%/_records/cuoc_goi%%' OR path ILIKE '%%/_records/danh_ba%%' OR path ILIKE '%%call_log%%' OR path ILIKE '%%CallHistory%%' OR path ILIKE '%%contacts%%') AS call,
-                      COUNT(*) FILTER (WHERE kind = 'document') AS doc
-               FROM files WHERE collection=%s GROUP BY device""",
-            (case,),
-        ).fetchall():
-            sizes[row["device"]] = row["sz"]
-            app_counts[row["device"]] = {k: int(row[k] or 0) for k in ("zalo", "messenger", "facebook", "telegram", "sms", "photo", "video", "audio", "call", "doc")}
+        sig_row = c.execute("SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM files WHERE collection=%s", (case,)).fetchone()
+        sig = (int(sig_row["n"]), int(sig_row["mx"]))
+        cached = _dev_stats_cache.get(case)
+        if cached and cached[0] == sig:
+            sizes, app_counts = cached[1], cached[2]
+        else:
+            sizes = {}
+            app_counts = {}
+            for row in c.execute(
+                """SELECT device, SUM(size) AS sz,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/zalo/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%zalo%%')) AS zalo,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/messenger/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%messenger%%' OR path ILIKE '%%com.facebook.orca%%'))) AS messenger,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%com.facebook.katana%%' OR path ILIKE '%%/_chat/facebook/%%')) AS facebook,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/telegram/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%telegram%%' OR path ILIKE '%%org.telegram%%'))) AS telegram,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/imessage/%%' OR path ILIKE '%%/_aqf/sms%%' OR path ILIKE '%%sms.db%%') AS sms,
+                          COUNT(*) FILTER (WHERE kind = 'image') AS photo,
+                          COUNT(*) FILTER (WHERE kind = 'video') AS video,
+                          COUNT(*) FILTER (WHERE kind = 'audio') AS audio,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_records/cuoc_goi%%' OR path ILIKE '%%/_records/danh_ba%%' OR path ILIKE '%%call_log%%' OR path ILIKE '%%CallHistory%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%contacts%%')) AS call,
+                          COUNT(*) FILTER (WHERE kind = 'document') AS doc,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/wechat/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%tencent.xin%%' OR path ILIKE '%%com.tencent.mm%%' OR path ILIKE '%%micromessenger%%'))) AS wechat,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/viber/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%viber%%')) AS viber,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/whatsapp/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%whatsapp%%')) AS whatsapp,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%com.instagram%%' OR path ILIKE '%%instagram%%')) AS instagram,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%tiktok%%' OR path ILIKE '%%zhiliaoapp.musically%%')) AS tiktok,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%jp.naver.line%%' OR path ILIKE '%%/line/%%')) AS line,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%/_records/ban_do%%' OR (kind IN ('chat','appdata','document') AND (path ILIKE '%%google.android.apps.maps%%' OR path ILIKE '%%com.apple.Maps%%'))) AS map,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata','document') AND (path ILIKE '%%com.google.android.gm%%' OR path ILIKE '%%com.apple.mobilemail%%' OR path ILIKE '%%.eml' OR path ILIKE '%%.mbox')) AS email,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%com.android.chrome%%' OR path ILIKE '%%com.apple.mobilesafari%%' OR path ILIKE '%%History.db%%')) AS browser,
+                          COUNT(*) FILTER (WHERE kind = 'archive') AS archive,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%youtube%%') AS youtube,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%twitter%%' OR path ILIKE '%%com.twitter%%')) AS x,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%snapchat%%') AS snapchat,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%threads%%') AS threads,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%skype%%' OR path ILIKE '%%teams%%')) AS skype,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata','document') AND (path ILIKE '%%notes%%' OR path ILIKE '%%NoteStore%%')) AS notes,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%calendar%%') AS calendar,
+                          COUNT(*) FILTER (WHERE path ILIKE '%%wifi%%' OR path ILIKE '%%/_records/wifi%%') AS wifi,
+                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%wallet%%' OR path ILIKE '%%banking%%' OR path ILIKE '%%momo%%')) AS wallet,
+                          COUNT(*) FILTER (WHERE kind = 'setting' OR path ILIKE '%%.apk') AS apk
+                   FROM files WHERE collection=%s GROUP BY device""",
+                (case,),
+            ).fetchall():
+                sizes[row["device"]] = row["sz"]
+                app_counts[row["device"]] = {k: int(row[k] or 0) for k in (
+                    "zalo", "messenger", "facebook", "telegram", "sms", "photo", "video", "audio", "call", "doc",
+                    "wechat", "viber", "whatsapp", "instagram", "tiktok", "line", "map", "email", "browser", "archive",
+                    "youtube", "x", "snapchat", "threads", "skype", "notes", "calendar", "wifi", "wallet", "apk",
+                )}
+            _dev_stats_cache[case] = (sig, sizes, app_counts)
         for d in r["items"]:
             src = UPLOADS / case / d["name"]
             pkg = c.execute(
@@ -203,16 +248,22 @@ def list_devices(case: str):
                 (str(src),),
             ).fetchone()
             finished = bool(run and run["status"] == "done")
+            raw_count, raw_size = (0, 0)
+            if not finished:
+                key = (str(src), pkg.get("sha256"))
+                if key not in _raw_cache:
+                    _raw_cache[key] = dev_common.tree(src) if src.is_dir() else (0, 0)
+                raw_count, raw_size = _raw_cache[key]
+            # Thu hỏng ngay từ đầu (iPhone chưa bấm Tin cậy/chưa nhập mật mã): chỉ có _ios_info.txt -> vẫn là máy mới, không phải "thu dở"
+            nothing = not finished and not pkg and (d["count"] or 0) <= 1 and src.is_dir() and not any(
+                f.is_file() and f.name != "_ios_info.txt" for f in src.rglob("*"))
             d.update(
                 image_id=pkg.get("id"), image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
-                stage=("done" if finished else "partial") if d["count"] else "imaged" if pkg else "new",
+                stage="new" if nothing else ("done" if finished else "partial") if d["count"] else ("imaged" if pkg else ("partial" if raw_count else "new")),
                 size=sizes.get(d["name"]) or 0, app_counts=app_counts.get(d["name"], {}), info=device_info.dev_info(src), index_run=dict(run) if run else None,
             )
             if not finished:
-                key = (str(src), d["image_sha256"])
-                if key not in _raw_cache:
-                    _raw_cache[key] = dev_common.tree(src) if src.is_dir() else (0, 0)
-                d["raw_count"], d["raw_size"] = _raw_cache[key]
+                d["raw_count"], d["raw_size"] = raw_count, raw_size
     return r
 
 
@@ -226,10 +277,11 @@ def create_device(req: DeviceReq):
         if not any(item["name"] == req.case for item in indexer.cases(c)):
             raise HTTPException(404, "không có vụ án")
         c.execute(
-            "INSERT INTO devices(case_name, name, type, note, created_at) VALUES (%s, %s, %s, %s, %s) "
+            "INSERT INTO devices(case_name, name, type, note, subject_id, created_at) VALUES (%s, %s, %s, %s, %s, %s) "
             "ON CONFLICT (case_name, name) DO UPDATE SET type=EXCLUDED.type, "
-            "note=COALESCE(EXCLUDED.note, devices.note)",
-            (req.case, name, req.type, note, indexer.now()),
+            "note=COALESCE(EXCLUDED.note, devices.note), "
+            "subject_id=COALESCE(EXCLUDED.subject_id, devices.subject_id)",
+            (req.case, name, req.type, note, req.subject_id, indexer.now()),
         )
         audit(c, "device.create", f"{req.case}/{name}", req.type)
         return next(d for d in indexer.devices(c, req.case)["items"] if d["name"] == name)
@@ -240,15 +292,42 @@ def delete_device(req: DeviceDelReq):
     with acquisition.scan_lock:
         if acquisition.is_scan_running() or any(s["running"] for s in dev_common.all_states().values()):
             raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
+        src = UPLOADS / req.case / req.name
+        old_dir = DATA / ".old" / req.case / req.name
         with get_conn() as c:
             if req.name not in [d["name"] for d in indexer.devices(c, req.case)["items"]]:
                 raise HTTPException(404, "không có thiết bị")
             key = (req.case, req.name)
-            rows = c.execute("SELECT path, thumb FROM files WHERE collection=%s AND device=%s", key).fetchall()
+            rows = c.execute("SELECT thumb FROM files WHERE collection=%s AND device=%s", key).fetchall()
+            pkgs = c.execute("SELECT name FROM packages WHERE case_name=%s AND source=%s", (req.case, str(src))).fetchall()
             c.execute("DELETE FROM files WHERE collection=%s AND device=%s", key)
+            c.execute("DELETE FROM packages WHERE case_name=%s AND source=%s", (req.case, str(src)))
+            c.execute("DELETE FROM syncs WHERE case_name=%s AND device=%s", key)
+            c.execute("DELETE FROM cds_docs WHERE case_name=%s AND device=%s", key)
+            c.execute("DELETE FROM sessions WHERE case_name=%s AND device=%s", key)
+            c.execute("DELETE FROM index_runs WHERE folder=%s", (str(src),))
             c.execute("DELETE FROM devices WHERE case_name=%s AND name=%s", key)
             audit(c, "device.delete", f"{req.case}/{req.name}")
-    return to_trash([(r["path"], r["thumb"]) for r in rows])
+
+        def _cleanup_files():
+            for r in rows:
+                if r["thumb"]:
+                    Path(r["thumb"]).unlink(missing_ok=True)
+            for pkg in pkgs:
+                tar_p = PACKAGES / pkg["name"]
+                tar_p.unlink(missing_ok=True)
+                tar_p.with_suffix(".manifest.json").unlink(missing_ok=True)
+            if src.exists():
+                shutil.rmtree(src, ignore_errors=True)
+            if old_dir.exists():
+                shutil.rmtree(old_dir, ignore_errors=True)
+
+        threading.Thread(target=_cleanup_files, daemon=True).start()
+        for k in [k for k in _raw_cache if k[0] == str(src)]:
+            _raw_cache.pop(k, None)
+        with dev_common.lock:
+            dev_common.STATES.pop(f"{req.case}\n{req.name}", None)
+    return {"deleted": len(rows), "trashed": 0}
 
 
 @router.post("/api/devices/rename")
@@ -305,6 +384,8 @@ def device_image(req: DeviceActionReq):
         raise HTTPException(507, f"ổ dữ liệu không đủ chỗ (cần {need / 2**30:.0f} GB trống)")
     _ensure_device(case, device, serial, "hdd" if disk else "phone")
     dest = UPLOADS / case / device
+    for k in [k for k in _raw_cache if k[0] == str(dest)]:
+        _raw_cache.pop(k, None)
     dev_common.claim(case, device, serial)
     threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest), daemon=True).start()
     with get_conn() as c:
@@ -318,16 +399,38 @@ def device_extract(req: DeviceActionReq):
     dest = UPLOADS / case / device
     if not dest.is_dir():
         raise HTTPException(400, "chưa đóng image cho thiết bị này")
+    for k in [k for k in _raw_cache if k[0] == str(dest)]:
+        _raw_cache.pop(k, None)
+    partial_acq = (dest / "_ios_backup").is_dir() and not any((dest / "_ios_backup").glob("*/Manifest.db"))
     dev_common.claim(case, device)
-    threading.Thread(target=acquisition.extract_worker, args=(case, device, dest), daemon=True).start()
+    threading.Thread(target=acquisition.extract_worker, args=(case, device, dest, partial_acq), daemon=True).start()
     with get_conn() as c:
         audit(c, "device.extract", f"{case}/{device}")
     return {"status": "started"}
 
 
+
+
+@router.post("/api/device/package")
+def device_package(req: DeviceActionReq):
+    case, device = clean_name(req.case), clean_name(req.device)
+    dest = UPLOADS / case / device
+    if not dest.is_dir():
+        raise HTTPException(400, "chưa có dữ liệu thiết bị để đóng gói")
+    dev_common.claim(case, device)
+    threading.Thread(target=acquisition.package_worker, args=(case, device, dest), daemon=True).start()
+    with get_conn() as c:
+        audit(c, "device.package", f"{case}/{device}")
+    return {"status": "started"}
+
 @router.get("/api/device/status")
 def device_status():
-    return {"items": list(dev_common.all_states().values())}
+    items = []
+    for s in dev_common.all_states().values():
+        d = dict(s)
+        d["screen_apps"] = screen_agent.app_states_for(d.get("serial"))
+        items.append(d)
+    return {"items": items}
 
 
 @router.post("/api/pull")
@@ -361,3 +464,77 @@ def pull_status():
     if s["phase"] == "index":
         s["index"] = indexer.last_run() or {"status": "idle"}
     return s
+
+
+class ScreenAgentReq(BaseModel):
+    case: str
+    device: str
+    serial: str | None = None
+    app: str = ""
+    direction: Literal["up", "down"] = "up"
+    max_steps: int = 30
+
+
+@router.post("/api/device/screen-agent/start")
+def screen_agent_start(req: ScreenAgentReq):
+    case, device = clean_name(req.case), clean_name(req.device)
+    serial = _resolve_serial(req.serial)
+    _ensure_device(case, device, serial, "phone")
+    dest = UPLOADS / case / device
+    dest.mkdir(parents=True, exist_ok=True)
+    steps = max(1, min(int(req.max_steps), 200))
+    try:
+        st = screen_agent.start(serial, case, device, dest, req.app.strip(), req.direction, steps)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from e
+    with get_conn() as c:
+        audit(c, "device.screen_agent", f"{case}/{device} app={req.app or 'current'} dir={req.direction}")
+    return st
+
+
+@router.post("/api/device/screen-agent/stop")
+def screen_agent_stop():
+    return screen_agent.stop()
+
+
+@router.get("/api/device/screen-agent/status")
+def screen_agent_status():
+    return screen_agent.status()
+
+
+
+class TelegramQrStartReq(BaseModel):
+    case: str
+    device: str
+    api_id: int | None = None
+    api_hash: str | None = None
+
+
+class TelegramQrPwReq(BaseModel):
+    password: str
+
+
+@router.post("/api/telegram/qr/start")
+def telegram_qr_start(req: TelegramQrStartReq):
+    _ensure_device(req.case, req.device)
+    try:
+        st = telegram_qr.start_qr(req.case, req.device, req.api_id, req.api_hash)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    audit("telegram_qr_start", f"{req.case}/{req.device}")
+    return st
+
+
+@router.post("/api/telegram/qr/password")
+def telegram_qr_password(req: TelegramQrPwReq):
+    return telegram_qr.submit_password(req.password)
+
+
+@router.get("/api/telegram/qr/status")
+def telegram_qr_status():
+    return telegram_qr.get_status()
+
+
+@router.post("/api/telegram/qr/cancel")
+def telegram_qr_cancel():
+    return telegram_qr.cancel_qr()

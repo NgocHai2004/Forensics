@@ -26,6 +26,19 @@ _WX_TYPE = {
 }
 
 
+def udid_for(serial: str) -> str:
+    """Trả về UDID chuẩn có dấu gạch nối từ idevice_id -l nếu khớp serial không gạch nối."""
+    try:
+        out = subprocess.run(["idevice_id", "-l"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return serial
+    tgt = serial.upper().replace("-", "")
+    for s in out.split():
+        if tgt and tgt in s.upper().replace("-", ""):
+            return s.strip()
+    return serial
+
+
 def is_ios(serial: str) -> bool:
     """Thiết bị có phải iPhone/iPad (có trong idevice_id - libimobiledevice)."""
     try:
@@ -38,14 +51,14 @@ def is_ios(serial: str) -> bool:
 
 def product_type(serial: str) -> str:
     return subprocess.run(
-        ["ideviceinfo", "-u", serial, "-k", "ProductType"],
+        ["ideviceinfo", "-u", udid_for(serial), "-k", "ProductType"],
         capture_output=True, text=True, timeout=30,
     ).stdout.strip()
 
 
 def estimate_ios(serial: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["ideviceinfo", "-u", serial, "-q", "com.apple.disk_usage"],
+        ["ideviceinfo", "-u", udid_for(serial), "-q", "com.apple.disk_usage"],
         capture_output=True, text=True, timeout=600,
     )
 
@@ -68,16 +81,30 @@ def ios_fresh(dest: Path) -> None:
 
 
 def _idb(serial: str, *args: str, timeout: int = 180) -> subprocess.CompletedProcess:
-    return subprocess.run(["idevicebackup2", "-u", serial, *args], capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(["idevicebackup2", "-u", udid_for(serial), *args], capture_output=True, text=True, timeout=timeout)
 
 
 def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, int]:
     """iPhone: iTunes backup đầy đủ qua idevicebackup2 (không jailbreak, không xoá gì trên máy).
     Bật mã hoá backup tạm thời để có thêm Keychain/Safari/Health, backup xong tắt lại; mật khẩu ghi vào biên bản phiên.
     Kèm crash report (-k: giữ nguyên bản trên máy)."""
-    ios_fresh(dest)
+    serial = udid_for(serial)
     bd = dest / "_ios_backup"
+    has_complete = any(bd.glob("*/Manifest.db")) and any(bd.glob("*/Manifest.plist"))
+    if bd.is_dir() and any(bd.iterdir()):
+        # idevicebackup2 chỉ resume/incremental được khi đã có Manifest.db + Manifest.plist;
+        # bản dở chưa có Manifest thì chuyển sang .old giữ làm chứng cứ rồi backup --full mới.
+        ios_fresh(dest)
     bd.mkdir(parents=True, exist_ok=True)
+    partial_dir = dest / "_ios_partial"
+    if partial_dir.exists():
+        shutil.rmtree(partial_dir, ignore_errors=True)
+    try:
+        info = subprocess.run(["ideviceinfo", "-u", serial], capture_output=True, text=True, timeout=30).stdout
+        if info:
+            (dest / "_ios_info.txt").write_text(info, encoding="utf-8")
+    except (OSError, subprocess.SubprocessError):
+        pass
     pw = None
     will = subprocess.run(["ideviceinfo", "-u", serial, "-q", "com.apple.mobile.backup", "-k", "WillEncrypt"],
                           capture_output=True, text=True, timeout=30).stdout.strip()
@@ -89,19 +116,62 @@ def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, i
             with get_conn() as conn:
                 conn.execute("UPDATE sessions SET backup_password=%s, backup_encryption='on' WHERE id=%s", (pw, sess_id))
         st.update(phase="pull", log="Bật mã hoá backup tạm thời — nhập mật mã khoá màn hình trên iPhone nếu máy hỏi…")
-        if _idb(serial, "encryption", "on", pw, str(bd)).returncode:
+        try:
+            enc = _idb(serial, "encryption", "on", pw, str(bd))
+        except subprocess.TimeoutExpired:
+            # Giữ mật khẩu trong biên bản phiên: lỡ chủ máy nhập mật mã muộn thì vẫn tắt lại được.
+            if sess_id is not None:
+                with get_conn() as conn:
+                    conn.execute("UPDATE sessions SET backup_encryption='timeout' WHERE id=%s", (sess_id,))
+            raise RuntimeError("iPhone chưa xác nhận bật mã hoá backup sau 3 phút — mở khoá máy, nhập mật mã khi iPhone hỏi rồi bấm thu thập lại") from None
+        if enc.returncode:
             pw = None
             if sess_id is not None:
                 with get_conn() as conn:
                     conn.execute("UPDATE sessions SET backup_password=NULL, backup_encryption='failed' WHERE id=%s", (sess_id,))
     try:
-        st.update(phase="pull", log="Đang backup iPhone (giữ màn hình mở khoá, đã tin tưởng máy này)…", pct=0, files=0, bytes=0)
-        has_prev = any(bd.glob("*/Manifest.db"))
+        est_b = int(st.get("total_bytes") or 0)
+        if est_b <= 0:
+            try:
+                du_r = estimate_ios(serial)
+                kv = dict(l.split(": ", 1) for l in (du_r.stdout or "").splitlines() if ": " in l)
+                cap, free = kv.get("TotalDataCapacity", ""), kv.get("TotalDataAvailable", "")
+                if cap.isdigit() and free.isdigit():
+                    est_b = max(0, int(cap) - int(free))
+            except Exception:
+                pass
+        st.update(phase="pull", total_bytes=est_b, log="Đang backup iPhone (giữ màn hình mở khoá, đã tin tưởng máy này)…", pct=0, files=0, bytes=0)
+        has_prev = any(bd.glob("*/Manifest.db")) and any(bd.glob("*/Manifest.plist"))
         cmd_ios = ["idevicebackup2", "-u", serial, "backup", *([] if has_prev else ["--full"]), str(bd)]
-        r = subprocess.run(cmd_ios, capture_output=True, text=True, timeout=9000)
-        tail = " ".join((r.stdout or "").strip().splitlines()[-12:]) or (r.stderr or "")[:200]
-        if r.returncode:
-            raise RuntimeError(f"idevicebackup2 lỗi ({r.returncode}): {tail}")
+        log_path = dest / "_ios_backup.log"
+        with log_path.open("w+", encoding="utf-8", errors="replace") as lf:
+            proc = subprocess.Popen(cmd_ios, stdout=lf, stderr=subprocess.STDOUT, text=True)
+            t_start = time.monotonic()
+            while proc.poll() is None:
+                if time.monotonic() - t_start > 9000:
+                    proc.kill()
+                    raise RuntimeError("idevicebackup2 quá thời gian chờ")
+                cur_f, cur_b = 0, 0
+                try:
+                    for fp in bd.rglob("*"):
+                        if fp.is_file():
+                            cur_f += 1
+                            cur_b += fp.stat().st_size
+                except OSError:
+                    pass
+                pct = min(99, int(cur_b * 100 / est_b)) if est_b > 0 else min(95, cur_f // 500)
+                st.update(
+                    phase="pull",
+                    files=cur_f,
+                    bytes=cur_b,
+                    total_bytes=est_b,
+                    pct=pct,
+                    log=f"Đang backup iPhone: {cur_f:,} tệp ({cur_b / (1024 ** 3):.2f}" + (f" / {est_b / (1024 ** 3):.2f} GB)…" if est_b > 0 else " GB)…"),
+                )
+                time.sleep(1.5)
+        tail = " ".join(log_path.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-12:])[:240]
+        if proc.returncode:
+            raise RuntimeError(f"idevicebackup2 lỗi ({proc.returncode}): {tail}")
     finally:
         if pw:  # trả máy về như cũ
             off = _idb(serial, "encryption", "off", pw, str(bd))
@@ -125,11 +195,78 @@ def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, i
     return n, s
 
 
+def _guess_ext(head: bytes) -> str | None:
+    if head.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if head.startswith((b"GIF87a", b"GIF89a")):
+        return ".gif"
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return ".webp"
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if brand in (b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1"):
+            return ".heic"
+        return ".mov" if brand == b"qt  " else ".mp4"
+    if head.startswith(b"%PDF-"):
+        return ".pdf"
+    if head.startswith(b"SQLite format 3\x00"):
+        return ".sqlite"
+    if head.startswith((b"bplist00", b"<?xml")):
+        return ".plist"
+    return None
+
+
+def reconstruct_partial_ios(dest: Path) -> int:
+    """Khi backup iOS bị ngắt giữa chừng (chưa có Manifest.db), nhận diện tệp theo magic bytes
+    và hardlink sang _ios_partial/<ext>/ để vẫn xem được ảnh, video, PDF, dữ liệu đã kéo."""
+    bd = dest / "_ios_backup"
+    if not bd.is_dir():
+        return 0
+    out = dest / "_ios_partial"
+    n = 0
+    for root in bd.iterdir():
+        if not root.is_dir():
+            continue
+        for sub in root.iterdir():
+            if not sub.is_dir() or len(sub.name) != 2:
+                continue
+            for src in sub.iterdir():
+                if not src.is_file():
+                    continue
+                try:
+                    with src.open("rb") as f:
+                        ext = _guess_ext(f.read(16))
+                except OSError:
+                    continue
+                if not ext:
+                    continue
+                tgt = out / ext.lstrip(".") / f"{src.name}{ext}"
+                try:
+                    tgt.parent.mkdir(parents=True, exist_ok=True)
+                    if not tgt.exists():
+                        try:
+                            os.link(src, tgt)
+                        except OSError:
+                            shutil.copy2(src, tgt)
+                    n += 1
+                except OSError:
+                    pass
+    return n
+
+
 def reconstruct_files(dest: Path, case: str, device: str) -> int:
     """Backup iPhone lưu file theo hash: dựng lại cây _ios_files/<domain>/<relativePath> để index có tên thật.
     Backup thường -> hardlink (không tốn chỗ, giữ mtime); backup mã hoá -> giải mã bằng mật khẩu trong biên bản phiên."""
     out, n = dest / "_ios_files", 0
-    for man in (dest / "_ios_backup").glob("*/Manifest.db"):
+    manifests = list((dest / "_ios_backup").glob("*/Manifest.db"))
+    if not manifests:
+        return reconstruct_partial_ios(dest)
+    partial_dir = dest / "_ios_partial"
+    if partial_dir.exists():
+        shutil.rmtree(partial_dir, ignore_errors=True)
+    for man in manifests:
         root = man.parent
         if plistlib.loads((root / "Manifest.plist").read_bytes()).get("IsEncrypted"):
             with get_conn() as conn:
