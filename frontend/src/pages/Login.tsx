@@ -92,7 +92,6 @@ export default function Login() {
           >
             <option value="dark">{isVi ? 'Tối' : 'Dark'}</option>
             <option value="light">{isVi ? 'Sáng' : 'Light'}</option>
-            <option value="normal">{isVi ? 'Thường' : 'Normal'}</option>
           </select>
         </div>
 

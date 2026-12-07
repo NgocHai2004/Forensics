@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 
 const KEY = 'mf_lang'
 const THEME_KEY = 'mf_theme'
-export type Theme = 'dark' | 'light' | 'normal'
+export type Theme = 'dark' | 'light'
 
 // từ khoá EN -> VI, chỉ cho các chuỗi GIAO DIỆN (label/button/tab/header). Dữ liệu (tên file, tên vụ) không dịch.
 const VI: Record<string, string> = {
@@ -135,7 +135,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   })
   const [privacy, setPrivacy] = useState(false)
   const [theme, setThemeState] = useState<Theme>(() => {
-    try { const v = localStorage.getItem(THEME_KEY); return v === 'light' || v === 'normal' ? v : 'dark' } catch { return 'dark' }
+    try { return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark' } catch { return 'dark' }
   })
   const set = (l: string) => { setLang(l); try { localStorage.setItem(KEY, l) } catch {} }
   const setTheme = (m: Theme) => { setThemeState(m); try { localStorage.setItem(THEME_KEY, m) } catch {} }

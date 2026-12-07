@@ -590,3 +590,31 @@
   background-color: #ffffff;
   color: #15110a;
 }
+
+/* === TÔNG TỐI CHO CÁC MÀU KEM/VÀNG CỨNG (map, thanh tiêu đề cột, viền) === */
+/* Bản đồ mở trong CaseShell dùng .app-bg chứ không phải .case-hud: cùng bộ chuyển đổi màu */
+.app-bg .bg-white { background-color: rgb(10 8 4 / 0.82); }
+.app-bg .bg-\[\#f6f2ea\],
+.app-bg .bg-\[\#fbf8f2\],
+.app-bg .bg-\[\#fffdf8\] { background-color: rgb(10 8 4 / 0.72); color: #f5ecd8; }
+.app-bg .bg-\[\#f1ece1\] { background-color: rgb(16 12 6 / 0.94); color: #f5ecd8; }
+.app-bg .bg-slate-50 { background-color: rgb(255 255 255 / 0.06); }
+.app-bg .bg-rose-50\/70 { background-color: rgb(224 180 76 / 0.10); }
+.app-bg .border-\[\#e2d9c6\] { border-color: rgb(224 180 76 / 0.22); }
+.app-bg .border-slate-200,
+.app-bg .border-slate-300 { border-color: rgb(224 180 76 / 0.20); }
+.app-bg .text-\[\#15110a\],
+.app-bg .text-\[\#1c2d42\],
+.app-bg .text-slate-700,
+.app-bg .text-slate-800 { color: #f1f5f9; }
+.app-bg .text-slate-500,
+.app-bg .text-slate-600 { color: #bba982; }
+
+.case-hud .bg-\[\#f6f2ea\],
+.case-hud .bg-\[\#fbf8f2\],
+.case-hud .bg-\[\#fffdf8\] { background-color: rgb(10 8 4 / 0.72); color: #f5ecd8; }
+.case-hud .border-\[\#e2d9c6\] { border-color: rgb(224 180 76 / 0.22); }
+.case-hud .bg-\[\#f1ece1\] { background-color: rgb(16 12 6 / 0.94); color: #f5ecd8; }
+.case-hud .text-\[\#15110a\],
+.case-hud .text-\[\#1c2d42\] { color: #f1f5f9; }
+.case-hud .bg-white { background-color: rgb(10 8 4 / 0.82); }

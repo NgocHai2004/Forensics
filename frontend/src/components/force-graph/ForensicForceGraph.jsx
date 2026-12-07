@@ -57,7 +57,7 @@ const dayKey = (t) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-export default function ForensicForceGraph({ caseName, lang = 'vi', onClose }) {
+export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, theme = 'normal' }) {
   const en = lang === 'en';
   const L = (vi, enStr) => (en ? enStr : vi);
   const [dataset, setDataset] = useState(null);
@@ -322,7 +322,7 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose }) {
   return (
     <div className="fg-root">
     <div
-      className={dragOver ? 'app vr drag' : 'app vr'}
+      className={`app vr ${theme === 'dark' ? 'vr-dark' : ''}${dragOver ? ' drag' : ''}`}
       onDragOver={(e) => {
         e.preventDefault();
         setDragOver(true);

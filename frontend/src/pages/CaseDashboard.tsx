@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, ChartNoAxesColumn, Database, FileText, FolderPlus, FolderSearch, HardDrive, Image, LogOut, Music, Pencil, Search, Smartphone, Trash2, Users, Video, X } from 'lucide-react'
+import { Briefcase, ChartNoAxesColumn, Database, FileText, FolderPlus, HardDrive, Image, LogOut, Music, Pencil, Search, Smartphone, Trash2, Users, Video, X } from 'lucide-react'
 import { api, ApiError, fmtSize } from '../api'
 import type { Case, Kind } from '../api'
 import { getUser, logout } from '../auth'
@@ -401,8 +401,8 @@ export default function CaseDashboard() {
                       onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}`)}
                       className="flex-1 h-8 rounded-lg bg-[#8f6a1f] hover:bg-[#77581a] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                     >
-                      <FolderSearch size={13} />
-                      <span>{L('Điều tra', 'Investigate')}</span>
+                      <ChartNoAxesColumn size={13} />
+                      <span>{L('Phân tích', 'Analyze')}</span>
                     </button>
                   </div>
                 </div>

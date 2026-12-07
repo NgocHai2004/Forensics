@@ -946,7 +946,7 @@ export default function Devices() {
             onClick={(e) => e.stopPropagation()}
           >
             <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-300">Đang tải đồ thị quan hệ…</div>}>
-              <ForensicForceGraph caseName={caseName} lang={lang} onClose={railView ? undefined : closeGraph} />
+              <ForensicForceGraph caseName={caseName} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />
             </Suspense>
           </div>
         </div>
