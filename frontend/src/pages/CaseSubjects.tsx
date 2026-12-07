@@ -263,6 +263,9 @@ export default function CaseSubjects() {
       ? 'bg-white/95 border-slate-200 text-slate-800'
       : 'bg-card border-line text-ink'
 
+  // hàng tiêu đề cột giống trang Chứng cứ
+  const hdrCls = !isDark && !isLightHud ? 'bg-[#f1ece1] border-[#e2d9c6]' : 'border-current/10'
+
   const renderDeviceCard = (d: Device) => {
     const st = stageLabel(d)
     // % hoàn thành giống trang Thu thập: xong/đã đóng gói = 100, dở dang = tệp đã trích / tệp thô đã thu (tối đa 99)
@@ -436,12 +439,13 @@ export default function CaseSubjects() {
 
   return (
     <CaseShell caseName={caseName} active={showSubjects ? 'subjects' : undefined} onSubjects={() => setShowSubjects(v => !v)}>
+      <div className={`flex-1 min-w-0 min-h-0 flex flex-col lg:flex-row rounded-xl border overflow-hidden ${panelCls}`}>
         {showSubjects && (
-        <aside className={`w-full lg:w-56 xl:w-60 shrink-0 rounded-xl border flex flex-col min-h-0 ${panelCls}`}>
-          <div className="shrink-0 flex items-center justify-between px-2.5 py-2 border-b border-current/10">
+        <aside className={`w-full lg:w-56 xl:w-60 shrink-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r ${isDark || isLightHud ? "border-current/10" : "border-[#e2d9c6]"}`}>
+          <div className={`shrink-0 h-9 flex items-center justify-between px-3 border-b ${hdrCls}`}>
             <div className="flex items-center gap-2">
               <Users size={15} className="text-amber-500" />
-              <h2 className="text-xs font-bold uppercase tracking-wider">{L('Đối tượng', 'Subjects')}</h2>
+              <h2 className="font-sans text-xs font-semibold">{L('Đối tượng', 'Subjects')}</h2>
               <span className="rounded-full bg-current/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
                 {subjects.length}
               </span>
@@ -562,8 +566,8 @@ export default function CaseSubjects() {
         </aside>
         )}
 
-        <section className={`flex-1 min-w-0 rounded-xl border flex flex-col min-h-0 ${panelCls}`}>
-          <div className="shrink-0 px-3 py-2 border-b border-current/10 flex items-center justify-between gap-2">
+        <section className="flex-1 min-w-0 flex flex-col min-h-0">
+          <div className={`shrink-0 h-9 px-3 border-b flex items-center justify-between gap-2 ${hdrCls}`}>
             <div className="relative flex-1 max-w-xs">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
               <input
@@ -654,6 +658,7 @@ export default function CaseSubjects() {
             )}
           </div>
         </section>
+      </div>
 
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>

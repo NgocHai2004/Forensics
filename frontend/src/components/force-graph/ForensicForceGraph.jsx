@@ -334,45 +334,61 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose }) {
         loadFile(e.dataTransfer.files?.[0]);
       }}
     >
-      {/* ---------- thanh icon bên trái ---------- */}
-      <nav className="rail">
-        <span className="rail-logo"><Icon name="shield" size={22} /></span>
-        <button className={!showLeft && !showTimeline ? 'rail-btn on' : 'rail-btn'} title={L("Sơ đồ quan hệ", "Relationship Graph")} onClick={() => { setShowLeft(false); setShowTimeline(false); graphRef.current?.zoomToFit(); }}><Icon name="graph" /></button>
-        <button className={showLeft && leftTab === 'filter' ? 'rail-btn on' : 'rail-btn'} title={L("Bộ lọc", "Filters")} onClick={() => openLeft('filter')}><Icon name="filter" /></button>
-        <button className={showLeft && leftTab === 'cluster' ? 'rail-btn on' : 'rail-btn'} title={L("Phân cụm & liên kết chéo", "Clusters & Cross-Links")} onClick={() => openLeft('cluster')}><Icon name="share" /></button>
-        <button className={showTimeline ? 'rail-btn on' : 'rail-btn'} title={L("Dòng thời gian", "Timeline")} onClick={() => setShowTimeline((v) => !v)}><Icon name="clock" /></button>
-        <button className={showRight ? 'rail-btn on' : 'rail-btn'} title={L("Chi tiết", "Details")} onClick={() => setShowRight((v) => !v)}><Icon name="user" /></button>
-
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            loadFile(e.target.files?.[0]);
-            e.target.value = '';
-          }}
-        />
-      </nav>
 
       <div className="main">
         {/* ---------- thanh trên ---------- */}
         <header className="vbar">
-          <div className="vbrand"><Icon name="shield" size={16} /> {L("Đồ thị quan hệ", "Relationship Graph")}</div>
           <div className="vtitle">
             <b>{L("Sơ đồ quan hệ", "Relationship Graph")}</b>
             {dataset?.caseInfo?.id && <span className="muted">{dataset.caseInfo.id}</span>}
             <span className="muted">{now.toLocaleDateString(en ? 'en-US' : 'vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
             <span className="vclock">{now.toLocaleTimeString(en ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
           </div>
+          {dataset && (
+            <div className="vstats">
+              <span className="ready"><i /> {dataset.caseInfo?.status ?? L('Sẵn sàng', 'Ready')}</span>
+              <span><b>{graphData.nodes.length}</b> {L("Thực thể", "Entities")}</span>
+              <span><b>{graphData.links.length}</b> {L("Liên kết", "Links")}</span>
+              <span><b>{dataset.crossNodes.length}</b> {L("Liên kết chéo", "Cross-Links")}</span>
+              <span><b>{clusterNodes.length}</b> {L("Cụm", "Clusters")}</span>
+            </div>
+          )}
+          <form className="vsearch" onSubmit={(e) => { e.preventDefault(); if (results[0]) pickResult(results[0]); }}>
+            {results.length > 0 && (
+              <ul className="results">
+                {results.map((n) => (
+                  <li key={n.id} onClick={() => pickResult(n)}>
+                    <Avatar node={n} size={26} />
+                    <span className="grow">{n.name}</span>
+                    <span className="muted small">{n.code}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <input placeholder={L("Tra cứu tên, mã, số điện thoại…", "Search name, code, phone…")} value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button className="icon-btn" title={L("Tìm", "Search")}><Icon name="send" size={16} /></button>
+          </form>
           <div className="vright">
             <button className="icon-btn" title={dataset?.warnings.length ? `${dataset.warnings.length} cảnh báo dữ liệu` : 'Không có cảnh báo'} onClick={() => setShowWarnings((v) => !v)}>
               <Icon name="bell" size={18} />
               {dataset?.warnings.length > 0 && <i className="badge-dot">{dataset.warnings.length}</i>}
             </button>
-            <button className={showLeft ? 'icon-btn on' : 'icon-btn'} title={L("Panel trái", "Left panel")} onClick={() => setShowLeft((v) => !v)}><Icon name="panelLeft" size={18} /></button>
-            <button className={showRight ? 'icon-btn on' : 'icon-btn'} title={L("Panel phải", "Right panel")} onClick={() => setShowRight((v) => !v)}><Icon name="panelRight" size={18} /></button>
+            <button className={!showLeft && !showTimeline ? 'icon-btn on' : 'icon-btn'} title={L("Toàn cảnh", "Fit graph")} onClick={() => { setShowLeft(false); setShowTimeline(false); graphRef.current?.zoomToFit(); }}><Icon name="graph" size={17} /></button>
+            <button className={showLeft && leftTab === 'filter' ? 'icon-btn on' : 'icon-btn'} title={L("Bộ lọc", "Filters")} onClick={() => openLeft('filter')}><Icon name="filter" size={17} /></button>
+            <button className={showLeft && leftTab === 'cluster' ? 'icon-btn on' : 'icon-btn'} title={L("Phân cụm & liên kết chéo", "Clusters & Cross-Links")} onClick={() => openLeft('cluster')}><Icon name="share" size={17} /></button>
+            <button className={showTimeline ? 'icon-btn on' : 'icon-btn'} title={L("Dòng thời gian", "Timeline")} onClick={() => setShowTimeline((v) => !v)}><Icon name="clock" size={17} /></button>
+            <button className={showRight ? 'icon-btn on' : 'icon-btn'} title={L("Chi tiết", "Details")} onClick={() => setShowRight((v) => !v)}><Icon name="user" size={17} /></button>
             <button className="icon-btn" title={L("Nạp lại đồ thị vụ án", "Reload case graph")} onClick={reloadCase}><Icon name="refresh" size={17} /></button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                loadFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
             {onClose && (
               <button className="icon-btn" title={L("Đóng đồ thị", "Close graph")} onClick={onClose} style={{ color: '#f87171', fontWeight: 700, fontSize: 18 }}>×</button>
             )}
@@ -583,19 +599,6 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose }) {
             </aside>
           )}
 
-          {/* ---------- trạng thái + số liệu ---------- */}
-          {dataset && (
-            <div className={showTimeline ? 'status-dock up' : 'status-dock'}>
-              <span className="ready"><i /> {dataset.caseInfo?.status ?? L('Sẵn sàng', 'Ready')}</span>
-              <div className="stats">
-                <div><b>{graphData.nodes.length}</b><span>{L("Thực thể", "Entities")}</span></div>
-                <div><b>{graphData.links.length}</b><span>{L("Liên kết", "Links")}</span></div>
-                <div><b>{dataset.crossNodes.length}</b><span>{L("Liên kết chéo", "Cross-Links")}</span></div>
-                <div><b>{clusterNodes.length}</b><span>{L("Cụm", "Clusters")}</span></div>
-              </div>
-            </div>
-          )}
-
           {showTimeline && dataset && (
             <div className="tl-drawer">
               <Timeline
@@ -638,22 +641,6 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose }) {
             {!dataset && !error && <div className="loading">{L("Đang tải dữ liệu…", "Loading data…")}</div>}
         </section>
 
-        {/* ---------- ô tra cứu dưới cùng ---------- */}
-        <form className="askbar" onSubmit={(e) => { e.preventDefault(); if (results[0]) pickResult(results[0]); }}>
-          {results.length > 0 && (
-            <ul className="results">
-              {results.map((n) => (
-                <li key={n.id} onClick={() => pickResult(n)}>
-                  <Avatar node={n} size={26} />
-                  <span className="grow">{n.name}</span>
-                  <span className="muted small">{n.code}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <input placeholder={L("Tra cứu đối tượng theo tên, mã (PER-001), số điện thoại…", "Search entity by name, code (PER-001), phone…")} value={query} onChange={(e) => setQuery(e.target.value)} />
-          <button className="send" title={L("Tìm", "Search")}><Icon name="send" size={18} /></button>
-        </form>
       </div>
     </div>
     </div>

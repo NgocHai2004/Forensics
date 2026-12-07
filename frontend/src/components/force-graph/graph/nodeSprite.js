@@ -134,12 +134,12 @@ function drawDefaultAvatar(ctx, cx, cy, r, type) {
     return;
   }
   const g = ctx.createRadialGradient(cx, cy - r * 0.3, r * 0.1, cx, cy, r);
-  g.addColorStop(0, '#16335c');
-  g.addColorStop(1, '#0a1a33');
+  g.addColorStop(0, '#fffaf0');
+  g.addColorStop(1, '#efe3c6');
   ctx.fillStyle = g;
   ctx.fill();
   ctx.clip();
-  const ink = '#5fb4ff';
+  const ink = '#8f6a1f';
   ctx.fillStyle = ink;
 
   if (type === 'case') {

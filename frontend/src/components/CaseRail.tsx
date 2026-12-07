@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, Files, FolderSearch, Home, LogOut, MapPin, Network, Users } from 'lucide-react'
+import { ChevronRight, Files, ChartNoAxesColumn, LogOut, MapPin, Network, Users } from 'lucide-react'
 import { api } from '../api'
 import { getUser, logout } from '../auth'
 import { useI18n } from '../i18n'
@@ -71,15 +71,17 @@ export function CaseShell({ caseName, active, onSubjects, children }: {
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       <header className="shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
-        <div className="flex h-11 items-center justify-between px-4 gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex h-11 items-center justify-between px-4">
+          <div className="flex items-center gap-3 min-w-0">
+            {/* giống hệt header trang chủ để chuyển trang không nhảy; bấm logo về trang chủ */}
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 px-2.5 py-1 text-xs font-medium cursor-pointer shrink-0"
+              title={L('Trang chủ', 'Home')}
+              className="inline-flex items-center gap-2 font-display font-bold leading-none text-lg whitespace-nowrap cursor-pointer shrink-0"
             >
-              <Home size={13} />
-              <span>{L('Trang chủ', 'Home')}</span>
+              <img src="/logo.png" width={30} height={30} alt="" aria-hidden="true" className="shrink-0" />
+              <span><span className="text-white">Forensic</span>{' '}<span className="text-[#f3d27a]">Investigation</span></span>
             </button>
             <ChevronRight size={14} className="opacity-45 shrink-0" />
             <span className="font-bold text-sm text-[#e0b44c] truncate">{caseName}</span>
@@ -90,23 +92,23 @@ export function CaseShell({ caseName, active, onSubjects, children }: {
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)}
+              onClick={() => window.open('https://cds.vibotics.vn/forensic', '_blank', 'noopener')}
               className="inline-flex items-center gap-1.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <FolderSearch size={13} />
-              <span>{L('Điều tra vụ án', 'Investigate')}</span>
+              <ChartNoAxesColumn size={13} />
+              <span>{L('Phân tích', 'Analyze')}</span>
             </button>
             <NotificationBell />
-            {user && <span className="hidden md:inline text-xs text-white/75 px-1">{user}</span>}
+            {user && <span className="hidden sm:inline text-xs text-white/75 px-1.5">{user}</span>}
             <button
               type="button"
               onClick={() => { logout(); navigate('/login') }}
               title={L('Đăng xuất', 'Sign out')}
               aria-label={L('Đăng xuất', 'Sign out')}
-              className="inline-flex items-center rounded bg-white/10 hover:bg-red-500/25 text-white px-2 py-1 text-xs cursor-pointer"
+              className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-red-500/25 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
             >
               <LogOut size={13} />
             </button>

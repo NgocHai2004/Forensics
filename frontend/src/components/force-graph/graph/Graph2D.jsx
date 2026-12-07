@@ -16,7 +16,7 @@ const RING_GAP = 150; // khoảng cách giữa các vòng tầng
 const ringR = (level) => (level == null ? RING1 + 3 * RING_GAP : level === 0 ? 0 : RING1 + (level - 1) * RING_GAP);
 const BIG_GRAPH = 1500;
 const HL = '#ff8a3d'; // quan hệ đang chọn
-const LINK_DIM = 'rgba(160, 160, 190, 0.05)';
+const LINK_DIM = 'rgba(80, 60, 20, 0.07)';
 const DASH = { 1: [5, 3], 2: [1.5, 3] };
 
 const escapeHtml = (s) =>
@@ -78,10 +78,10 @@ function headGlowSprite() {
   headGlow.width = headGlow.height = 256;
   const ctx = headGlow.getContext('2d');
   const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  g.addColorStop(0, 'rgba(255,130,60,0.75)');
-  g.addColorStop(0.35, 'rgba(255,110,50,0.35)');
-  g.addColorStop(0.7, 'rgba(170,70,140,0.12)');
-  g.addColorStop(1, 'rgba(120,60,160,0)');
+  g.addColorStop(0, 'rgba(224,180,76,0.7)');
+  g.addColorStop(0.35, 'rgba(200,150,50,0.32)');
+  g.addColorStop(0.7, 'rgba(143,106,31,0.1)');
+  g.addColorStop(1, 'rgba(143,106,31,0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
   return headGlow;
@@ -293,7 +293,7 @@ const Graph2D = forwardRef(function Graph2D(
         ctx.arc(bx, by, br, 0, Math.PI * 2);
         ctx.fill();
         ctx.lineWidth = br * 0.16;
-        ctx.strokeStyle = 'rgba(10,10,16,0.85)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)';
         ctx.stroke();
         ctx.fillStyle = '#fff';
         ctx.font = `800 ${br * 1.1}px system-ui, -apple-system, 'Segoe UI', sans-serif`;
@@ -312,12 +312,12 @@ const Graph2D = forwardRef(function Graph2D(
         const y = node.y + r * RING + fs * 0.35;
         ctx.beginPath();
         ctx.roundRect(node.x - w / 2, y, w, h, h / 2);
-        ctx.fillStyle = 'rgba(12,12,20,0.72)';
+        ctx.fillStyle = 'rgba(255,253,248,0.94)';
         ctx.fill();
         ctx.lineWidth = Math.max(0.8 / k, fs * 0.06);
         ctx.strokeStyle = rgba(col, 0.45);
         ctx.stroke();
-        ctx.fillStyle = mix(col, [255, 255, 255], 0.25);
+        ctx.fillStyle = mix(col, [0, 0, 0], 0.45);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(name, node.x, y + h / 2 + fs * 0.04);

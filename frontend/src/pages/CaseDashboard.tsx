@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, Database, FileText, FolderPlus, FolderSearch, HardDrive, Image, LogOut, Music, Pencil, Search, Smartphone, Trash2, Users, Video, X } from 'lucide-react'
+import { Briefcase, ChartNoAxesColumn, Database, FileText, FolderPlus, FolderSearch, HardDrive, Image, LogOut, Music, Pencil, Search, Smartphone, Trash2, Users, Video, X } from 'lucide-react'
 import { api, ApiError, fmtSize } from '../api'
-import type { Case } from '../api'
+import type { Case, Kind } from '../api'
 import { getUser, logout } from '../auth'
 import { useI18n } from '../i18n'
 import { NotificationBell } from '../notify'
@@ -58,13 +58,16 @@ export default function CaseDashboard() {
     let devices = 0
     let files = 0
     let bytes = 0
+    const kinds: Record<Kind, number> = { image: 0, video: 0, audio: 0, document: 0, other: 0 }
     for (const c of cases) {
       subjects += c.subject_count ?? 0
       devices += c.device_count ?? 0
       files += c.count ?? 0
       bytes += c.total_bytes ?? 0
+      for (const k of Object.keys(kinds) as Kind[]) kinds[k] += c.by_kind?.[k] ?? 0
     }
-    return { cases: cases.length, subjects, devices, files, bytes }
+    const avg = cases.length ? Math.round(bytes / cases.length) : 0
+    return { cases: cases.length, subjects, devices, files, bytes, kinds, avg }
   }, [cases])
 
   const filtered = useMemo(() => {
@@ -157,9 +160,11 @@ export default function CaseDashboard() {
       <header className="sticky top-0 z-30 shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
         <div className="flex h-11 items-center justify-between px-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="case-highlight-box">
-              <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#e0b44c] whitespace-nowrap">
-                {L('TRANG CHỦ', 'HOME')}
+            <span className="inline-flex items-center gap-2 font-display font-bold leading-none text-lg whitespace-nowrap">
+              <img src="/logo.png" width={30} height={30} alt="" aria-hidden="true" className="shrink-0" />
+              <span>
+                <span className="text-white">Forensic</span>{" "}
+                <span className="text-[#f3d27a]">Investigation</span>
               </span>
             </span>
           </div>
@@ -167,11 +172,11 @@ export default function CaseDashboard() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => navigate('/devices')}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-[#8f6a1f] text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
+              onClick={() => window.open('https://cds.vibotics.vn/forensic', '_blank', 'noopener')}
+              className="inline-flex items-center gap-1.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <Smartphone size={13} />
-              <span>{L('Thiết bị USB', 'USB Devices')}</span>
+              <ChartNoAxesColumn size={13} />
+              <span>{L('Phân tích', 'Analyze')}</span>
             </button>
             <NotificationBell />
             {user && (
@@ -196,7 +201,7 @@ export default function CaseDashboard() {
           <h2 className="text-xs font-bold uppercase tracking-wider opacity-70">{L('Thống kê', 'Statistics')}</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className={`rounded-xl border p-3.5 shadow-sm flex items-center gap-3 ${statCls}`}>
-            <div className="h-10 w-10 rounded-lg bg-[#8f6a1f]/15 text-[#e0b44c] flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-lg bg-[#0077cc] text-white shadow-sm flex items-center justify-center shrink-0">
               <Briefcase size={20} />
             </div>
             <div className="min-w-0">
@@ -206,7 +211,7 @@ export default function CaseDashboard() {
           </div>
 
           <div className={`rounded-xl border p-3.5 shadow-sm flex items-center gap-3 ${statCls}`}>
-            <div className="h-10 w-10 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-lg bg-[#b45309] text-white shadow-sm flex items-center justify-center shrink-0">
               <Users size={20} />
             </div>
             <div className="min-w-0">
@@ -216,7 +221,7 @@ export default function CaseDashboard() {
           </div>
 
           <div className={`rounded-xl border p-3.5 shadow-sm flex items-center gap-3 ${statCls}`}>
-            <div className="h-10 w-10 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-lg bg-[#047857] text-white shadow-sm flex items-center justify-center shrink-0">
               <Smartphone size={20} />
             </div>
             <div className="min-w-0">
@@ -226,7 +231,7 @@ export default function CaseDashboard() {
           </div>
 
           <div className={`rounded-xl border p-3.5 shadow-sm flex items-center gap-3 ${statCls}`}>
-            <div className="h-10 w-10 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-lg bg-[#6d28d9] text-white shadow-sm flex items-center justify-center shrink-0">
               <Database size={20} />
             </div>
             <div className="min-w-0">
@@ -234,11 +239,13 @@ export default function CaseDashboard() {
               <div className="flex items-baseline gap-2">
                 <span className="text-xl font-bold tabular-nums truncate">{fmtSize(stats.bytes)}</span>
                 <span className="text-xs opacity-65 tabular-nums">{stats.files.toLocaleString()} {L('tệp', 'files')}</span>
+                <span className="text-xs opacity-65 tabular-nums hidden sm:inline">· {fmtSize(stats.avg)}/{L('vụ', 'case')}</span>
               </div>
             </div>
-            </div>
+          </div>
           </div>
         </div>
+
 
         {/* Danh sách vụ án */}
         <div className="space-y-3">
@@ -337,49 +344,40 @@ export default function CaseDashboard() {
                   )}
 
                   {/* 3 ô số liệu chính */}
+                  {/* icon và số liệu cùng 1 hàng cho dễ đọc */}
                   <div className="grid grid-cols-3 gap-2">
-                    <div className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                      <div className="flex items-center gap-1 text-[10px] opacity-65">
-                        <Users size={11} className="text-amber-500" />
-                        <span>{L('Đối tượng', 'Subjects')}</span>
+                    {[
+                      { icon: <Users size={13} className="text-amber-500" />, label: L('Đối tượng', 'Subjects'), value: String(c.subject_count ?? 0) },
+                      { icon: <Smartphone size={13} className="text-emerald-500" />, label: L('Thiết bị', 'Devices'), value: String(c.device_count) },
+                      { icon: <HardDrive size={13} className="text-[#e0b44c]" />, label: L('Dung lượng', 'Size'), value: fmtSize(c.total_bytes ?? 0) },
+                    ].map((m) => (
+                      <div key={m.label} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
+                        {m.icon}
+                        <span className="text-[10px] opacity-65 truncate">{m.label}</span>
+                        <span className="ml-auto text-sm font-bold tabular-nums truncate">{m.value}</span>
                       </div>
-                      <div className="text-sm font-bold tabular-nums mt-0.5">{c.subject_count ?? 0}</div>
-                    </div>
-                    <div className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                      <div className="flex items-center gap-1 text-[10px] opacity-65">
-                        <Smartphone size={11} className="text-emerald-500" />
-                        <span>{L('Thiết bị', 'Devices')}</span>
-                      </div>
-                      <div className="text-sm font-bold tabular-nums mt-0.5">{c.device_count}</div>
-                    </div>
-                    <div className={`rounded-lg px-2.5 py-1.5 border ${isDark ? 'bg-white/5 border-white/10' : 'bg-slate-50 border-slate-200'}`}>
-                      <div className="flex items-center gap-1 text-[10px] opacity-65">
-                        <HardDrive size={11} className="text-[#e0b44c]" />
-                        <span>{L('Dung lượng', 'Size')}</span>
-                      </div>
-                      <div className="text-sm font-bold tabular-nums mt-0.5 truncate">{fmtSize(c.total_bytes ?? 0)}</div>
-                    </div>
+                    ))}
                   </div>
 
                   {/* Phân loại tệp */}
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     {(k.image ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-yellow-500/10 text-yellow-400 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded px-1 py-0.5 tabular-nums opacity-75">
                         <Image size={11} /> {(k.image ?? 0).toLocaleString()}
                       </span>
                     )}
                     {(k.video ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-orange-500/10 text-orange-400 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded px-1 py-0.5 tabular-nums opacity-75">
                         <Video size={11} /> {(k.video ?? 0).toLocaleString()}
                       </span>
                     )}
                     {(k.audio ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-emerald-500/10 text-emerald-400 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded px-1 py-0.5 tabular-nums opacity-75">
                         <Music size={11} /> {(k.audio ?? 0).toLocaleString()}
                       </span>
                     )}
                     {(k.document ?? 0) > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 bg-amber-500/10 text-amber-400 tabular-nums">
+                      <span className="inline-flex items-center gap-1 rounded px-1 py-0.5 tabular-nums opacity-75">
                         <FileText size={11} /> {(k.document ?? 0).toLocaleString()}
                       </span>
                     )}

@@ -942,11 +942,11 @@ export default function Devices() {
           onClick={closeGraph}
         >
           <div
-            className={`${railView ? 'h-full w-full rounded-xl' : 'h-[95vh] w-[97vw] rounded-2xl'} overflow-hidden border border-slate-700/80 bg-[#071226] shadow-2xl`}
+            className={`${railView ? 'h-full w-full rounded-xl' : 'h-[95vh] w-[97vw] rounded-2xl'} overflow-hidden border border-[#e2d9c6] bg-[#f6f2ea] shadow-2xl`}
             onClick={(e) => e.stopPropagation()}
           >
             <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-300">Đang tải đồ thị quan hệ…</div>}>
-              <ForensicForceGraph caseName={caseName} lang={lang} onClose={closeGraph} />
+              <ForensicForceGraph caseName={caseName} lang={lang} onClose={railView ? undefined : closeGraph} />
             </Suspense>
           </div>
         </div>
@@ -955,9 +955,9 @@ export default function Devices() {
       {mapOpen && (
         <div className={railView ? 'flex flex-1 min-h-0 min-w-0' : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-[1px] p-1.5'}>
           <style>{`@keyframes mfCrossPulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.85), 0 0 14px #ef4444; } 50% { transform: scale(1.14); box-shadow: 0 0 0 10px rgba(239,68,68,0), 0 0 22px #ef4444; } }`}</style>
-          <div className={`${railView ? 'h-full w-full' : 'h-[95vh] w-[97vw]'} flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xl`}>
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
+          <div className={`${railView ? 'h-full w-full' : 'h-[95vh] w-[97vw]'} flex flex-col overflow-hidden rounded-xl border border-[#e2d9c6] bg-white text-slate-800 shadow-2xl`}>
+            <div className="flex flex-wrap items-center gap-2 border-b border-[#e2d9c6] bg-[#f1ece1] min-h-9 px-3 py-1 text-xs">
+              <span className="text-xs font-semibold text-[#15110a] mr-1">
                 {L('Thiết bị:', 'Devices:')}
               </span>
               {mapDevices.length === 0 && !mapLoading && (
@@ -1048,22 +1048,24 @@ export default function Devices() {
                   <Route size={12} />
                   <span>{L('Nối lộ trình', 'Show Path')}</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={closeMap}
-                  className="rounded p-1 text-slate-600 hover:bg-slate-200 cursor-pointer"
-                >
-                  <X size={17} />
-                </button>
+                {!railView && (
+                  <button
+                    type="button"
+                    onClick={closeMap}
+                    className="rounded p-1 text-slate-600 hover:bg-slate-200 cursor-pointer"
+                  >
+                    <X size={17} />
+                  </button>
+                )}
               </div>
             </div>
 
             <div className="flex min-h-0 flex-1 overflow-hidden">
               {/* Menu trái: Giao nhau đa thiết bị + Chi tiết dữ liệu GPS */}
-              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-r border-slate-200 bg-white min-h-0">
+              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-r border-[#e2d9c6] bg-white min-h-0">
                 <div className="border-b border-slate-200 bg-rose-50/70 px-3 py-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-rose-700">
+                    <span className="text-xs font-semibold text-rose-700">
                       {L('Giao nhau đa thiết bị', 'Cross-device Overlaps')}
                     </span>
                     <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{mapCross.length}</span>
@@ -1095,8 +1097,8 @@ export default function Devices() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-1.5">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                <div className="flex h-9 items-center justify-between border-b border-[#e2d9c6] bg-[#f1ece1] px-3">
+                  <span className="text-xs font-semibold text-[#15110a]">
                     {L('Dữ liệu có GPS', 'GPS Records')} ({mapFiltered.length})
                   </span>
                 </div>
@@ -1256,7 +1258,7 @@ export default function Devices() {
                 const lines = (mapDetail.text || '').split(/\r?\n/).filter((l) => l.trim())
                 const media = isImg || isVid
                 return (
-                  <div className={`absolute right-3 top-3 z-[1000] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ${
+                  <div className={`absolute right-3 top-3 z-[1000] flex flex-col overflow-hidden rounded-xl border border-[#e2d9c6] bg-white shadow-2xl ${
                     media ? 'max-h-[calc(100%-1.5rem)] w-[min(20rem,calc(100%-1.5rem))]' : 'bottom-3 w-[min(28rem,calc(100%-1.5rem))]'
                   }`}>
                     <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
@@ -1324,9 +1326,9 @@ export default function Devices() {
               </div>
 
               {/* Menu phải: Lịch sử di chuyển theo thời gian */}
-              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-slate-200 bg-white min-h-0">
-                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-[#e2d9c6] bg-white min-h-0">
+                <div className="flex h-9 items-center justify-between border-b border-[#e2d9c6] bg-[#f1ece1] px-3">
+                  <span className="text-xs font-semibold text-[#15110a]">
                     {L('Lịch sử di chuyển', 'Location History')}
                   </span>
                   <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{mapTimeline.length}</span>

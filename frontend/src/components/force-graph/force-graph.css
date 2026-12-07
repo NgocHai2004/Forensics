@@ -520,4 +520,39 @@ select option { background: var(--panel); color: var(--text); }
 .vr .askbar .results { position: absolute; left: 16px; right: 72px; bottom: 64px; margin: 0; z-index: 20; background: var(--bg-2); }
 .vr .warn-pop { top: 12px; right: 12px; z-index: 9; }
 
+
+/* tông vàng nhạt (đồng bộ trang Chứng cứ); thanh trên gộp số liệu + tra cứu + nút */
+.app.vr {
+  --bg: #f6f2ea; --bg-2: #fbf8f2; --panel: rgba(255, 253, 248, 0.97); --panel-2: #f1ece1; --card: #ffffff;
+  --border: #e2d9c6; --border-2: #d6c9ad; --text: #15110a; --text-2: #4a3f2c; --muted: #8a7d64;
+  --accent: #8f6a1f; --accent-2: #a87c22; color-scheme: light; color: var(--text);
 }
+.vr .vbar { background: #f1ece1; gap: 12px; }
+.vr .vtitle { flex: none; justify-content: flex-start; }
+.vr .vtitle b { color: var(--text); -webkit-text-fill-color: var(--text); background: none; }
+.vr .icon-btn { background: #fff; }
+.vr .icon-btn:hover { background: var(--panel-2); color: var(--accent); border-color: var(--border-2); }
+.vr .stage { background: radial-gradient(circle, rgba(143, 106, 31, 0.1) 1px, transparent 1.3px) 0 0 / 22px 22px, #ffffff; }
+.vr .panel { box-shadow: 0 12px 30px rgba(60, 45, 15, 0.18); }
+.vr .vstats { flex: 1; display: flex; align-items: center; justify-content: center; gap: 14px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.vr .vstats b { color: var(--accent); font-size: 13px; }
+.vr .vstats .ready { padding: 3px 10px; background: #fff; letter-spacing: 1.5px; font-size: 10px; color: var(--text); }
+.vr .vsearch { position: relative; display: flex; gap: 6px; width: 280px; }
+.vr .vsearch input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border-radius: 8px; outline: none; background: #fff; border: 1px solid var(--border-2); color: var(--text); font-size: 12.5px; }
+.vr .vsearch input:focus { border-color: var(--accent); }
+.vr .vsearch .results { position: absolute; left: 0; right: 0; top: 38px; z-index: 30; margin: 0; padding: 4px; list-style: none; background: var(--bg-2); border: 1px solid var(--border-2); border-radius: 10px; box-shadow: 0 12px 30px rgba(60, 45, 15, 0.18); }
+.vr .vsearch .results li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+.vr .vsearch .results li:hover { background: var(--panel-2); }
+.vr .vbar { height: 36px; padding: 0 12px; }
+.vr .vbar .icon-btn { width: 26px; height: 26px; border-radius: 6px; }
+.vr .vbar .icon-btn svg { width: 15px; height: 15px; }
+.vr .vsearch input { height: 26px; border-radius: 6px; }
+.vr .vstats .ready { padding: 1px 8px; }
+}
+/* cùng phông/cỡ chữ với trang Chứng cứ */
+.fg-root .app.vr { font-family: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif; font-size: 12px; }
+.fg-root .vr .vtitle, .fg-root .vr .vtitle b { font-size: 12px; }
+.fg-root .vr .vtitle b { font-weight: 600; }
+.fg-root .vr .vstats .ready { letter-spacing: 0; text-transform: none; font-size: 11px; font-weight: 600; }
+.fg-root .vr .vstats b { font-size: 12px; }
+.fg-root .vr .vsearch input { font-size: 12px; }

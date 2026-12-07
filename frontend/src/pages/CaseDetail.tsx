@@ -170,19 +170,6 @@ export default function CaseDetail() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
 
-  // Thiết bị đang kết nối thực tế (điện thoại ADB + USB) — poll 5s, giống Shell header.
-  const [live, setLive] = useState<{ n: number; bad: number }>({ n: 0, bad: 0 })
-  useEffect(() => {
-    const tick = () => Promise.all([api.phoneStatus().catch(() => null), api.usb().catch(() => null)])
-      .then(([ph, usb]) => setLive({
-        n: usb?.items.length ?? 0,
-        bad: (ph?.devices ?? []).filter(d => d.state !== 'device').length,
-      }))
-    tick()
-    const id = setInterval(tick, 5000)
-    return () => clearInterval(id)
-  }, [])
-
   // Danh sách vụ án để chọn đổi dự án (app giờ chỉ có 1 trang Magnet).
   const [caseList, setCaseList] = useState<{ name: string }[]>([])
   const navigate = useNavigate()
@@ -201,8 +188,7 @@ export default function CaseDetail() {
   // Bộ lọc nâng cao: khoảng ngày, người vật, chỉ hiện bản ghi có QR
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
-  const [timeFrom, setTimeFrom] = useState('')
-  const [timeTo, setTimeTo] = useState('')
+  const timeFrom: string = '', timeTo: string = ''  // time-of-day inputs removed from the filter bar
   const [locationFilter, setLocationFilter] = useState('')
   const [onlyHasGps, setOnlyHasGps] = useState(false)
   const [obj, setObj] = useState('all')
@@ -230,29 +216,6 @@ export default function CaseDetail() {
   // Modals tác vụ
   const [openCollectModal, setOpenCollectModal] = useState(false)
   const [openUploadModal, setOpenUploadModal] = useState(false)
-  const quickUploadRef = useRef<HTMLInputElement>(null)
-  const [quickUploading, setQuickUploading] = useState(false)
-  const handleQuickUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const fl = e.target.files
-    if (!fl || !fl.length) return
-    const filesArr = Array.from(fl)
-    e.target.value = ''
-    const targetDev = activeDevice || devs?.items?.[0]?.name || undefined
-    setQuickUploading(true)
-    try {
-      const res = await api.upload(filesArr, name, targetDev)
-      const cnt = res.saved || filesArr.length
-      loadData()
-      notify(L(
-        `Tải lên thành công ${cnt} tệp${targetDev ? ` vào thiết bị "${targetDev}"` : ''}`,
-        `Uploaded ${cnt} file(s)${targetDev ? ` to "${targetDev}"` : ''} successfully`,
-      ))
-    } catch (err) {
-      notify(err instanceof Error ? err.message : L('Tải lên thất bại', 'Upload failed'))
-    } finally {
-      setQuickUploading(false)
-    }
-  }
   const { notify } = useNotify()
   const showToast = notify
   const [openPackageModal, setOpenPackageModal] = useState(false)
@@ -747,16 +710,6 @@ export default function CaseDetail() {
     }
   }
 
-  const openCaseSync = () => {
-    const dev = activeDevice || devs?.items[0]?.name || ''
-    setSyncDev(dev)
-    setSyncQ('')
-    setSyncKind('')
-    setSyncSelIds(new Set())
-    setSyncMsg('')
-    syncDlg.current?.showModal()
-    if (dev) loadSyncFileList(dev, '', '')
-  }
 
   const submitCaseSync = async () => {
     if (!name || !syncDev || syncBusy) return
@@ -1388,20 +1341,10 @@ export default function CaseDetail() {
     requestAnimationFrame(() => chatEnd.current?.scrollIntoView({ block: 'end' }))
   }, [chatTid, viewMode])
 
-  return (
-    <CaseShell caseName={name} active="evidence">
-    <div className={`${theme === 'dark' ? 'case-hud ' : theme === 'light' ? 'case-hud-light ' : ''}flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border border-line bg-[#f6f2ea] text-[#1c2d42] font-sans overflow-hidden select-none`}>
-      {/* =========================================================================
-          ROW 1: MAGNET AXIOM TOP BAR
-          ========================================================================= */}
-      <header className="relative z-50 shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
-
-        {/* =====================================================================
-            ROW 2: FILTERS BAR
-            ===================================================================== */}
-        <div className="flex h-9 items-center justify-between bg-[#2a2212] px-3 text-xs border-t border-white/10">
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-none">
-            <span className="font-bold tracking-wider text-slate-300 mr-2 text-[11px]">{t('FILTERS')}</span>
+  const midHidden = selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0
+  // bộ lọc gộp vào tiêu đề cột Chứng cứ (thay thanh FILTERS riêng)
+  const filterLeft = (
+    <>
 
             {/* Filter: Danh mục Artifacts */}
             <div className="relative inline-flex items-center">
@@ -1411,45 +1354,31 @@ export default function CaseDetail() {
                   setSelectedCategory(e.target.value)
                   setSelectedSubCategory('all')
                 }}
-                className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] [&>option]:bg-[#1c170c] [&>option]:text-white"
+                className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] "
               >
-                <option value="all" className="bg-[#1c170c] text-white">{t('Artifacts: ')}{t('All types')}</option>
-                <option value="chat" className="bg-[#1c170c] text-white">{t('Messages & Chats (CHAT)')}</option>
-                <option value="call" className="bg-[#1c170c] text-white">{t('Call logs (CALLS)')}</option>
-                <option value="contact" className="bg-[#1c170c] text-white">{t('Contacts (CONTACTS)')}</option>
-                {STORE.map((s) => <option key={s.key} value={`store:${s.key}`} className="bg-[#1c170c] text-white">{L('Tệp:', 'File:')} {isVi ? s.label : s.en}</option>)}
+                <option value="all" >{t('Artifacts: ')}{t('All types')}</option>
+                <option value="chat" >{t('Messages & Chats (CHAT)')}</option>
+                <option value="call" >{t('Call logs (CALLS)')}</option>
+                <option value="contact" >{t('Contacts (CONTACTS)')}</option>
+                {STORE.map((s) => <option key={s.key} value={`store:${s.key}`} >{L('Tệp:', 'File:')} {isVi ? s.label : s.en}</option>)}
               </select>
-              <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-300" />
+              <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-500" />
             </div>
 
             {/* Bộ lọc Date & Tags */}
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-300">{L("Từ", "From")}</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-500">{L("Từ", "From")}</span>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
+              className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
             />
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-300">{L("Đến", "To")}</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-500">{L("Đến", "To")}</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
-            />
-            <input
-              type="time"
-              value={timeFrom}
-              onChange={(e) => setTimeFrom(e.target.value)}
-              title={L('Từ giờ (HH:MM)', 'From time')}
-              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
-            />
-            <input
-              type="time"
-              value={timeTo}
-              onChange={(e) => setTimeTo(e.target.value)}
-              title={L('Đến giờ (HH:MM)', 'To time')}
-              className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-1 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
+              className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
             />
             <input
               type="text"
@@ -1457,14 +1386,14 @@ export default function CaseDetail() {
               onChange={(e) => setLocationFilter(e.target.value)}
               placeholder={L('Địa điểm / GPS...', 'Location / GPS...')}
               title={L('Lọc theo tên địa điểm, địa chỉ, hoặc tọa độ GPS', 'Filter by place, address, or GPS coordinates')}
-              className="h-6 w-32 rounded bg-[#1c170c] text-white placeholder:text-slate-400 border border-white/20 px-2 text-[11px] focus:outline-none focus:border-[#e0b44c]"
+              className="h-6 w-32 rounded bg-[#f7efd9] text-[#15110a] placeholder:text-[#8f6a1f]/70 border border-[#d9bc78] px-2 text-[11px] focus:outline-none focus:border-[#e0b44c]"
             />
             <button
               type="button"
               onClick={() => setOnlyHasGps((v) => !v)}
               title={L('Chỉ hiện mục có tọa độ GPS / địa điểm', 'Only show items with GPS / location')}
               className={`h-6 inline-flex items-center gap-1 rounded border px-2 text-[11px] font-medium cursor-pointer transition-colors ${
-                onlyHasGps ? 'bg-[#e0b44c] border-[#e0b44c] text-white' : 'bg-[#1c170c] border-white/20 text-slate-200 hover:border-[#e0b44c]'
+                onlyHasGps ? 'bg-[#e0b44c] border-[#e0b44c] text-white' : 'bg-[#f7efd9] border-[#d9bc78] text-[#15110a] hover:border-[#e0b44c]'
               }`}
             >
               <MapPin size={11} />
@@ -1484,66 +1413,22 @@ export default function CaseDetail() {
                   }
                 }}
                 title={L("Lọc ảnh/video theo đối tượng nhận diện (tag AI, chữ OCR, GPS)", "Filter photos/videos by detected object (AI tag, OCR, GPS)")}
-                className="h-6 rounded bg-[#1c170c] text-white border border-white/20 px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] [&>option]:bg-[#1c170c] [&>option]:text-white"
+                className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] "
               >
-                <option value="all" className="bg-[#1c170c] text-white">{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
+                <option value="all" >{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
                 {OBJ.map((o) => (
-                  <option key={o.key} value={o.key} className="bg-[#1c170c] text-white">{o.label} ({objCounts[o.key] || 0})</option>
+                  <option key={o.key} value={o.key} >{o.label} ({objCounts[o.key] || 0})</option>
                 ))}
               </select>
-              <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-300" />
+              <ChevronDown size={11} className="pointer-events-none absolute right-1.5 text-slate-500" />
             </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <input
-              ref={quickUploadRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={handleQuickUpload}
-            />
-            <button
-              type="button"
-              disabled={quickUploading}
-              onClick={() => quickUploadRef.current?.click()}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-50 text-white h-6 px-2 text-[11px] font-medium transition-colors cursor-pointer"
-            >
-              <Upload size={13} className={quickUploading ? 'animate-pulse' : ''} />
-              <span>{quickUploading ? L('Đang tải lên…', 'Uploading…') : t('Upload files')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setOpenDeviceMgrModal(true)}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 text-white h-6 px-2 text-[11px] font-medium transition-colors cursor-pointer"
-            >
-              <HardDrive size={13} />
-              <span>{t('Devices')} ({devs?.items.length || 0})</span>
-              <span
-                className={`ml-0.5 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${live.bad ? 'bg-red-500/20 text-red-300' : live.n ? 'bg-[#e0b44c]/20 text-[#e0b44c]' : 'bg-white/10 text-slate-400'}`}
-                title="Devices connected"
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${live.bad ? 'bg-red-400 animate-pulse' : live.n ? 'bg-[#e0b44c] animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
-                {live.n > 0 ? `${t('Connected')}: ${live.n}${live.bad ? ` · ${live.bad} ${t('errors')}` : ''}` : t('No connection')}
-              </span>
-            </button>
-            <button
-              type="button"
-              disabled={!name}
-              onClick={openCaseSync}
-              title={activeDevice ? L(`Chọn tệp của ${activeDevice} để đồng bộ sang CDS`, `Pick files of ${activeDevice} to sync to CDS`) : L('Chọn tệp thiết bị để đồng bộ sang CDS', 'Pick device files to sync to CDS')}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40 text-white h-6 px-2 text-[11px] font-medium transition-colors cursor-pointer"
-            >
-              <RefreshCw size={13} />
-              <span>{L('Đồng bộ', 'Sync')}</span>
-            </button>
           {/* Ô tìm kiếm Search + GO */}
           <form
             onSubmit={(e) => {
               e.preventDefault()
               setActiveSearch(searchQuery)
             }}
-            className="flex items-center gap-1 ml-2"
+            className="flex items-center gap-1"
           >
             <div className="relative flex items-center">
               <input
@@ -1551,7 +1436,7 @@ export default function CaseDetail() {
                 placeholder={t('Type a search term...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-6 w-44 lg:w-60 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#8f6a1f]"
+                className="h-6 w-36 xl:w-52 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#8f6a1f]"
               />
               {searchQuery && (
                 <button
@@ -1573,9 +1458,15 @@ export default function CaseDetail() {
               {t('GO')}
             </button>
           </form>
-          </div>
-        </div>
-      </header>
+    </>
+  )
+
+  return (
+    <CaseShell caseName={name} active="evidence">
+    <div className={`${theme === 'dark' ? 'case-hud ' : theme === 'light' ? 'case-hud-light ' : ''}flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border border-line bg-[#f6f2ea] text-[#1c2d42] font-sans overflow-hidden select-none`}>
+      {/* =========================================================================
+          ROW 1: MAGNET AXIOM TOP BAR
+          ========================================================================= */}
 
       {/* Thông báo lỗi nếu có */}
       <ErrorToast msg={err ? `${L('Lỗi:', 'Error:')} ${err}` : ''} onClose={() => setErr('')} />
@@ -1583,6 +1474,11 @@ export default function CaseDetail() {
       {/* =========================================================================
           ROW 3: MAGNET AXIOM 3-PANE WORKSPACE
           ========================================================================= */}
+      {midHidden && (
+        <div className="h-9 shrink-0 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2">{filterLeft}</div>
+        </div>
+      )}
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* =====================================================================
             CỘT 1 (TRÁI): ARTIFACTS CATEGORIES TREE
@@ -1779,7 +1675,7 @@ export default function CaseDetail() {
                     icon: <MapPin size={17} strokeWidth={2.1} />,
                     onClick: () => { setSrc(''); setSelectedCategory('map'); setSelectedSubCategory('all'); setFocusPt(null) },
                   },
-                ].map((item) => {
+                ].filter((item) => item.cnt > 0 || selectedCategory === item.key).map((item) => {
                   const active = selectedCategory === item.key && !src
                   const badge = item.cnt >= 1000 ? `${(item.cnt / 1000).toFixed(1)}k` : String(item.cnt)
                   return (
@@ -1820,7 +1716,7 @@ export default function CaseDetail() {
                 {L('Phân loại tệp', 'File Categories')}
               </div>
               <div className="grid grid-cols-3 gap-1.5 px-1">
-                {STORE.filter((st) => st.key !== 'chat').map((st) => {
+                {STORE.filter((st) => st.key !== 'chat' && ((storeStats.by[st.key]?.n ?? 0) > 0 || selectedCategory === `store:${st.key}`)).map((st) => {
                   const cnt = storeStats.by[st.key]?.n ?? 0
                   const active = selectedCategory === `store:${st.key}` && !src
                   const iconEl =
@@ -1886,17 +1782,17 @@ export default function CaseDetail() {
         {!(selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0) && (
         <section className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden border-r border-[#e2d9c6]">
           {/* Header Cột giữa */}
-          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-[#15110a]">{selectedCategory === 'map' ? L('Bản đồ vị trí', 'Location Map') : t('Evidence')}</span>
-              <span className="text-slate-500">({selectedCategory === 'map' ? locPoints.length : shownTotal})</span>
+          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between gap-2 text-xs">
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
               {activeSearch && (
                 <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-medium">
                   {L("Lọc:", "Filter:")} "{activeSearch}"
                 </span>
               )}
+              {filterLeft}
             </div>
 
+            <div className="flex shrink-0 items-center gap-1.5">
             {/* Một nút chuyển vòng chế độ xem: Column -> Grid -> Conversation -> Column */}
             {((selectedCategory === 'all' && (!src || !!(apps.find((x) => x.src === src)?.by.image || apps.find((x) => x.src === src)?.by.video || apps.find((x) => x.src === src)?.by.chat))) || selectedCategory === 'chat' || selectedCategory === 'media' || storeKey === 'chat' || storeKey === 'image' || storeKey === 'video') && (
               <button
@@ -1910,6 +1806,7 @@ export default function CaseDetail() {
                 <Repeat size={11} className="opacity-70" />
               </button>
             )}
+            </div>
           </div>
           {selectedCategory === 'call' && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e2d9c6] bg-white px-3 py-1.5 text-[11px]">
