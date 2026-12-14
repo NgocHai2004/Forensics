@@ -136,65 +136,73 @@ def androidqf_collect(serial: str, dest: Path) -> None:
     Không cần root, không xóa dữ liệu trên máy."""
     meta = dest / "_aqf"
     meta.mkdir(exist_ok=True)
-    # 1) Toàn bộ system properties (SIM, IMEI, build, kernel...) -> như getprop.txt của AndroidQF
-    write_text(meta / "getprop.txt", adb_shell(serial, "getprop"))
-    # 2) Cấu hình settings — 3 bảng
-    for table in ("global", "secure", "system"):
-        write_text(meta / f"settings_{table}.txt", adb_shell(serial, f"settings list {table}"))
-    # 3) Danh sách gói đã cài + app thứ ba
-    write_text(meta / "packages.txt", adb_shell(serial, "pm list packages -f"))
-    # 4) Service & process đang chạy
-    write_text(meta / "services.txt", adb_shell(serial, "dumpsys activity services", 120))
-    write_text(meta / "processes.txt", adb_shell(serial, "ps -A -o USER,PID,PPID,NAME"))
-    # 5) logcat — 10000 dòng cuối (tránh file quá lớn)
-    write_text(meta / "logcat.txt", adb_shell(serial, "logcat -d -t 10000", 120))
-    # 6) dumpsys tổng thể (battery, wifi, bluetooth, telephony...)
-    write_text(meta / "dumpsys.txt", adb_shell(serial, "dumpsys", 180))
-    # 7) Danh bạ, Nhật ký cuộc gọi, Lịch, Thông báo, SMS — nhanh, ưu tiên lấy trước bugreport
-    write_text(meta / "contacts.txt", adb_shell(serial, "content query --uri content://contacts/phones --projection display_name:number"))
-    write_text(meta / "contacts_full.txt", adb_shell(serial, "content query --uri content://com.android.contacts/data --projection display_name:mimetype:data1", 120))
-    write_text(meta / "call_log.txt", adb_shell(serial, "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'"))
-    write_text(meta / "calendar.txt", adb_shell(serial, "content query --uri content://com.android.calendar/events --projection title:dtstart:dtend:eventLocation:description --sort 'dtstart DESC'", 60))
-    write_text(meta / "alarm.txt", adb_shell(serial, "dumpsys alarm", 60))
-    write_text(meta / "notifications.txt", adb_shell(serial, "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120))
-    write_text(meta / "sms.txt", adb_shell(serial, "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120))
-    # 7b) Tài khoản, Wi-Fi, Bluetooth, Vị trí, Thời gian dùng app, SIM, Clipboard, MediaStore & Downloads (chỉ đọc)
-    write_text(meta / "accounts.txt", adb_shell(serial, "dumpsys account", 60))
-    write_text(meta / "wifi.txt", adb_shell(serial, "dumpsys wifi", 60))
-    write_text(meta / "bluetooth.txt", adb_shell(serial, "dumpsys bluetooth_manager", 60))
-    write_text(meta / "location.txt", adb_shell(serial, "dumpsys location", 60))
-    write_text(meta / "usagestats.txt", adb_shell(serial, "dumpsys usagestats", 90))
-    write_text(meta / "telephony.txt", adb_shell(serial, "dumpsys telephony.registry; echo '---ISUB---'; dumpsys isub", 60))
-    write_text(meta / "clipboard.txt", adb_shell(serial, "dumpsys clipboard", 30))
-    write_text(meta / "media_images.txt", adb_shell(serial, "content query --uri content://media/external/images/media --projection _display_name:_data:date_taken:latitude:longitude:size --sort 'date_taken DESC'", 90))
-    write_text(meta / "media_video.txt", adb_shell(serial, "content query --uri content://media/external/video/media --projection _display_name:_data:date_taken:duration:size --sort 'date_taken DESC'", 90))
-    write_text(meta / "media_audio.txt", adb_shell(serial, "content query --uri content://media/external/audio/media --projection _display_name:_data:date_added:duration:size --sort 'date_added DESC'", 90))
-    write_text(meta / "media_files.txt", adb_shell(serial, "content query --uri content://media/external/file --projection _display_name:_data:date_modified:mime_type:size --sort 'date_modified DESC'", 120))
-    write_text(meta / "downloads.txt", adb_shell(serial, "content query --uri content://downloads/my_downloads", 60))
-    # 8) files.json — bảng kê file /sdcard (tối đa 50000 dòng)
-    try:
-        out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 50000", 120)
-        rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
-        (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
-    except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
-        pass
-    # 9) APK của app bên thứ ba — kéo song song 4 luồng
-    apk = meta / "apk"
-    apk.mkdir(exist_ok=True)
-    apks = []
-    for line in adb_shell(serial, "pm list packages -f -3").splitlines():
-        path, _, pkg = line.strip().removeprefix("package:").rpartition("=")
-        if path.endswith(".apk") and re.fullmatch(r"[\w.]+", pkg):
-            apks.append((path, apk / f"{pkg}.apk"))
-    if apks:
-        def _pull_apk(item):
-            try:
-                subprocess.run([ADB, "-s", serial, "pull", item[0], str(item[1])], capture_output=True, timeout=300)
-            except (OSError, subprocess.SubprocessError):
-                pass
+    # 1-8) Chạy song song 4 luồng toàn bộ lệnh adb shell / content query / dumpsys / files.json
+    shell_tasks = [
+        ("getprop.txt", "getprop", 60),
+        ("settings_global.txt", "settings list global", 60),
+        ("settings_secure.txt", "settings list secure", 60),
+        ("settings_system.txt", "settings list system", 60),
+        ("packages.txt", "pm list packages -f", 60),
+        ("services.txt", "dumpsys activity services", 120),
+        ("processes.txt", "ps -A -o USER,PID,PPID,NAME", 60),
+        ("logcat.txt", "logcat -d -t 10000", 120),
+        ("dumpsys.txt", "dumpsys", 180),
+        ("contacts.txt", "content query --uri content://contacts/phones --projection display_name:number", 60),
+        ("contacts_full.txt", "content query --uri content://com.android.contacts/data --projection display_name:mimetype:data1", 120),
+        ("call_log.txt", "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'", 60),
+        ("calendar.txt", "content query --uri content://com.android.calendar/events --projection title:dtstart:dtend:eventLocation:description --sort 'dtstart DESC'", 60),
+        ("alarm.txt", "dumpsys alarm", 60),
+        ("notifications.txt", "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120),
+        ("sms.txt", "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120),
+        ("accounts.txt", "dumpsys account", 60),
+        ("wifi.txt", "dumpsys wifi", 60),
+        ("bluetooth.txt", "dumpsys bluetooth_manager", 60),
+        ("location.txt", "dumpsys location", 60),
+        ("usagestats.txt", "dumpsys usagestats", 90),
+        ("telephony.txt", "dumpsys telephony.registry; echo '---ISUB---'; dumpsys isub", 60),
+        ("clipboard.txt", "dumpsys clipboard", 30),
+        ("media_images.txt", "content query --uri content://media/external/images/media --projection _display_name:_data:date_taken:latitude:longitude:size --sort 'date_taken DESC'", 90),
+        ("media_video.txt", "content query --uri content://media/external/video/media --projection _display_name:_data:date_taken:duration:size --sort 'date_taken DESC'", 90),
+        ("media_audio.txt", "content query --uri content://media/external/audio/media --projection _display_name:_data:date_added:duration:size --sort 'date_added DESC'", 90),
+        ("media_files.txt", "content query --uri content://media/external/file --projection _display_name:_data:date_modified:mime_type:size --sort 'date_modified DESC'", 120),
+        ("downloads.txt", "content query --uri content://downloads/my_downloads", 60),
+    ]
+    def _run_shell_task(item):
+        fname, cmd, tmo = item
+        write_text(meta / fname, adb_shell(serial, cmd, tmo))
 
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            list(ex.map(_pull_apk, apks))
+    def _run_files_json():
+        try:
+            out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 50000", 120)
+            rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
+            (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
+            pass
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = [ex.submit(_run_shell_task, t) for t in shell_tasks]
+        futs.append(ex.submit(_run_files_json))
+        for fut in futs:
+            fut.result()
+
+    # 9) APK của app bên thứ ba — mặc định bỏ qua để tăng tốc (bật bằng MF_PULL_APKS=1)
+    if os.environ.get("MF_PULL_APKS") == "1":
+        apk = meta / "apk"
+        apk.mkdir(exist_ok=True)
+        apks = []
+        for line in adb_shell(serial, "pm list packages -f -3").splitlines():
+            path, _, pkg = line.strip().removeprefix("package:").rpartition("=")
+            if path.endswith(".apk") and re.fullmatch(r"[\w.]+", pkg):
+                apks.append((path, apk / f"{pkg}.apk"))
+        if apks:
+            def _pull_apk(item):
+                try:
+                    subprocess.run([ADB, "-s", serial, "pull", item[0], str(item[1])], capture_output=True, timeout=300)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                list(ex.map(_pull_apk, apks))
     # 10) Nếu máy đã root sẵn: chỉ đọc (tar) dữ liệu app chat/trình duyệt (/data/data), không ghi/xóa trên máy
     _collect_root_apps(serial, dest)
     # 10b) Tự động mở và cuộn đọc lịch sử/chat các app chính trước khi hiện hộp thoại adb backup
@@ -205,11 +213,12 @@ def androidqf_collect(serial: str, dest: Path) -> None:
         pass
     # 10c) ADB Backup các app còn cho phép allowBackup=true (cần người dùng xác nhận trên màn hình máy, không cần root)
     _collect_adb_backup(serial, dest)
-    # 11) Bugreport đặt cuối cùng (mất nhiều thời gian nhất)
-    try:
-        subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")], capture_output=True, timeout=300)
-    except (OSError, subprocess.SubprocessError):
-        pass
+    # 11) Bugreport mất 2-5 phút và dữ liệu chính đã thu qua dumpsys/logcat -> mặc định bỏ qua (bật bằng MF_BUGREPORT=1)
+    if os.environ.get("MF_BUGREPORT") == "1":
+        try:
+            subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")], capture_output=True, timeout=300)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
 
 _ROOT_APP_DIRS = (
@@ -499,7 +508,7 @@ def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, 
         raise RuntimeError("Mất kết nối với điện thoại giữa chừng (rút cáp?): cắm lại rồi đóng image lại")
 
     if aqf_t.is_alive():
-        st.update(phase="pull", pct=100, log="Kéo xong; đang chờ thu thập dữ liệu hệ thống (bugreport)…")
+        st.update(phase="pull", pct=100, log="Kéo xong; đang chờ thu thập dữ liệu hệ thống…")
         aqf_t.join(timeout=900)
     if aqf_err:
         st.update(log=f"Kéo xong; thu thập hệ thống bỏ qua: {aqf_err[0]}")
