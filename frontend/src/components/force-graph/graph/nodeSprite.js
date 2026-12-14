@@ -139,7 +139,7 @@ function drawDefaultAvatar(ctx, cx, cy, r, type) {
   ctx.fillStyle = g;
   ctx.fill();
   ctx.clip();
-  const ink = '#8f6a1f';
+  const ink = '#0284c7';
   ctx.fillStyle = ink;
 
   if (type === 'case') {

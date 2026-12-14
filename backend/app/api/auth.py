@@ -1,8 +1,9 @@
 """User management and login endpoints."""
+import hashlib
 import os
 
 import psycopg
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel
 
 from data_pipeline.etl import indexer
@@ -11,6 +12,15 @@ from ..core.db import get_conn
 from ..core.security import USERNAME_RE, pw_hash, verify_password
 
 router = APIRouter()
+
+COOKIE = "mf_session"
+TOKEN = "mf_token"
+
+
+def set_auth(res: Response, who: str) -> None:
+    res.set_cookie(COOKIE, who, max_age=30 * 86400, httponly=True, samesite="lax")
+    res.set_cookie(TOKEN, hashlib.md5((who + os.environ.get("MF_TOKEN_SALT", "mf")).encode()).hexdigest(),
+                   max_age=30 * 86400, httponly=True, samesite="lax")
 
 
 class UserReq(BaseModel):
@@ -44,12 +54,19 @@ def create_user(req: UserReq):
 
 
 @router.post("/api/login")
-def login(req: UserReq):
+def login(req: UserReq, response: Response):
     with get_conn() as c:
-        if not c.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-            return {"username": req.username.strip(), "open": True}
+        name = req.username.strip()
+        # chưa có user: 1 người dùng duy nhất -> tự đăng nhập, ghi ai vào người đó
+        if not c.execute("SELECT username FROM users ORDER BY id LIMIT 1").fetchone():
+            c.execute(
+                "INSERT INTO users(username, pw_hash, created_at) VALUES (%s, %s, %s) ON CONFLICT (username) DO NOTHING",
+                (name.lower() or "admin", pw_hash(req.password, os.urandom(16)), indexer.now()),
+            )
+            return {"username": name or "admin", "open": True}
         u = req.username.strip().lower()
         row = c.execute("SELECT username, pw_hash FROM users WHERE username=%s", (u,)).fetchone()
     if not row or not verify_password(req.password, row["pw_hash"]):
         raise HTTPException(401, "sai tên đăng nhập hoặc mật khẩu")
+    set_auth(response, u)
     return {"username": u, "open": False}

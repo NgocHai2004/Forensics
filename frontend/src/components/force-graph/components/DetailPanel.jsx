@@ -30,7 +30,7 @@ function formatValue(v) {
       .map(([k, x]) => `${k}: ${formatValue(x)}`)
       .join(' · ');
   }
-  if (typeof v === 'boolean') return v ? 'Có' : 'Không';
+  if (typeof v === 'boolean') return v ? (en ? 'Yes' : 'Có') : (en ? 'No' : 'Không');
   return String(v);
 }
 
@@ -57,7 +57,7 @@ const keyIcon = (k) => KEY_ICONS.find(([re]) => re.test(k))?.[1] ?? 'info';
 const NOT_ACCOUNT = new Set(['person', 'device', 'group', 'cluster', 'file', 'location', 'organization', 'event', 'phone']);
 
 function ConfBar({ value }) {
-  if (value == null) return <p className="muted small">Chưa có dữ liệu độ tin cậy.</p>;
+  if (value == null) return <p className="muted small">{en ? 'No confidence data.' : 'Chưa có dữ liệu độ tin cậy.'}</p>;
   return (
     <div className="conf-bar">
       <div className="conf-track"><i style={{ width: `${value * 100}%`, background: confColor(value) }} /></div>
@@ -139,16 +139,16 @@ function DetailPanel({ node, lang = 'vi', selected, tab, onTab, adjacency, nodes
             <span className="badge" style={{ background: `${et?.color ?? '#3d8bff'}22`, color: et?.color }}>
               <Icon name={typeIcon(node.type)} size={12} /> {et?.label?.replace(/\s*\(.*\)$/, '') ?? node.type}
             </span>
-            {node.isHead && <span className="badge head-badge">♛ Chủ thể</span>}
+            {node.isHead && <span className="badge head-badge">{en ? '♛ Subject' : '♛ Chủ thể'}</span>}
           </div>
         </div>
-        {selected && <button className="close" onClick={onClose} title="Bỏ chọn (Esc)">×</button>}
+        {selected && <button className="close" onClick={onClose} title={en ? 'Deselect (Esc)' : 'Bỏ chọn (Esc)'}>×</button>}
       </header>
 
       <div className="sub-tabs">
         <button className={tab === 'info' ? 'on' : ''} onClick={() => onTab('info')}>{L("Thông tin", "Info")}</button>
-        <button className={tab === 'rel' ? 'on' : ''} onClick={() => onTab('rel')}>Liên quan ({neighbors.length})</button>
-        <button className={tab === 'ev' ? 'on' : ''} onClick={() => onTab('ev')}>Chứng cứ ({evidence.length})</button>
+        <button className={tab === 'rel' ? 'on' : ''} onClick={() => onTab('rel')}>{en ? 'Related' : 'Liên quan'} ({neighbors.length})</button>
+        <button className={tab === 'ev' ? 'on' : ''} onClick={() => onTab('ev')}>{en ? 'Evidence' : 'Chứng cứ'} ({evidence.length})</button>
       </div>
 
       <div className="detail-body">
@@ -156,13 +156,13 @@ function DetailPanel({ node, lang = 'vi', selected, tab, onTab, adjacency, nodes
           <>
             {node.cross?.length > 0 && (
               <section className="cross-box">
-                <h4>⚠ Liên kết chéo</h4>
+                <h4>{en ? '⚠ Cross-links' : '⚠ Liên kết chéo'}</h4>
                 <ul>{node.cross.map((r, i) => <li key={i}>{r}</li>)}</ul>
               </section>
             )}
             <section className="dsec">
-              <h4>Thông tin cơ bản</h4>
-              {info.length === 0 && <p className="muted small">Chưa có thông tin.</p>}
+              <h4>{en ? 'Basic info' : 'Thông tin cơ bản'}</h4>
+              {info.length === 0 && <p className="muted small">{en ? 'No information.' : 'Chưa có thông tin.'}</p>}
               <ul className="key-rows">
                 {info.map(([k, v]) => (
                   <li key={k}>
@@ -174,14 +174,14 @@ function DetailPanel({ node, lang = 'vi', selected, tab, onTab, adjacency, nodes
                   </li>
                 ))}
               </ul>
-              {unknown.length > 0 && <p className="muted small">Chưa xác định: {unknown.join(', ')}</p>}
-              {node.sources?.length > 0 && <p className="muted small">Nguồn: {node.sources.map(formatValue).join(', ')}</p>}
+              {unknown.length > 0 && <p className="muted small">{en ? 'Unknown' : 'Chưa xác định'}: {unknown.join(', ')}</p>}
+              {node.sources?.length > 0 && <p className="muted small">{en ? 'Sources' : 'Nguồn'}: {node.sources.map(formatValue).join(', ')}</p>}
             </section>
 
             <section className="dsec">
-              <h4>Thống kê quan hệ</h4>
+              <h4>{en ? 'Relationship stats' : 'Thống kê quan hệ'}</h4>
               <div className="stat-tiles">
-                <div><Icon name="link" size={16} /><b>{neighbors.length}</b><span>Liên kết</span></div>
+                <div><Icon name="link" size={16} /><b>{neighbors.length}</b><span>{en ? 'Links' : 'Liên kết'}</span></div>
                 <div><Icon name="device" size={16} /><b>{stats.devices}</b><span>Thiết bị</span></div>
                 <div><Icon name="user" size={16} /><b>{stats.accounts}</b><span>Tài khoản</span></div>
                 <div><Icon name="file" size={16} /><b>{stats.files}</b><span>Tệp liên quan</span></div>
@@ -255,7 +255,7 @@ function DetailPanel({ node, lang = 'vi', selected, tab, onTab, adjacency, nodes
 
       <div className="actions">
         <button className="btn primary" onClick={onExpand}><Icon name="share" size={15} /> Mở rộng liên kết</button>
-        <button className="btn" onClick={onTimeline}><Icon name="clock" size={15} /> Xem trên Timeline</button>
+        {onTimeline && <button className="btn" onClick={onTimeline}><Icon name="clock" size={15} /> Xem trên Timeline</button>}
         <button className="btn" onClick={() => onTab('ev')}><Icon name="file" size={15} /> Xem chứng cứ</button>
         <button className="btn" onClick={() => downloadReport(node, neighbors, entityTypes, conf)}><Icon name="report" size={15} /> Tạo báo cáo</button>
       </div>

@@ -1,9 +1,10 @@
 """FastAPI application entrypoint: lifespan, routers, and SPA fallback."""
+import json
 import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from data_pipeline.etl import indexer
@@ -30,8 +31,33 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Mobile Forensic API", lifespan=_lifespan)
-if (DIST / "assets").is_dir():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+
+
+class ClientGuard:
+    """Chặn /api/* khi chưa đăng nhập (cookie mf_session hoặc Bearer); /file, /thumb mở cho ảnh."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        tok = False
+        for k, v in scope.get("headers", []):
+            if k == b"cookie" and b"mf_session=" in v:
+                tok = True
+            if k == b"authorization" and len(v) > 7:
+                tok = True
+        path = scope.get("path", "")
+        if scope["type"] != "http" or tok or not path.startswith("/api/") or path in ("/api/login", "/api/users", "/api/stats"):
+            await self.app(scope, receive, send)
+            return
+        body = json.dumps({"detail": "hết phiên đăng nhập, đăng nhập lại"}, ensure_ascii=False).encode("utf-8")
+        await send({"type": "http.response.start", "status": 401,
+                    "headers": [(b"content-type", b"application/json; charset=utf-8"),
+                                (b"content-length", b"%d" % len(body))]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(ClientGuard)
 
 
 @app.get("/")

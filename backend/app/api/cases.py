@@ -1,4 +1,7 @@
 """Case and subject management endpoints."""
+import re
+import shutil
+from pathlib import Path
 from typing import Literal
 
 import psycopg
@@ -7,7 +10,7 @@ from pydantic import BaseModel
 
 from data_pipeline.etl import indexer
 
-from ..core.config import clean_name
+from ..core.config import DATA, PACKAGES, UPLOADS, clean_name
 from ..core.db import get_conn
 from ..services import acquisition, common as dev_common
 from .deps import audit, to_trash
@@ -153,17 +156,52 @@ def delete_case(req: CaseDelReq):
         with get_conn() as c:
             _case_idle(c, req.name)
             rows = c.execute("SELECT path, thumb FROM files WHERE collection=%s", (req.name,)).fetchall()
-            c.execute("DELETE FROM files WHERE collection=%s", (req.name,))
-            c.execute("DELETE FROM devices WHERE case_name=%s", (req.name,))
-            c.execute("DELETE FROM subjects WHERE case_name=%s", (req.name,))
-            c.execute("DELETE FROM cases WHERE name=%s", (req.name,))
+            pkgs = {r["name"] for r in c.execute("SELECT name FROM packages WHERE case_name=%s", (req.name,)).fetchall()}
+            for t in ("files WHERE collection", "devices WHERE case_name", "subjects WHERE case_name", "sessions WHERE case_name",
+                      "packages WHERE case_name", "syncs WHERE case_name", "cds_docs WHERE case_name", "cases WHERE name"):
+                c.execute(f"DELETE FROM {t}=%s", (req.name,))
+            # thư mục vụ = UPLOADS/<tên> + thư mục gốc của từng file (vụ đã đổi tên vẫn nằm ở thư mục cũ)
+            up = UPLOADS.resolve()
+            dirs = {up / clean_name(req.name)}
+            for r in rows:
+                p = Path(r["path"]).resolve()
+                if p.is_relative_to(up) and p != up:
+                    dirs.add(up / p.relative_to(up).parts[0])
+            # thư mục còn file của vụ khác thì chỉ chuyển từng file của vụ này, không chuyển cả thư mục
+            esc = lambda d: str(d).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            whole = {d for d in dirs if not c.execute("SELECT 1 FROM files WHERE path LIKE %s LIMIT 1", (esc(d) + "/%",)).fetchone()}
             audit(c, "case.delete", req.name)
-    return to_trash([(r["path"], r["thumb"]) for r in rows])
+        trash = DATA / "trash" / f"{indexer.now().replace(':', '')}-{clean_name(req.name)}"
+        loose = [(r["path"], r["thumb"]) for r in rows if not any(Path(r["path"]).resolve().is_relative_to(d) for d in whole)]
+        to_trash(loose, trash)
+        for r in rows:
+            if r["thumb"]:
+                (DATA / r["thumb"]).unlink(missing_ok=True)
+        for d in whole:
+            if d.is_dir():
+                (trash / "uploads").mkdir(parents=True, exist_ok=True)
+                shutil.move(d, trash / "uploads" / d.name)
+        safe = re.escape("".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in req.name))
+        for f in list(PACKAGES.glob("*")) if PACKAGES.is_dir() else []:
+            if f.name in pkgs or re.fullmatch(rf"{safe}-\d{{8}}-\d{{6}}\.(tar|manifest\.json)", f.name):
+                (trash / "packages").mkdir(parents=True, exist_ok=True)
+                shutil.move(f, trash / "packages" / f.name)
+    return {"deleted": len(rows), "trashed": len(rows), "trash": str(trash) if trash.exists() else None}
 
 
 @router.get("/api/cases/{case}/subjects")
 def list_subjects(case: str):
     with get_conn() as c:
+        if case == "__all__":
+            counts = {
+                r["subject_id"]: r["n"]
+                for r in c.execute("SELECT subject_id, COUNT(*) AS n FROM devices GROUP BY subject_id").fetchall()
+            }
+            rows = c.execute(
+                "SELECT id, case_name, name, role, note, id_no, dob, phone, created_at FROM subjects ORDER BY created_at ASC, id ASC"
+            ).fetchall()
+            subjects = [{**dict(r), "device_count": counts.get(r["id"], 0)} for r in rows]
+            return {"case": {"name": "__all__", "code": ""}, "subjects": subjects, "unassigned_devices": counts.get(None, 0)}
         case_info = next((item for item in indexer.cases(c) if item["name"] == case), None)
         if not case_info:
             raise HTTPException(404, "không có vụ án")

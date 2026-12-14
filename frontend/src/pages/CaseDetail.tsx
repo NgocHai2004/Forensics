@@ -1,6 +1,6 @@
 import { ErrorToast } from '../components/ErrorToast'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Archive,
@@ -29,7 +29,6 @@ import {
   Network,
   PhoneCall,
   QrCode,
-  Shield,
   Smartphone,
   Tag,
   Upload,
@@ -38,13 +37,18 @@ import {
   X,
   Plus,
   Trash2,
-  History, ShieldCheck } from 'lucide-react'
-import { api, fmtSize } from '../api'
+  History } from 'lucide-react'
+import { Seal } from '../components/Seal'
+import { api, fmtSize, isAbortError } from '../api'
 import type { AuditEntry, Device, DeviceType, FileItem, FilesPage, Graph, PackageItem, TelegramQrStatus } from '../api'
 import { graphHtml } from '../graphHtml'
+import { askConfirm } from '../components/ConfirmDialog'
 import { useI18n } from '../i18n'
 import { useNotify } from '../notify'
 import { DeviceThumb } from '../components/DeviceThumb'
+import { AppCountGrid } from '../components/AppCountGrid'
+import { AppFileList } from '../components/AppFileList'
+import { FilePreview } from '../components/FilePreview'
 import { CaseShell } from '../components/CaseRail'
 
 const VIS = '/vendor/vis-network.min.js'
@@ -85,16 +89,16 @@ const DEVICE_LABELS: Record<DeviceType, string> = {
 
 // Loại tệp kiểu màn Lưu trữ Samsung. Màu theo thứ tự cố định (bảng màu đã kiểm mù màu), "Khác" màu trung tính.
 const STORE = [
-  { key: 'chat', label: 'Tin nhắn', en: 'Messages', color: '#0ea5e9' },
-  { key: 'image', label: 'Hình ảnh', en: 'Images', color: '#2a78d6' },
-  { key: 'video', label: 'Video', en: 'Videos', color: '#eb6834' },
-  { key: 'audio', label: 'Âm thanh', en: 'Audio', color: '#1baf7a' },
-  { key: 'document', label: 'Tài liệu', en: 'Documents', color: '#eda100' },
-  { key: 'archive', label: 'Tệp nén', en: 'Archives', color: '#e87ba4' },
-  { key: 'apk', label: 'Tệp cài đặt', en: 'Installers', color: '#008300' },
-  { key: 'appdata', label: 'Dữ liệu ứng dụng', en: 'App Data', color: '#6250d6' },
-  { key: 'system', label: 'Hệ thống', en: 'System', color: '#e34948' },
-  { key: 'other', label: 'Khác', en: 'Other', color: '#9ca3af' },
+  { key: 'chat', label: 'Tin nhắn', en: 'Messages', color: '#38bdf8' },
+  { key: 'image', label: 'Hình ảnh', en: 'Images', color: '#60a5fa' },
+  { key: 'video', label: 'Video', en: 'Videos', color: '#fb923c' },
+  { key: 'audio', label: 'Âm thanh', en: 'Audio', color: '#2dd4bf' },
+  { key: 'document', label: 'Tài liệu', en: 'Documents', color: '#facc15' },
+  { key: 'archive', label: 'Tệp nén', en: 'Archives', color: '#f472b6' },
+  { key: 'apk', label: 'Tệp cài đặt', en: 'Installers', color: '#4ade80' },
+  { key: 'appdata', label: 'Dữ liệu ứng dụng', en: 'App Data', color: '#a78bfa' },
+  { key: 'system', label: 'Hệ thống', en: 'System', color: '#f87171' },
+  { key: 'other', label: 'Khác', en: 'Other', color: '#94a3b8' },
 ] as const
 type StoreKey = (typeof STORE)[number]['key']
 // Tệp của app đồng bộ cloud trên máy (Mi Cloud, iCloud Drive, Google Drive/Photos, Dropbox, OneDrive). Khớp _CLOUD_SQL ở main.py
@@ -152,7 +156,7 @@ function HighlightText({ text, query }: { text?: string | null; query: string })
   return (
     <>
       {s.slice(0, idx)}
-      <mark className="rounded bg-[#e0b44c]/30 px-0.5 text-inherit">{s.slice(idx, idx + q.length)}</mark>
+      <mark className="rounded bg-[#0284c7]/30 px-0.5 text-inherit">{s.slice(idx, idx + q.length)}</mark>
       {s.slice(idx + q.length)}
     </>
   )
@@ -161,13 +165,30 @@ function HighlightText({ text, query }: { text?: string | null; query: string })
 export default function CaseDetail() {
   const name = useParams().name ?? ''
   const [sp] = useSearchParams()
-  const activeDevice = sp.get('device') ?? ''
+  const rawDeviceParam = sp.get('device') ?? ''
 
   // Dữ liệu vụ án
-  const [devs, setDevs] = useState<{ items: Device[]; unassigned: number } | null>(null)
-  const [files, setFiles] = useState<FileItem[]>([])
-  const [fileTotal, setFileTotal] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [devs, setDevs] = useState<{ items: Device[]; unassigned: number } | null>(() => api.peekDevices(name) ?? null)
+  const activeDevice = useMemo(() => {
+    if (!rawDeviceParam) return ''
+    if (/^\d+$/.test(rawDeviceParam)) return devs?.items.find((d) => String(d.id) === rawDeviceParam)?.name ?? ''
+    return rawDeviceParam
+  }, [rawDeviceParam, devs])
+  // số đếm icon ứng dụng = đúng số trên thẻ thiết bị (cộng mọi máy khi xem cả vụ)
+  const appCounts = useMemo(() => {
+    const out: Record<string, number> = {}
+    for (const d of devs?.items ?? []) {
+      if (activeDevice && d.name !== activeDevice) continue
+      for (const [k, v] of Object.entries(d.app_counts ?? {})) out[k] = (out[k] ?? 0) + v
+    }
+    return out
+  }, [devs, activeDevice])
+  const [appLabel, setAppLabel] = useState('')
+  const _initSig = devs ? devs.items.map((x) => `${x.name}:${x.count}:${x.size ?? 0}`).join('|') : ''
+  const _initFiles = _initSig ? api.peekFiles(name, 2000, activeDevice || undefined, _initSig) : undefined
+  const [files, setFiles] = useState<FileItem[]>(() => _initFiles?.items ?? [])
+  const [fileTotal, setFileTotal] = useState(() => _initFiles?.total ?? 0)
+  const [loading, setLoading] = useState(() => !_initFiles)
   const [err, setErr] = useState('')
 
   // Danh sách vụ án để chọn đổi dự án (app giờ chỉ có 1 trang Magnet).
@@ -196,12 +217,44 @@ export default function CaseDetail() {
   const [srv, setSrv] = useState<FilesPage | null>(null)
   const [srvBusy, setSrvBusy] = useState(false)
   const [selectedArtifactId, setSelectedArtifactId] = useState<string | null>(null)
+  // Tệp đang xem trước ở cột phải (bấm từ danh sách tệp của ứng dụng)
+  const [appFile, setAppFile] = useState<FileItem | null>(null)
+  // Đổi danh mục/thiết bị hoặc chọn bản ghi khác thì đóng khung xem tệp
+  useEffect(() => { setAppFile(null) }, [selectedCategory, activeDevice, selectedArtifactId])
   const [viewMode, setViewMode] = useState<'column' | 'conversation' | 'grid'>('column')
   const [callSort, setCallSort] = useState<'desc' | 'asc'>('desc')
-  const nextView = VIEWS[(VIEWS.indexOf(viewMode) + 1) % VIEWS.length]
   const [lightbox, setLightbox] = useState(false)
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [showTagsDrawer, setShowTagsDrawer] = useState(false)
+  // Độ rộng cột phải: kéo thanh chia để chỉnh, lưu lại cho lần mở sau
+  const [rightW, setRightW] = useState<number>(() => {
+    const v = Number(localStorage.getItem('mf.rightW'))
+    return v >= 260 ? v : 384
+  })
+  const clampRight = (w: number) => Math.min(Math.max(w, 260), Math.max(320, window.innerWidth * 0.75))
+  const saveRightW = (w: number) => {
+    const v = Math.round(clampRight(w))
+    setRightW(v)
+    try { localStorage.setItem('mf.rightW', String(v)) } catch { /* ignore */ }
+  }
+  const startRightDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const box = { x: e.clientX, w: rightW, last: rightW }
+    const move = (ev: globalThis.PointerEvent) => {
+      const next = clampRight(box.w - (ev.clientX - box.x))
+      box.last = next
+      setRightW(next)
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.style.cursor = ''
+      try { localStorage.setItem('mf.rightW', String(Math.round(box.last))) } catch { /* ignore */ }
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    document.body.style.cursor = 'col-resize'
+  }
 
   // Tags & Ghi chú nghiệp vụ
   const [itemTags, setItemTags] = useState<Record<string, string[]>>({
@@ -303,14 +356,17 @@ export default function CaseDetail() {
   // Nạp dữ liệu vụ án từ Backend API (có cache RAM/IndexedDB theo chữ ký thiết bị + hiển thị ngay trang đầu)
   const loadData = async () => {
     try {
-      setLoading(true)
+      if (files.length === 0) setLoading(true)
       const d = await api.devices(name)
       setDevs(d)
+      const devName = rawDeviceParam
+        ? (/^\d+$/.test(rawDeviceParam) ? (d.items.find((x) => String(x.id) === rawDeviceParam)?.name ?? '') : rawDeviceParam)
+        : ''
       const sig = d.items.map((x) => `${x.name}:${x.count}:${x.size ?? 0}`).join('|')
       const f = await api.allFiles(
         name,
-        activeDevice ? 20000 : 2000,
-        activeDevice || undefined,
+        2000,
+        devName || undefined,
         sig,
         (items, total) => {
           setFiles(items)
@@ -320,7 +376,16 @@ export default function CaseDetail() {
       )
       setFiles(f.items)
       setFileTotal(f.total)
+      // 2.000 tệp mới nhất có thể toàn ảnh: nạp riêng hội thoại /_chat/ để mục Tin nhắn không mất
+      const have = new Set(f.items.map((x) => x.id))
+      for (let p = 1; ; p++) {
+        const r = await api.files({ collection: name, device: devName || undefined, path: '/_chat/', page: p, limit: 200 })
+        const add = r.items.filter((x) => !have.has(x.id))
+        if (add.length) setFiles((prev) => [...prev, ...add])
+        if (p * 200 >= r.total) break
+      }
     } catch (e) {
+      if (isAbortError(e)) return
       setErr(e instanceof Error ? e.message : t('Cannot load case data'))
     } finally {
       setLoading(false)
@@ -624,10 +689,14 @@ export default function CaseDetail() {
   // Số liệu thật từ server (trang chỉ giữ 20.000 tệp mới nhất); lỗi thì tính từ tệp đã tải
   const [storeView, setStoreView] = useState<'cloud' | 'list'>('list')
   const [storeOpen, setStoreOpen] = useState(false)
+  // Thanh bên chỉ hiện khi đủ số liệu (thiết bị, thống kê loại tệp, vị trí) để các mục không chen vào làm nhảy layout
+  const [sideDone, setSideDone] = useState({ st: false, loc: false })
+  const markSide = (k: 'st' | 'loc') => setSideDone((d) => (d[k] ? d : { ...d, [k]: true }))
   const [srvStore, setSrvStore] = useState<{ by: Record<StoreKey, { n: number; size: number }>; n: number; size: number } | null>(null)
   useEffect(() => {
-    api.fileStats(name, activeDevice || undefined, storeView === 'cloud').then((s) => setSrvStore(s as typeof srvStore)).catch(() => setSrvStore(null))
-  }, [name, activeDevice, files, storeView])
+    if (rawDeviceParam && !activeDevice) return
+    api.fileStats(name, activeDevice || undefined, storeView === 'cloud').then((s) => setSrvStore(s as typeof srvStore)).catch(() => setSrvStore(null)).finally(() => markSide('st'))
+  }, [name, activeDevice, storeView])
   const storeStats = useMemo(() => {
     if (srvStore) return srvStore
     const by = Object.fromEntries(STORE.map((s) => [s.key, { n: 0, size: 0 }])) as Record<StoreKey, { n: number; size: number }>
@@ -649,6 +718,7 @@ export default function CaseDetail() {
   // Đối tượng chỉ có ở ảnh/video nên bỏ qua khi đang xem Chat/Cuộc gọi/Danh bạ.
   const storeKey = selectedCategory.startsWith('store:') ? selectedCategory.slice(6) : ''
   const objOn = obj !== 'all' && (storeKey || selectedCategory === 'all') ? obj : ''
+  const allowConversation = (selectedCategory === 'all' || selectedCategory === 'chat' || storeKey === 'chat') && !objOn
   // Nguồn (app / thư mục lấy được) chọn ở cây Lưu trữ; chỉ áp khi xem theo nguồn/loại tệp, đổi thiết bị thì bỏ
   const [src, setSrc] = useState('')
   useEffect(() => setSrc(''), [activeDevice])
@@ -735,9 +805,10 @@ export default function CaseDetail() {
   const mapEl = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let alive = true
-    api.locations(name, activeDevice || undefined).then((r) => alive && setLocPoints(r.points)).catch(() => alive && setLocPoints([]))
+    if (rawDeviceParam && !activeDevice) return
+    api.locations(name, activeDevice || undefined).then((r) => alive && setLocPoints(r.points)).catch(() => alive && setLocPoints([])).finally(() => markSide('loc'))
     return () => { alive = false }
-  }, [name, activeDevice, files])
+  }, [name, activeDevice])
 
   useEffect(() => {
     if (selectedCategory !== 'map' || !mapEl.current || locPoints.length === 0) return
@@ -822,11 +893,19 @@ export default function CaseDetail() {
   }, [selectedCategory, locPoints, focusPt])
 
   const [apps, setApps] = useState<Awaited<ReturnType<typeof api.fileApps>>>([])
+  // Lưới ảnh chỉ ở chỗ xem ảnh/video: Ảnh, Video, Media, lọc đối tượng, hoặc app có ảnh/video; Tin nhắn và "Tất cả" thì không
+  const srcApp = srcOn ? apps.find((x) => x.src === srcOn) : undefined
+  const allowGrid = storeKey === 'image' || storeKey === 'video' || selectedCategory === 'media' || !!objOn || !!(srcApp && (srcApp.by.image || srcApp.by.video))
+  const availViews = VIEWS.filter((v) => (v !== 'conversation' || allowConversation) && (v !== 'grid' || allowGrid))
+  const effectiveViewMode = !allowConversation && viewMode === 'conversation' ? (storeKey === 'image' || storeKey === 'video' || objOn ? 'grid' : 'column')
+    : !allowGrid && viewMode === 'grid' ? 'column' : viewMode
+  const nextView = availViews[(availViews.indexOf(effectiveViewMode) + 1) % availViews.length]
   useEffect(() => {
     let alive = true
+    if (rawDeviceParam && !activeDevice) return
     api.fileApps(name, activeDevice || undefined, storeView === 'cloud').then((a) => alive && setApps(a)).catch(() => alive && setApps([]))
     return () => { alive = false }
-  }, [name, activeDevice, storeView, files])
+  }, [name, activeDevice, storeView])
   const srvKey = srvMode ? JSON.stringify([fq, objOn]) : ''
   const srvKeyRef = useRef(srvKey)
   srvKeyRef.current = srvKey
@@ -1115,7 +1194,7 @@ export default function CaseDetail() {
     }
     if (k.includes('zalo')) {
       return (
-        <span title="Zalo" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0068FF] text-[7px] font-extrabold text-white ring-2 ring-white shadow-xs">
+        <span title="Zalo" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#0068FF] text-xs font-semibold text-white ring-2 ring-white shadow-xs">
           Z
         </span>
       )
@@ -1129,21 +1208,21 @@ export default function CaseDetail() {
     }
     if (k.includes('whatsapp')) {
       return (
-        <span title="WhatsApp" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#25D366] text-[7px] font-extrabold text-white ring-2 ring-white shadow-xs">
+        <span title="WhatsApp" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#25D366] text-xs font-semibold text-white ring-2 ring-white shadow-xs">
           W
         </span>
       )
     }
     if (k.includes('viber')) {
       return (
-        <span title="Viber" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#7360F2] text-[7px] font-extrabold text-white ring-2 ring-white shadow-xs">
+        <span title="Viber" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#7360F2] text-xs font-semibold text-white ring-2 ring-white shadow-xs">
           V
         </span>
       )
     }
     if (k.includes('wechat')) {
       return (
-        <span title="WeChat" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#07C160] text-[7px] font-extrabold text-white ring-2 ring-white shadow-xs">
+        <span title="WeChat" className="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#07C160] text-xs font-semibold text-white ring-2 ring-white shadow-xs">
           C
         </span>
       )
@@ -1329,10 +1408,20 @@ export default function CaseDetail() {
   const chatAppTheme = useMemo(() => {
     const rawSub = selectedSubCategory && selectedSubCategory !== 'all' ? selectedSubCategory : (selectedArtifact?.subCategory || 'Zalo')
     const sc = rawSub.toLowerCase()
-    if (sc.includes('telegram')) return { name: 'Telegram', bg: 'bg-[#dfe8ef]', out: 'bg-[#effdde] text-slate-900', outTime: 'text-emerald-700/70', accent: 'bg-[#0088cc]', link: 'text-[#0088cc]' }
-    if (sc.includes('messenger')) return { name: 'Messenger', bg: 'bg-[#f7f8fa]', out: 'bg-[#0084ff] text-white', outTime: 'text-white/75', accent: 'bg-[#0084ff]', link: 'text-[#0084ff]' }
-    return { name: rawSub === 'all' ? 'Chat' : rawSub, bg: 'bg-[#e2e9f1]', out: 'bg-[#e5efff] text-slate-900', outTime: 'text-slate-400', accent: 'bg-[#0068ff]', link: 'text-[#0068ff]' }
-  }, [selectedSubCategory, selectedArtifact?.subCategory])
+    if (theme === 'dark') {
+      return {
+        name: sc.includes('telegram') ? 'Telegram' : sc.includes('messenger') ? 'Messenger' : (rawSub === 'all' ? 'Chat' : rawSub),
+        bg: 'bg-[#040d21]/65',
+        out: 'bg-[#0369a1]/85 text-[#eaf4ff] border border-sky-400/30',
+        outTime: 'text-white/80',
+        accent: 'bg-[#0284c7]',
+        link: 'text-[#7dd3fc]',
+      }
+    }
+    if (sc.includes('telegram')) return { name: 'Telegram', bg: 'bg-slate-100', out: 'bg-emerald-50 text-slate-900', outTime: 'text-emerald-700/70', accent: 'bg-[#0088cc]', link: 'text-[#0088cc]' }
+    if (sc.includes('messenger')) return { name: 'Messenger', bg: 'bg-slate-50', out: 'bg-[#0084ff] text-white', outTime: 'text-white/75', accent: 'bg-[#0084ff]', link: 'text-[#0084ff]' }
+    return { name: rawSub === 'all' ? 'Chat' : rawSub, bg: 'bg-slate-100', out: 'bg-sky-50 text-slate-900', outTime: 'text-slate-400', accent: 'bg-[#0068ff]', link: 'text-[#0284c7]' }
+  }, [selectedSubCategory, selectedArtifact?.subCategory, theme])
   const [chatShow, setChatShow] = useState(500)
   const chatEnd = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -1354,7 +1443,7 @@ export default function CaseDetail() {
                   setSelectedCategory(e.target.value)
                   setSelectedSubCategory('all')
                 }}
-                className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] "
+                className="h-6 rounded bg-white text-[#111827] border border-slate-200 px-2 pr-6 text-xs appearance-none cursor-pointer focus:outline-none focus:border-[#0284c7]"
               >
                 <option value="all" >{t('Artifacts: ')}{t('All types')}</option>
                 <option value="chat" >{t('Messages & Chats (CHAT)')}</option>
@@ -1366,19 +1455,19 @@ export default function CaseDetail() {
             </div>
 
             {/* Bộ lọc Date & Tags */}
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-500">{L("Từ", "From")}</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">{L("Từ", "From")}</span>
             <input
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
+              className="h-6 rounded bg-white text-[#111827] border border-slate-200 px-1.5 text-xs cursor-pointer focus:outline-none focus:border-[#0284c7]"
             />
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold tracking-wider text-slate-500">{L("Đến", "To")}</span>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">{L("Đến", "To")}</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-1.5 text-[11px] cursor-pointer focus:outline-none focus:border-[#e0b44c]"
+              className="h-6 rounded bg-white text-[#111827] border border-slate-200 px-1.5 text-xs cursor-pointer focus:outline-none focus:border-[#0284c7]"
             />
             <input
               type="text"
@@ -1386,14 +1475,14 @@ export default function CaseDetail() {
               onChange={(e) => setLocationFilter(e.target.value)}
               placeholder={L('Địa điểm / GPS...', 'Location / GPS...')}
               title={L('Lọc theo tên địa điểm, địa chỉ, hoặc tọa độ GPS', 'Filter by place, address, or GPS coordinates')}
-              className="h-6 w-32 rounded bg-[#f7efd9] text-[#15110a] placeholder:text-[#8f6a1f]/70 border border-[#d9bc78] px-2 text-[11px] focus:outline-none focus:border-[#e0b44c]"
+              className="h-6 w-24 xl:w-28 rounded bg-white text-[#111827] placeholder:text-[#0284c7]/70 border border-slate-200 px-2 text-xs focus:outline-none focus:border-[#0284c7]"
             />
             <button
               type="button"
               onClick={() => setOnlyHasGps((v) => !v)}
               title={L('Chỉ hiện mục có tọa độ GPS / địa điểm', 'Only show items with GPS / location')}
-              className={`h-6 inline-flex items-center gap-1 rounded border px-2 text-[11px] font-medium cursor-pointer transition-colors ${
-                onlyHasGps ? 'bg-[#e0b44c] border-[#e0b44c] text-white' : 'bg-[#f7efd9] border-[#d9bc78] text-[#15110a] hover:border-[#e0b44c]'
+              className={`h-6 shrink-0 whitespace-nowrap inline-flex items-center gap-1 rounded border px-2 text-xs font-medium cursor-pointer transition-colors ${
+                onlyHasGps ? 'bg-[#0284c7] border-[#0284c7] text-white' : 'bg-white border-slate-200 text-[#111827] hover:border-[#0284c7]'
               }`}
             >
               <MapPin size={11} />
@@ -1413,7 +1502,7 @@ export default function CaseDetail() {
                   }
                 }}
                 title={L("Lọc ảnh/video theo đối tượng nhận diện (tag AI, chữ OCR, GPS)", "Filter photos/videos by detected object (AI tag, OCR, GPS)")}
-                className="h-6 rounded bg-[#f7efd9] text-[#15110a] border border-[#d9bc78] px-2 pr-6 text-[11px] appearance-none cursor-pointer focus:outline-none focus:border-[#e0b44c] "
+                className="h-6 rounded bg-white text-[#111827] border border-slate-200 px-2 pr-6 text-xs appearance-none cursor-pointer focus:outline-none focus:border-[#0284c7]"
               >
                 <option value="all" >{L("Đối tượng: Tất cả", "Objects: All")} ({objCounts.all || 0})</option>
                 {OBJ.map((o) => (
@@ -1436,7 +1525,7 @@ export default function CaseDetail() {
                 placeholder={t('Type a search term...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-6 w-36 xl:w-52 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#8f6a1f]"
+                className="h-6 w-28 xl:w-36 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#0284c7]"
               />
               {searchQuery && (
                 <button
@@ -1453,7 +1542,7 @@ export default function CaseDetail() {
             </div>
             <button
               type="submit"
-              className="h-6 px-2.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white text-[11px] font-bold tracking-wider cursor-pointer"
+              className="h-6 px-2.5 rounded bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold cursor-pointer"
             >
               {t('GO')}
             </button>
@@ -1462,8 +1551,8 @@ export default function CaseDetail() {
   )
 
   return (
-    <CaseShell caseName={name} active="evidence">
-    <div className={`${theme === 'dark' ? 'case-hud ' : theme === 'light' ? 'case-hud-light ' : ''}flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border border-line bg-[#f6f2ea] text-[#1c2d42] font-sans overflow-hidden select-none`}>
+    <CaseShell caseName={name} active="evidence" deviceParam={rawDeviceParam || undefined} deviceLabel={activeDevice || rawDeviceParam || undefined}>
+    <div className={`${theme === 'dark' ? 'case-hud ' : theme === 'light' ? 'case-hud-light ' : ''}flex flex-col flex-1 min-w-0 min-h-0 rounded-xl border border-line bg-[#f5f7fa] text-[#111827] font-sans overflow-hidden select-none`}>
       {/* =========================================================================
           ROW 1: MAGNET AXIOM TOP BAR
           ========================================================================= */}
@@ -1475,7 +1564,7 @@ export default function CaseDetail() {
           ROW 3: MAGNET AXIOM 3-PANE WORKSPACE
           ========================================================================= */}
       {midHidden && (
-        <div className="h-9 shrink-0 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between gap-2 text-xs">
+        <div className="h-9 shrink-0 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">{filterLeft}</div>
         </div>
       )}
@@ -1483,49 +1572,25 @@ export default function CaseDetail() {
         {/* =====================================================================
             CỘT 1 (TRÁI): ARTIFACTS CATEGORIES TREE
             ===================================================================== */}
-        <aside className="w-48 lg:w-52 shrink-0 bg-white border-r border-[#e2d9c6] flex flex-col overflow-hidden">
+        <aside className="w-48 lg:w-52 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
           {/* Header Cột trái */}
-          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs font-semibold text-[#15110a]">
+          <button
+            type="button"
+            title={L('Xem tất cả chứng cứ', 'Show all evidence')}
+            onClick={() => { setSelectedCategory('all'); setSelectedSubCategory('all'); setSrc('') }}
+            className="h-9 w-full px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-[#111827] hover:bg-slate-100 cursor-pointer"
+          >
             <span className="flex items-center gap-1.5">
-              <Layers size={14} className="text-[#8f6a1f]" />
+              <Layers size={14} className="text-[#0284c7]" />
               <span>{L('Danh mục', 'Categories')}</span>
             </span>
-            <span className="text-[11px] px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-medium">
+            <span className="text-xs px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-medium">
               {shownTotal}
             </span>
-          </div>
+          </button>
 
           {/* Danh sách các cây danh mục */}
           <div className="flex-1 overflow-y-auto p-1.5 space-y-1 text-xs">
-            {/* Mục: Toàn bộ chứng cứ */}
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('all')
-                setSelectedSubCategory('all')
-                setSrc('')
-              }}
-              className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors cursor-pointer border ${
-                selectedCategory === 'all' && selectedSubCategory === 'all' && !src
-                  ? 'bg-[#8f6a1f] border-[#8f6a1f] text-white font-semibold shadow-xs'
-                  : 'border-slate-200 bg-slate-50/70 text-[#15110a] hover:bg-slate-100'
-              }`}
-            >
-              <span className="flex items-center gap-1.5 text-[11.5px]">
-                <Shield size={13} />
-                <span>{t('All evidence')}</span>
-              </span>
-              <span
-                className={`text-[10.5px] px-1.5 py-0.5 rounded-full font-bold tabular-nums ${
-                  selectedCategory === 'all' && selectedSubCategory === 'all' && !src
-                    ? 'bg-white/20 text-white'
-                    : 'bg-white text-slate-700 border border-slate-200'
-                }`}
-              >
-                {(categoryCounts.c.all || 0).toLocaleString('vi')}
-              </span>
-            </button>
-
             {/* Nhóm 3: Lưu trữ & Ứng dụng (đóng/mở gọn 1 dòng) */}
             <div className="pt-1 pb-0.5">
               <button
@@ -1535,7 +1600,7 @@ export default function CaseDetail() {
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <HardDrive size={13} className="shrink-0 text-slate-600" />
-                  <span className="truncate text-[10.5px] font-semibold text-[#15110a]">
+                  <span className="truncate text-xs font-semibold text-[#111827]">
                     {L('Lưu trữ', 'Storage')} · {fmtSize(storeStats.size)}
                   </span>
                 </span>
@@ -1558,10 +1623,10 @@ export default function CaseDetail() {
                       />
                     ))}
                   </div>
-                  <div role="radiogroup" aria-label="Kiểu hiển thị" className="flex gap-3 px-1 py-0.5 text-[10.5px] text-slate-600">
+                  <div role="radiogroup" aria-label="Kiểu hiển thị" className="flex gap-3 px-1 py-0.5 text-xs text-slate-600">
                     {([['cloud', 'Cloud'], ['list', L('Bình thường', 'Normal')]] as const).map(([v, label]) => (
                       <label key={v} className="flex items-center gap-1 cursor-pointer">
-                        <input type="radio" name="storeView" checked={storeView === v} onChange={() => setStoreView(v)} className="accent-[#8f6a1f]" />
+                        <input type="radio" name="storeView" checked={storeView === v} onChange={() => setStoreView(v)} className="accent-[#0284c7]" />
                         {label}
                       </label>
                     ))}
@@ -1582,21 +1647,17 @@ export default function CaseDetail() {
                             setSelectedCategory(ap.by.chat ? 'store:chat' : 'all')
                             setSelectedSubCategory('all')
                           }}
-                          className={`group flex flex-col items-center gap-1 rounded-xl py-1 px-0.5 text-center transition-all cursor-pointer ${
-                            appOn ? 'bg-blue-50/90 ring-2 ring-[#8f6a1f]' : 'hover:bg-slate-100/80'
+                          className={`flex flex-col items-center gap-1 rounded-lg py-1 px-0.5 text-center transition-colors cursor-pointer ${
+                            appOn ? 'bg-[#eceff4] shadow-[inset_0_0_0_1px_rgb(17_24_39/0.08)]' : 'hover:bg-slate-50'
                           }`}
                         >
-                          <span className="relative flex h-9 w-9 items-center justify-center rounded-xl shadow-xs transition-transform group-hover:scale-105 [&>svg]:h-9 [&>svg]:w-9">
+                          <span className="flex h-8 w-8 items-center justify-center [&>svg]:h-8 [&>svg]:w-8">
                             {storageAppIcon(ap.src)}
-                            {ap.n > 0 && (
-                              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#ef4444] text-white text-[9px] font-bold leading-[16px] text-center shadow ring-2 ring-white tabular-nums">
-                                {badge}
-                              </span>
-                            )}
                           </span>
-                          <span className={`w-full truncate text-[9.5px] leading-tight font-medium ${appOn ? 'text-[#8f6a1f] font-semibold' : 'text-slate-700'}`}>
+                          <span className={`w-full truncate text-xs leading-tight ${appOn ? 'text-[#111827] font-medium' : 'text-slate-700'}`}>
                             {shortName}
                           </span>
+                          <span className="font-mono text-xs leading-none tabular-nums text-slate-500">{badge}</span>
                         </button>
                       )
                     })}
@@ -1618,13 +1679,13 @@ export default function CaseDetail() {
                                 setSelectedCategory(`store:${s.key}`)
                                 setSelectedSubCategory('all')
                               }}
-                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
-                                on ? 'bg-[#8f6a1f] text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
+                              className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
+                                on ? 'bg-[#0284c7] text-white' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-100'
                               }`}
                             >
                               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: on ? '#fff' : s.color }} aria-hidden="true" />
                               <span>{s.label}</span>
-                              <span className={`tabular-nums text-[9px] ${on ? 'text-white/90' : 'text-slate-400'}`}>{n}</span>
+                              <span className={`tabular-nums text-xs ${on ? 'text-white/90' : 'text-slate-400'}`}>{n}</span>
                             </button>
                           )
                         })}
@@ -1636,156 +1697,85 @@ export default function CaseDetail() {
             </div>
 
 
-            {/* Nhóm 1: Dữ liệu trích xuất (kiểu icon iOS + badge số góc trên-phải) */}
-            <div className="pt-1.5">
-              <div className="px-1.5 pb-1.5 text-[9.5px] font-bold uppercase tracking-wider text-slate-500">
-                {L('Bản ghi trích xuất', 'Extracted Records')}
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 px-1">
-                {[
-                  {
-                    key: 'chat',
-                    label: L('Tin nhắn', 'Messages'),
-                    cnt: categoryCounts.c.chat || 0,
-                    bg: 'linear-gradient(135deg,#0ea5e9,#0284c7)',
-                    icon: <MessageSquare size={17} strokeWidth={2.1} />,
-                    onClick: () => { setSrc(''); setSelectedCategory('chat'); setSelectedSubCategory('all') },
-                  },
-                  {
-                    key: 'call',
-                    label: L('Cuộc gọi', 'Calls'),
-                    cnt: categoryCounts.c.call || 0,
-                    bg: 'linear-gradient(135deg,#22c55e,#16a34a)',
-                    icon: <PhoneCall size={17} strokeWidth={2.1} />,
-                    onClick: () => { setSrc(''); setSelectedCategory('call'); setSelectedSubCategory('all') },
-                  },
-                  {
-                    key: 'contact',
-                    label: L('Danh bạ', 'Contacts'),
-                    cnt: categoryCounts.c.contact || 0,
-                    bg: 'linear-gradient(135deg,#a855f7,#7e22ce)',
-                    icon: <Users size={17} strokeWidth={2.1} />,
-                    onClick: () => { setSrc(''); setSelectedCategory('contact'); setSelectedSubCategory('all') },
-                  },
-                  {
-                    key: 'map',
-                    label: L('Bản đồ', 'Map'),
-                    cnt: locPoints.length,
-                    bg: 'linear-gradient(135deg,#06b6d4,#0369a1)',
-                    icon: <MapPin size={17} strokeWidth={2.1} />,
-                    onClick: () => { setSrc(''); setSelectedCategory('map'); setSelectedSubCategory('all'); setFocusPt(null) },
-                  },
-                ].filter((item) => item.cnt > 0 || selectedCategory === item.key).map((item) => {
-                  const active = selectedCategory === item.key && !src
-                  const badge = item.cnt >= 1000 ? `${(item.cnt / 1000).toFixed(1)}k` : String(item.cnt)
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      title={`${item.label}: ${item.cnt.toLocaleString('vi')}`}
-                      onClick={item.onClick}
-                      className={`group flex flex-col items-center gap-1 rounded-xl py-1 px-0.5 text-center transition-all cursor-pointer ${
-                        active ? 'bg-blue-50/90 ring-2 ring-[#8f6a1f]' : `hover:bg-slate-100/80 ${item.cnt === 0 ? 'opacity-45' : ''}`
-                      }`}
-                    >
-                      <span
-                        className="relative flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm transition-transform group-hover:scale-105"
-                        style={{ background: item.bg }}
-                      >
-                        {item.icon}
-                        {item.cnt > 0 && (
-                          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef4444] text-white text-[9.5px] font-bold leading-[18px] text-center shadow ring-2 ring-white tabular-nums">
-                            {badge}
-                          </span>
-                        )}
-                      </span>
-                      <span className={`w-full truncate text-[10px] leading-tight font-medium ${active ? 'text-[#8f6a1f] font-semibold' : 'text-slate-700'}`}>
-                        {item.label}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-
-
-            </div>
-
-            {/* Nhóm 2: Phân loại tệp (kiểu icon iOS 3x3 + badge số góc trên-phải) */}
-            <div className="pt-1.5">
-              <div className="px-1.5 pb-1.5 text-[9.5px] font-bold uppercase tracking-wider text-slate-500">
-                {L('Phân loại tệp', 'File Categories')}
-              </div>
-              <div className="grid grid-cols-3 gap-1.5 px-1">
-                {STORE.filter((st) => st.key !== 'chat' && ((storeStats.by[st.key]?.n ?? 0) > 0 || selectedCategory === `store:${st.key}`)).map((st) => {
-                  const cnt = storeStats.by[st.key]?.n ?? 0
-                  const active = selectedCategory === `store:${st.key}` && !src
-                  const iconEl =
-                    st.key === 'image' ? <ImageIcon size={17} strokeWidth={2.1} /> :
-                    st.key === 'video' ? <Film size={17} strokeWidth={2.1} /> :
-                    st.key === 'audio' ? <Headphones size={17} strokeWidth={2.1} /> :
-                    st.key === 'document' ? <FileText size={17} strokeWidth={2.1} /> :
-                    st.key === 'archive' ? <Archive size={17} strokeWidth={2.1} /> :
-                    <Layers size={17} strokeWidth={2.1} />
-                  const fullLabel = isVi ? st.label : st.en
-                  const shortLabel =
-                    st.key === 'appdata' ? L('App Data', 'App Data') :
-                    st.key === 'document' ? L('Tài liệu', 'Docs') :
-                    st.key === 'apk' ? L('Cài đặt', 'APK') :
-                    fullLabel
-                  const badge = cnt >= 1000 ? `${(cnt / 1000).toFixed(1)}k` : String(cnt)
-                  return (
-                    <button
-                      key={st.key}
-                      type="button"
-                      title={`${fullLabel}: ${cnt.toLocaleString('vi')}`}
-                      onClick={() => {
-                        setSrc('')
-                        setSelectedCategory(`store:${st.key}`)
-                        setSelectedSubCategory('all')
-                      }}
-                      className={`group flex flex-col items-center gap-1 rounded-xl py-1 px-0.5 text-center transition-all cursor-pointer ${
-                        active ? 'bg-blue-50/90 ring-2 ring-[#8f6a1f]' : `hover:bg-slate-100/80 ${cnt === 0 ? 'opacity-40' : ''}`
-                      }`}
-                    >
-                      <span
-                        className="relative flex h-10 w-10 items-center justify-center rounded-xl text-white shadow-sm transition-transform group-hover:scale-105"
-                        style={{ backgroundColor: st.color }}
-                      >
-                        {iconEl}
-                        {cnt > 0 && (
-                          <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ef4444] text-white text-[9.5px] font-bold leading-[18px] text-center shadow ring-2 ring-white tabular-nums">
-                            {badge}
-                          </span>
-                        )}
-                      </span>
-                      <span className={`w-full truncate text-[10px] leading-tight font-medium ${active ? 'text-[#8f6a1f] font-semibold' : 'text-slate-700'}`}>
-                        {shortLabel}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
+            {/* Danh mục: danh sách dòng gọn, số đếm mono bên phải; mục đang chọn là một bậc bề mặt */}
+            {(() => {
+              const HUE: Record<string, string> = { chat: '#38bdf8', call: '#34d399', contact: '#fbbf24', map: '#fb7185' }
+              const hueOf = (k: string): string => HUE[k] ?? STORE.find((s) => s.key === k)?.color ?? '#94a3b8'
+              const row = (key: string, icon: ReactNode, label: string, cnt: number, active: boolean, onClick: () => void) => (
+                <button
+                  key={key}
+                  type="button"
+                  title={`${label}: ${cnt.toLocaleString('vi')}`}
+                  onClick={onClick}
+                  aria-current={active ? 'true' : undefined}
+                  className={`flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors cursor-pointer ${
+                    active ? 'bg-[#eceff4] font-medium text-[#111827]' : 'text-slate-700 hover:bg-slate-50'
+                  } ${cnt === 0 ? 'opacity-50' : ''}`}
+                  style={active ? { boxShadow: `inset 2px 0 0 ${hueOf(key)}` } : undefined}
+                >
+                  <span className="flex h-4 w-4 shrink-0 items-center justify-center" style={{ color: hueOf(key) }}>{icon}</span>
+                  <span className="min-w-0 flex-1 truncate">{label}</span>
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500" style={{ color: active ? hueOf(key) : undefined }}>{cnt.toLocaleString('vi')}</span>
+                </button>
+              )
+              const ic = { size: 16, strokeWidth: 1.5 }
+              const records = [
+                { key: 'chat', label: L('Tin nhắn', 'Messages'), cnt: categoryCounts.c.chat || 0, icon: <MessageSquare {...ic} />, go: () => { setSrc(''); setSelectedCategory('chat'); setSelectedSubCategory('all') } },
+                { key: 'call', label: L('Cuộc gọi', 'Calls'), cnt: categoryCounts.c.call || 0, icon: <PhoneCall {...ic} />, go: () => { setSrc(''); setSelectedCategory('call'); setSelectedSubCategory('all') } },
+                { key: 'contact', label: L('Danh bạ', 'Contacts'), cnt: categoryCounts.c.contact || 0, icon: <Users {...ic} />, go: () => { setSrc(''); setSelectedCategory('contact'); setSelectedSubCategory('all') } },
+                { key: 'map', label: L('Vị trí', 'Locations'), cnt: locPoints.length, icon: <MapPin {...ic} />, go: () => { setSrc(''); setSelectedCategory('map'); setSelectedSubCategory('all'); setFocusPt(null) } },
+              ].filter((it) => it.cnt > 0 || selectedCategory === it.key)
+              const stores = STORE.filter((st) => st.key !== 'chat' && st.key !== 'apk' && ((storeStats.by[st.key]?.n ?? 0) > 0 || selectedCategory === `store:${st.key}`))
+              const storeIcon = (k: string) =>
+                k === 'image' ? <ImageIcon {...ic} /> :
+                k === 'video' ? <Film {...ic} /> :
+                k === 'audio' ? <Headphones {...ic} /> :
+                k === 'document' ? <FileText {...ic} /> :
+                k === 'archive' ? <Archive {...ic} /> :
+                <Layers {...ic} />
+              const head = (t: string) => <div className="px-2 pb-1 pt-4 text-xs font-medium text-slate-500 first:pt-2">{t}</div>
+              return (
+                <div className="flex flex-col gap-0.5" style={sideDone.st && sideDone.loc && !!devs && !loading ? undefined : { visibility: 'hidden' }}>
+                  {records.length > 0 && head(L('Bản ghi trích xuất', 'Extracted records'))}
+                  {records.map((it) => row(it.key, it.icon, it.label, it.cnt, selectedCategory === it.key && !src, it.go))}
+                  {/* ứng dụng trên thẻ thiết bị; loại đã có dòng riêng (ảnh, video, cuộc gọi, bản đồ…) không lặp lại */}
+                  <AppCountGrid
+                    tiles
+                    hide={['photo', 'video', 'audio', 'doc', 'archive', 'call', 'map', 'sms']}
+                    counts={appCounts}
+                    lang={lang}
+                    picked={selectedCategory.startsWith('app:') ? selectedCategory.slice(4) : ''}
+                    onPick={(k, label) => { setSrc(''); setAppLabel(label); setSelectedCategory(`app:${k}`); setSelectedSubCategory('all') }}
+                  />
+                  {stores.length > 0 && head(L('Loại tệp', 'File types'))}
+                  {stores.map((st) => {
+                    const fullLabel = isVi ? st.label : st.en
+                    const label = st.key === 'document' ? L('Tài liệu', 'Documents') : fullLabel
+                    return row(st.key, storeIcon(st.key), label, storeStats.by[st.key]?.n ?? 0, selectedCategory === `store:${st.key}` && !src,
+                      () => { setSrc(''); setSelectedCategory(`store:${st.key}`); setSelectedSubCategory('all') })
+                  })}
+                </div>
+              )
+            })()}
 
           </div>
 
           {/* Footer Cột trái */}
-          <div className="h-8 px-3 bg-[#f7f9fa] border-t border-[#e2d9c6] flex items-center justify-between text-[11px] text-slate-500">
+          <div className="h-8 px-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
             <span>{t('Devices')}: {activeDevice || t('All devices')}</span>
-            <span className="text-[#8f6a1f] font-semibold" title={files.length < fileTotal ? 'Đang hiện các tệp mới nhất' : undefined}>{files.length < fileTotal ? `${files.length}/${fileTotal}` : files.length} tệp</span>
+            <span className="text-[#0284c7] font-semibold" title={files.length < fileTotal ? 'Đang hiện các tệp mới nhất' : undefined}>{files.length < fileTotal ? `${files.length}/${fileTotal}` : files.length} tệp</span>
           </div>
         </aside>
 
         {/* =====================================================================
             CỘT 2 (GIỮA): EVIDENCE GRID / CONVERSATION VIEW
             ===================================================================== */}
-        {!(selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0) && (
-        <section className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden border-r border-[#e2d9c6]">
+        <section className="flex-1 flex flex-col min-w-0 bg-white overflow-hidden border-r border-slate-200">
           {/* Header Cột giữa */}
-          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between gap-2 text-xs">
+          <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
             <div className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
               {activeSearch && (
-                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[11px] font-medium">
+                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-medium">
                   {L("Lọc:", "Filter:")} "{activeSearch}"
                 </span>
               )}
@@ -1794,22 +1784,22 @@ export default function CaseDetail() {
 
             <div className="flex shrink-0 items-center gap-1.5">
             {/* Một nút chuyển vòng chế độ xem: Column -> Grid -> Conversation -> Column */}
-            {((selectedCategory === 'all' && (!src || !!(apps.find((x) => x.src === src)?.by.image || apps.find((x) => x.src === src)?.by.video || apps.find((x) => x.src === src)?.by.chat))) || selectedCategory === 'chat' || selectedCategory === 'media' || storeKey === 'chat' || storeKey === 'image' || storeKey === 'video') && (
+            {availViews.length > 1 && ((selectedCategory === 'all' && (!src || !!(apps.find((x) => x.src === src)?.by.image || apps.find((x) => x.src === src)?.by.video || apps.find((x) => x.src === src)?.by.chat))) || selectedCategory === 'chat' || selectedCategory === 'media' || storeKey === 'chat' || storeKey === 'image' || storeKey === 'video') && (
               <button
                 type="button"
                 onClick={() => setViewMode(nextView)}
                 title={`Bấm để chuyển sang ${t(VIEW_LABEL[nextView])}`}
-                className="h-6 px-2.5 rounded text-[11px] font-medium transition-colors cursor-pointer flex items-center gap-1 bg-[#8f6a1f] hover:bg-[#77581a] text-white shadow-xs"
+                className="h-6 px-2.5 rounded text-xs font-medium transition-colors cursor-pointer flex items-center gap-1 bg-[#0284c7] hover:bg-[#0369a1] text-white shadow-xs"
               >
-                {viewMode === 'grid' ? <LayoutGrid size={12} /> : viewMode === 'conversation' ? <MessageSquare size={12} /> : <Rows3 size={12} />}
-                <span>{t(VIEW_LABEL[viewMode])}</span>
+                {effectiveViewMode === 'grid' ? <LayoutGrid size={12} /> : effectiveViewMode === 'conversation' ? <MessageSquare size={12} /> : <Rows3 size={12} />}
+                <span>{t(VIEW_LABEL[effectiveViewMode])}</span>
                 <Repeat size={11} className="opacity-70" />
               </button>
             )}
             </div>
           </div>
           {selectedCategory === 'call' && (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e2d9c6] bg-white px-3 py-1.5 text-[11px]">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { sub: 'all', label: L('Tất cả', 'All'), cnt: categoryCounts.c.call || 0 },
@@ -1829,7 +1819,7 @@ export default function CaseDetail() {
                       }`}
                     >
                       <span>{opt.label}</span>
-                      <span className={`tabular-nums text-[10px] ${on ? 'text-white/90' : 'text-slate-500'}`}>{opt.cnt}</span>
+                      <span className={`tabular-nums text-xs ${on ? 'text-white/90' : 'text-slate-500'}`}>{opt.cnt}</span>
                     </button>
                   )
                 })}
@@ -1849,7 +1839,7 @@ export default function CaseDetail() {
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
                   aria-label={L('Từ ngày', 'From date')}
-                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-700 outline-none focus:border-[#8f6a1f]"
+                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-xs text-slate-700 outline-none focus:border-[#0284c7]"
                 />
                 <span className="text-slate-400">–</span>
                 <input
@@ -1857,13 +1847,13 @@ export default function CaseDetail() {
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
                   aria-label={L('Đến ngày', 'To date')}
-                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-700 outline-none focus:border-[#8f6a1f]"
+                  className="h-6 rounded border border-slate-200 bg-white px-1.5 text-xs text-slate-700 outline-none focus:border-[#0284c7]"
                 />
                 {(dateFrom || dateTo) && (
                   <button
                     type="button"
                     onClick={() => { setDateFrom(''); setDateTo('') }}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    className="rounded px-1.5 py-0.5 text-xs text-rose-600 hover:bg-rose-50 cursor-pointer"
                   >
                     {L('Xoá', 'Clear')}
                   </button>
@@ -1875,8 +1865,8 @@ export default function CaseDetail() {
             const ap = apps.find((x) => x.src === src)
             if (!ap?.by.chat) return null
             return (
-              <div role="radiogroup" aria-label={`Lọc trong ${src}`} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-[#e2d9c6] bg-white px-3 py-1.5 text-[11px]">
-                <span className="mr-1 font-semibold text-[#15110a]">{src}</span>
+              <div role="radiogroup" aria-label={`Lọc trong ${src}`} className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-3 py-1.5 text-xs">
+                <span className="mr-1 font-semibold text-[#111827]">{src}</span>
                 {STORE.filter((s) => ap.by[s.key]).map((s) => {
                   const on = storeKey === s.key
                   return (
@@ -1904,12 +1894,14 @@ export default function CaseDetail() {
           <div className="flex-1 overflow-auto">
             {(srvMode ? (!srv && srvBusy) : loading) ? (
               <div className="p-12 text-center text-xs text-slate-400">{t('Loading case data...')}</div>
+            ) : selectedCategory.startsWith('app:') ? (
+              <AppFileList key={`${selectedCategory}|${activeDevice}`} collection={name ?? ''} device={activeDevice} app={selectedCategory.slice(4)} label={appLabel} lang={lang} selectedId={appFile?.id ?? null} onSelect={setAppFile} />
             ) : selectedCategory === 'map' ? (
               <div className="flex h-full flex-col overflow-hidden bg-white">
-                <div className="flex items-center justify-between border-b border-[#e2d9c6] bg-[#f8fafc] px-4 py-2 text-xs">
-                  <span className="font-semibold text-[#15110a]">{L('Lịch sử di chuyển & Tọa độ', 'Movement History & Coordinates')} ({locPoints.length})</span>
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs">
+                  <span className="font-semibold text-[#111827]">{L('Lịch sử di chuyển & Tọa độ', 'Movement History & Coordinates')} ({locPoints.length})</span>
                   {focusPt !== null && (
-                    <button type="button" onClick={() => setFocusPt(null)} className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-100">
+                    <button type="button" onClick={() => setFocusPt(null)} className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100">
                       {L('Xem toàn bộ tuyến', 'Fit all points')}
                     </button>
                   )}
@@ -1928,9 +1920,9 @@ export default function CaseDetail() {
               <div className="p-12 text-center text-slate-400 text-xs">
                 {L('Không có dữ liệu phù hợp', 'No matching records')}
               </div>
-            ) : viewMode === 'grid' ? (
+            ) : effectiveViewMode === 'grid' ? (
               gridItems.length === 0 ? (
-                <div className="p-12 text-center text-slate-400 text-xs">{L("Không có ảnh/video nào trong bộ lọc hiện tại.", "No photos or videos match the current filter.")}</div>
+                <div className="p-12 text-center text-slate-400 text-xs space-y-2"><p>{L("Không có ảnh/video nào trong bộ lọc hiện tại.", "No photos or videos match the current filter.")}</p><button type="button" onClick={() => setViewMode('column')} className="rounded bg-[#0284c7] hover:bg-[#0369a1] text-white px-3 py-1 text-xs font-medium cursor-pointer">{L("Chuyển sang Column view", "Switch to Column view")}</button></div>
               ) : (
                 <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-0.5 p-0.5">
                   {gridItems.map((item) => (
@@ -1940,7 +1932,7 @@ export default function CaseDetail() {
                       title={`${item.displayName} • ${item.timestamp}`}
                       onClick={() => { setSelectedArtifactId(item.id); setLightbox(true) }}
                       className={`relative aspect-square overflow-hidden bg-slate-200 cursor-pointer ${
-                        selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#8f6a1f]' : ''
+                        selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#0284c7]' : ''
                       }`}
                     >
                       {item.raw?.thumb_url ? (
@@ -1953,18 +1945,18 @@ export default function CaseDetail() {
                   ))}
                 </div>
               )
-            ) : viewMode === 'conversation' && conversationThreads.length > 0 && selectedCategory !== 'call' && selectedCategory !== 'contact' ? (
+            ) : effectiveViewMode === 'conversation' && allowConversation && conversationThreads.length > 0 ? (
               /* Conversation View */
               <div className="flex h-full">
                 {/* Danh sách hội thoại */}
-                <div className="w-68 shrink-0 border-r border-[#e2d9c6] bg-white overflow-y-auto">
+                <div className="w-68 shrink-0 border-r border-slate-200 bg-white overflow-y-auto">
                   <div className="sticky top-0 z-10 bg-white border-b border-slate-200 p-2">
                     <input
                       type="text"
                       value={threadSearch}
                       onChange={(e) => setThreadSearch(e.target.value)}
                       placeholder={L('Tìm kiếm cuộc trò chuyện...', 'Search conversations...')}
-                      className="w-full rounded-full bg-slate-100 px-3 py-1.5 text-[11px] text-slate-700 outline-none focus:ring-1 focus:ring-[#0068ff]"
+                      className="w-full rounded-full bg-slate-100 px-3 py-1.5 text-xs text-slate-700 outline-none focus:ring-1 focus:ring-[#0068ff]"
                     />
                   </div>
                   <div className="p-1.5 space-y-0.5">
@@ -1984,14 +1976,14 @@ export default function CaseDetail() {
                           )
                           if (firstOfThread) setSelectedArtifactId(firstOfThread.id)
                         }}
-                        className={`w-full text-left p-2 rounded border transition-all cursor-pointer flex items-start gap-2 ${
+                        className={`w-full text-left p-2 rounded border transition-colors cursor-pointer flex items-start gap-2 ${
                           isThreadActive
-                            ? 'bg-[#e5f1fb] border-[#8f6a1f] text-[#8f6a1f] shadow-xs'
+                            ? 'bg-[#0284c7]/10 border-[#0284c7] text-[#0284c7] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
                         }`}
                       >
                         <div
-                          className="relative h-9 w-9 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold text-white"
+                          className="relative h-9 w-9 rounded-full flex items-center justify-center shrink-0 text-xs font-semibold text-white"
                           style={{ backgroundColor: avatarColor(th.title) }}
                         >
                           {initials(th.title)}
@@ -1999,14 +1991,14 @@ export default function CaseDetail() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="font-semibold text-[11.5px] truncate">
+                            <span className="font-semibold text-xs truncate">
                               {th.title}
                             </span>
-                            <span className="text-[9.5px] text-slate-400 shrink-0">{th.timestamp.slice(11, 16) || th.count}</span>
+                            <span className="text-xs text-slate-400 shrink-0">{th.timestamp.slice(11, 16) || th.count}</span>
                           </div>
                           <div className="flex items-center justify-between gap-1 mt-0.5">
-                            <p className="text-[10.5px] text-slate-500 truncate">{th.lastMsg}</p>
-                            <span className="rounded-full bg-slate-100 px-1.5 text-[9px] text-slate-500 shrink-0">{th.count}</span>
+                            <p className="text-xs text-slate-500 truncate">{th.lastMsg}</p>
+                            <span className="rounded-full bg-slate-100 px-1.5 text-xs text-slate-500 shrink-0">{th.count}</span>
                           </div>
                         </div>
                       </button>
@@ -2024,16 +2016,16 @@ export default function CaseDetail() {
                       title={L('Bấm để xem thông tin hội thoại & thành viên', 'Click for chat info & members')}
                       className="flex items-center gap-2.5 min-w-0 text-left rounded-lg px-1.5 py-1 -ml-1.5 hover:bg-slate-100 transition-colors cursor-pointer"
                     >
-                      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white" style={{ backgroundColor: avatarColor(chatTid || '?') }}>
+                      <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white" style={{ backgroundColor: avatarColor(chatTid || '?') }}>
                         {initials(chatTid || '?')}
                         {chatAppBadge(selectedArtifact?.subCategory || chatAppTheme.name)}
                       </div>
                       <div className="min-w-0">
-                        <h3 className="truncate text-[13px] font-bold text-slate-800 flex items-center gap-1">
+                        <h3 className="truncate text-[13px] font-semibold text-slate-800 flex items-center gap-1">
                           <span>{chatTid || L('Chọn một hội thoại', 'Select a conversation')}</span>
                           <ChevronRight size={13} className={`text-slate-400 transition-transform ${showChatInfo ? 'rotate-90' : ''}`} />
                         </h3>
-                        <p className="text-[10.5px] text-slate-500">
+                        <p className="text-xs text-slate-500">
                           {chatAppTheme.name}
                           {chatMembersCount >= 3 ? ` · ${chatMembersCount} thành viên` : ''}
                           {` · ${chatMsgs.length.toLocaleString(isVi ? 'vi' : 'en')} ${L('tin nhắn', 'messages')}`}
@@ -2045,7 +2037,7 @@ export default function CaseDetail() {
                         <button
                           type="button"
                           onClick={() => setChatMemberFilter('')}
-                          className="rounded-full bg-[#e5f1fb] text-[#0068ff] px-2.5 py-0.5 text-[10.5px] font-semibold cursor-pointer hover:bg-[#d5e8fb]"
+                          className="rounded-full bg-[#0284c7]/10 text-[#0284c7] px-2.5 py-0.5 text-xs font-semibold cursor-pointer hover:bg-slate-100"
                         >
                           {chatMemberFilter} &times;
                         </button>
@@ -2055,18 +2047,18 @@ export default function CaseDetail() {
                         value={chatInSearch}
                         onChange={(e) => setChatInSearch(e.target.value)}
                         placeholder={L('Tìm trong hội thoại...', 'Find in chat...')}
-                        className="w-44 rounded-full bg-slate-100 px-3 py-1 text-[11px] text-slate-700 outline-none focus:ring-1 focus:ring-[#0068ff]"
+                        className="w-44 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700 outline-none focus:ring-1 focus:ring-[#0068ff]"
                       />
                     </div>
                   </div>
                   <div className="flex-1 overflow-y-auto px-4 py-3">
-                    <div role="radiogroup" aria-label="Loại tin" className="sticky top-0 z-10 -mx-4 -mt-3 mb-2 flex flex-wrap gap-1 bg-white/80 backdrop-blur-[2px] px-4 py-1.5 text-[10.5px] border-b border-slate-200/60">
+                    <div role="radiogroup" aria-label="Loại tin" className={`sticky top-0 z-10 -mx-4 -mt-3 mb-2 flex flex-wrap gap-1 backdrop-blur-md px-4 py-1.5 text-xs border-b ${theme === 'dark' ? 'bg-[#040d21]/90 border-sky-400/20' : 'bg-white/80 border-slate-200/60'}`}>
                       {MSG_KINDS.map(([k, label]) => {
                         const n = k ? chatMsgs.filter((m) => msgKindOf(m.text) === k).length : chatMsgs.length
                         if (k && !n) return null
                         return (
                           <button key={k || '*'} type="button" role="radio" aria-checked={msgKind === k} onClick={() => setMsgKind(k)}
-                            className={`cursor-pointer rounded-full px-2 py-0.5 ${msgKind === k ? 'bg-[#0068ff] text-white' : 'bg-white/80 text-slate-600 hover:bg-white'}`}>
+                            className={`cursor-pointer rounded-full px-2 py-0.5 transition-colors ${msgKind === k ? 'bg-[#0284c7] text-white' : theme === 'dark' ? 'bg-[#071530] text-white/80 border border-sky-400/20 hover:bg-[#0c234a]' : 'bg-white/80 text-slate-600 hover:bg-white'}`}>
                             {label} <span className="tabular-nums opacity-75">{n}</span>
                           </button>
                         )
@@ -2074,7 +2066,7 @@ export default function CaseDetail() {
                     </div>
                     {chatView.length > chatShow && (
                       <div className="mb-2 text-center">
-                        <button type="button" onClick={() => setChatShow((n) => n + 500)} className="cursor-pointer rounded-full bg-white/80 px-3 py-1 text-[11px] text-[#0068ff] shadow-xs hover:bg-white">
+                        <button type="button" onClick={() => setChatShow((n) => n + 500)} className="cursor-pointer rounded-full bg-white/80 px-3 py-1 text-xs text-[#0284c7] shadow-xs hover:bg-white">
                           {L('Xem tin cũ hơn', 'Load older')} ({(chatView.length - chatShow).toLocaleString(isVi ? 'vi' : 'en')})
                         </button>
                       </div>
@@ -2093,13 +2085,13 @@ export default function CaseDetail() {
                         <div key={m.id}>
                           {newDay && (
                             <div className="my-3 text-center">
-                              <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-[10.5px] text-white">{day.split('-').reverse().join('/')}</span>
+                              <span className="rounded-full bg-black/20 px-2.5 py-0.5 text-xs text-white">{day.split('-').reverse().join('/')}</span>
                             </div>
                           )}
                           <div className={`flex items-end gap-1.5 ${m.isOutgoing ? 'justify-end' : 'justify-start'} ${head ? 'mt-2' : 'mt-0.5'}`}>
                             {!m.isOutgoing && (
                               <div
-                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${head ? '' : 'invisible'}`}
+                                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white ${head ? '' : 'invisible'}`}
                                 style={{ backgroundColor: avatarColor(m.author) }}
                                 title={m.author}
                               >
@@ -2107,11 +2099,11 @@ export default function CaseDetail() {
                               </div>
                             )}
                             <div
-                              className={`max-w-[70%] rounded-2xl px-3 py-1.5 text-[12.5px] leading-snug shadow-xs ${
+                              className={`max-w-[70%] rounded-2xl px-3 py-1.5 text-[13px] leading-snug shadow-xs ${
                                 m.isOutgoing ? chatAppTheme.out : 'bg-white text-slate-900'
                               }`}
                             >
-                              {!m.isOutgoing && head && <div className="mb-0.5 text-[10.5px] font-semibold" style={{ color: avatarColor(m.author) }}>{m.author}</div>}
+                              {!m.isOutgoing && head && <div className="mb-0.5 text-xs font-semibold" style={{ color: avatarColor(m.author) }}>{m.author}</div>}
                               {ref && /^(jpe?g|png|gif|webp|heic|jxl)$/.test(ext) ? (
                                 <a href={url} target="_blank" rel="noreferrer"><img src={`${url}&thumb=1`} alt="Ảnh trong tin nhắn" loading="lazy" className="max-h-60 max-w-full rounded" /></a>
                               ) : ref && /^(mp4|mov|m4v)$/.test(ext) ? (
@@ -2119,7 +2111,7 @@ export default function CaseDetail() {
                               ) : ref && /^(aac|m4a|amr|mp3|opus|ogg)$/.test(ext) ? (
                                 <audio src={url} controls preload="none" className="h-8 max-w-full" />
                               ) : ref ? (
-                                <a href={url} target="_blank" rel="noreferrer" className="text-[#0068ff] underline">{text} · mở tệp</a>
+                                <a href={url} target="_blank" rel="noreferrer" className="text-[#0284c7] underline">{text} · mở tệp</a>
                               ) : null}
                               {(!ref || !/^\[(Ảnh|Video|Tin nhắn thoại)\]$/.test(text)) && (() => {
                                 const bodyTxt = ref && media && /^\[(Ảnh|Video|Tin nhắn thoại)\]/.test(text) ? text.replace(/^\[[^\]]+\]\s*/, '') : text
@@ -2132,7 +2124,7 @@ export default function CaseDetail() {
                                   </div>
                                 )
                               })()}
-                              <div className={`mt-0.5 text-right text-[9.5px] ${m.isOutgoing ? chatAppTheme.outTime : 'text-slate-400'}`}>{m.timestamp.slice(11, 16)}</div>
+                              <div className={`mt-0.5 text-right text-xs ${m.isOutgoing ? chatAppTheme.outTime : 'text-slate-400'}`}>{m.timestamp.slice(11, 16)}</div>
                             </div>
                           </div>
                         </div>
@@ -2153,17 +2145,17 @@ export default function CaseDetail() {
                         <X size={17} />
                       </button>
                       <div
-                        className="flex h-16 w-16 items-center justify-center rounded-full text-xl font-bold text-white shadow-sm"
+                        className="flex h-16 w-16 items-center justify-center rounded-full text-xl font-semibold text-white shadow-sm"
                         style={{ backgroundColor: avatarColor(chatTid || '?') }}
                       >
                         {initials(chatTid || '?')}
                       </div>
-                      <h4 className="mt-3 text-[14.5px] font-bold text-slate-900 break-words leading-snug">{chatTid}</h4>
-                      <p className="mt-0.5 text-[11.5px] text-slate-500">
+                      <h4 className="mt-3 text-sm font-semibold text-slate-900 break-words leading-snug">{chatTid}</h4>
+                      <p className="mt-0.5 text-xs text-slate-500">
                         {chatMembersCount >= 3 ? `${chatMembersCount} ${L('thành viên', 'members')} · ` : ''}
                         {chatMsgs.length.toLocaleString(isVi ? 'vi' : 'en')} {L('tin nhắn', 'messages')}
                       </p>
-                      <span className="mt-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                      <span className="mt-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-500">
                         {chatAppTheme.name}
                       </span>
                     </div>
@@ -2185,11 +2177,11 @@ export default function CaseDetail() {
                             key={row.key}
                             type="button"
                             onClick={() => setChatInfoSection(openSec ? 'none' : row.key)}
-                            className={`w-full flex items-center gap-3.5 px-4 py-2 text-left text-[12.5px] transition-colors cursor-pointer ${
-                              openSec ? 'bg-[#e5f1fb] text-[#0068ff] font-medium' : 'hover:bg-slate-50 text-slate-700'
+                            className={`w-full flex items-center gap-3.5 px-4 py-2 text-left text-[13px] transition-colors cursor-pointer ${
+                              openSec ? 'bg-[#0284c7]/10 text-[#0284c7] font-medium' : 'hover:bg-slate-50 text-slate-700'
                             }`}
                           >
-                            <Icon size={17} className={openSec ? 'text-[#0068ff]' : 'text-slate-500'} />
+                            <Icon size={17} className={openSec ? 'text-[#0284c7]' : 'text-slate-500'} />
                             <span>{row.count.toLocaleString(isVi ? 'vi' : 'en')} {row.label}</span>
                           </button>
                         )
@@ -2199,11 +2191,11 @@ export default function CaseDetail() {
                         <div className="mx-3 my-2 rounded-lg border border-slate-200 bg-slate-50 p-2 max-h-52 overflow-y-auto">
                           {chatInfoSection === 'links' ? (
                             chatSharedLinks.length === 0 ? (
-                              <p className="text-[11px] text-slate-400 italic">{L('Không có liên kết', 'No shared links')}</p>
+                              <p className="text-xs text-slate-400 italic">{L('Không có liên kết', 'No shared links')}</p>
                             ) : (
                               <div className="space-y-1">
                                 {chatSharedLinks.map((u, ui) => (
-                                  <a key={ui} href={u} target="_blank" rel="noreferrer" className="block truncate rounded bg-white px-2 py-1 text-[11px] text-[#0068ff] hover:underline border border-slate-100">
+                                  <a key={ui} href={u} target="_blank" rel="noreferrer" className="block truncate rounded bg-white px-2 py-1 text-xs text-[#0284c7] hover:underline border border-slate-100">
                                     {u}
                                   </a>
                                 ))}
@@ -2211,7 +2203,7 @@ export default function CaseDetail() {
                             )
                           ) : chatInfoSection === 'photos' ? (
                             chatSharedMedia.filter((m) => /^(jpe?g|png|gif|webp|heic|jxl)$/.test(m.ext)).length === 0 ? (
-                              <p className="text-[11px] text-slate-400 italic">{L('Chưa có ảnh đính kèm file', 'No embedded photo files')}</p>
+                              <p className="text-xs text-slate-400 italic">{L('Chưa có ảnh đính kèm file', 'No embedded photo files')}</p>
                             ) : (
                               <div className="grid grid-cols-3 gap-1">
                                 {chatSharedMedia.filter((m) => /^(jpe?g|png|gif|webp|heic|jxl)$/.test(m.ext)).map((md, mi) => (
@@ -2231,16 +2223,16 @@ export default function CaseDetail() {
                               })
                               const extraFiles = chatInfoSection === 'files' ? chatTabFiles : []
                               return items.length === 0 && extraFiles.length === 0 ? (
-                                <p className="text-[11px] text-slate-400 italic">{L('Chưa có tệp đính kèm', 'No attached files')}</p>
+                                <p className="text-xs text-slate-400 italic">{L('Chưa có tệp đính kèm', 'No attached files')}</p>
                               ) : (
                                 <div className="space-y-1">
                                   {items.map((md, mi) => (
-                                    <a key={mi} href={md.url} target="_blank" rel="noreferrer" className="block truncate rounded bg-white px-2 py-1 text-[11px] text-[#0068ff] hover:underline border border-slate-100">
+                                    <a key={mi} href={md.url} target="_blank" rel="noreferrer" className="block truncate rounded bg-white px-2 py-1 text-xs text-[#0284c7] hover:underline border border-slate-100">
                                       {md.name}
                                     </a>
                                   ))}
                                   {extraFiles.map((fn, fi) => (
-                                    <div key={`tf-${fi}`} className="truncate rounded bg-white px-2 py-1 text-[11px] text-slate-700 border border-slate-100">
+                                    <div key={`tf-${fi}`} className="truncate rounded bg-white px-2 py-1 text-xs text-slate-700 border border-slate-100">
                                       {fn}
                                     </div>
                                   ))}
@@ -2255,9 +2247,9 @@ export default function CaseDetail() {
                     {/* Danh sách thành viên kiểu Telegram Desktop */}
                     <div className="p-3.5 flex-1">
                       <div className="mb-2.5 flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-wide text-slate-600">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                           <Users size={15} className="text-slate-500" />
-                          <span>{chatMembersCount} {L('THÀNH VIÊN', 'MEMBERS')}</span>
+                          <span>{chatMembersCount} {L('thành viên', 'members')}</span>
                         </div>
                         <button
                           type="button"
@@ -2274,7 +2266,7 @@ export default function CaseDetail() {
                           value={memberQuery}
                           onChange={(e) => setMemberQuery(e.target.value)}
                           placeholder={L('Tìm tên thành viên...', 'Search member...')}
-                          className="mb-2 w-full rounded-full bg-slate-100 px-3 py-1 text-[11px] outline-none focus:ring-1 focus:ring-[#0068ff]"
+                          className="mb-2 w-full rounded-full bg-slate-100 px-3 py-1 text-xs outline-none focus:ring-1 focus:ring-[#0068ff]"
                         />
                       )}
                       <div className="space-y-0.5">
@@ -2288,27 +2280,27 @@ export default function CaseDetail() {
                                 type="button"
                                 onClick={() => setChatMemberFilter(active ? '' : mb.name)}
                                 className={`w-full flex items-center justify-between gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors cursor-pointer ${
-                                  active ? 'bg-[#e5f1fb]' : 'hover:bg-slate-50'
+                                  active ? 'bg-[#0284c7]/10' : 'hover:bg-slate-50'
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <span
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
                                     style={{ backgroundColor: avatarColor(mb.name) }}
                                   >
                                     {initials(mb.name)}
                                   </span>
                                   <div className="min-w-0">
-                                    <div className={`truncate text-[12.5px] font-semibold ${active ? 'text-[#0068ff]' : 'text-slate-800'}`}>
+                                    <div className={`truncate text-[13px] font-semibold ${active ? 'text-[#0284c7]' : 'text-slate-800'}`}>
                                       {mb.name}
                                     </div>
-                                    <div className="text-[10.5px] text-slate-400">
+                                    <div className="text-xs text-slate-400">
                                       {mb.count > 0 ? `${mb.count} ${L('tin nhắn', 'messages')}` : L('thành viên nhóm', 'group member')}
                                     </div>
                                   </div>
                                 </div>
                                 {mb.name === 'Chủ máy' && (
-                                  <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-600 shrink-0">
+                                  <span className="rounded bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-600 shrink-0">
                                     {L('chủ máy', 'owner')}
                                   </span>
                                 )}
@@ -2322,18 +2314,18 @@ export default function CaseDetail() {
               </div>
             ) : (
               /* Column View (Bảng chứng cứ) */
-              <table className="w-full text-left text-xs border-collapse">
-                <thead className="sticky top-0 bg-[#f3f6f9] border-b border-slate-300 text-slate-600 font-semibold text-[11px] select-none z-10">
+              <table className="w-full table-fixed text-left text-[13px] border-collapse">
+                <thead className="sticky top-0 bg-slate-100 border-b border-slate-300 text-slate-800 font-medium text-[13px] select-none z-10">
                   <tr>
                     <th className="py-1.5 px-2.5 border-r border-slate-200 w-12 text-center">#</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 min-w-32">{t('Chat ID / Source')}</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 min-w-28">{t('Author / Sender')}</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 min-w-28">{t('Recipient / Receiver')}</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 min-w-36">{t('Message Sent Date/Time')}</th>
-                    <th className="py-1.5 px-3 min-w-60">{t('Message / Extracted text')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-40">{t('Chat ID / Source')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-32">{t('Author / Sender')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-32">{t('Recipient / Receiver')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-44">{t('Message Sent Date/Time')}</th>
+                    <th className="py-1.5 px-3">{t('Message / Extracted text')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-150">
+                <tbody className="divide-y divide-slate-200">
                   {filteredArtifacts.map((item, idx) => {
                     const isSelected = selectedArtifact?.id === item.id
                     return (
@@ -2342,22 +2334,22 @@ export default function CaseDetail() {
                         onClick={() => setSelectedArtifactId(item.id)}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? 'bg-[#8f6a1f] text-white hover:bg-[#8f6a1f]'
+                            ? 'bg-[#0284c7] text-white hover:bg-[#0284c7]'
                             : idx % 2 === 1
                             ? 'bg-slate-50/60 hover:bg-blue-50/60'
                             : 'bg-white hover:bg-blue-50/60'
                         }`}
                       >
                         <td
-                          className={`py-1.5 px-2.5 text-center text-[11px] border-r ${
-                            isSelected ? 'border-blue-500/40 text-blue-100' : 'border-slate-200/70 text-slate-400'
+                          className={`py-1.5 px-2.5 text-center text-xs border-r ${
+                            isSelected ? 'border-white/20 text-white/85' : 'border-slate-200 text-slate-500'
                           }`}
                         >
                           {idx + 1}
                         </td>
                         <td
                           className={`py-1.5 px-2.5 font-medium border-r truncate max-w-40 ${
-                            isSelected ? 'border-blue-500/40 text-white' : 'border-slate-200/70 text-[#15110a]'
+                            isSelected ? 'border-white/20 text-white' : 'border-slate-200 text-[#111827]'
                           }`}
                           title={item.chatId || item.displayName}
                         >
@@ -2365,7 +2357,7 @@ export default function CaseDetail() {
                         </td>
                         <td
                           className={`py-1.5 px-2.5 border-r truncate max-w-28 ${
-                            isSelected ? 'border-blue-500/40 text-blue-100' : 'border-slate-200/70 text-slate-700'
+                            isSelected ? 'border-white/20 text-white' : 'border-slate-200 text-slate-800'
                           }`}
                           title={item.author}
                         >
@@ -2373,22 +2365,22 @@ export default function CaseDetail() {
                         </td>
                         <td
                           className={`py-1.5 px-2.5 border-r truncate max-w-28 ${
-                            isSelected ? 'border-blue-500/40 text-blue-100' : 'border-slate-200/70 text-slate-700'
+                            isSelected ? 'border-white/20 text-white' : 'border-slate-200 text-slate-800'
                           }`}
                           title={item.recipient}
                         >
                           <span className="sensitive"><HighlightText text={item.recipient} query={activeSearch} /></span>
                         </td>
                         <td
-                          className={`py-1.5 px-2.5 border-r whitespace-nowrap text-[11.5px] ${
-                            isSelected ? 'border-blue-500/40 text-blue-100' : 'border-slate-200/70 text-slate-500'
+                          className={`py-1.5 px-2.5 border-r truncate ${
+                            isSelected ? 'border-white/20 text-white/85' : 'border-slate-200 text-slate-600'
                           }`}
                         >
-                          <span className="font-mono tabular-nums">{item.timestamp || '-'}</span>
+                          <span className="font-mono tabular-nums" title={item.timestamp}>{item.timestamp || '-'}</span>
                         </td>
                         <td
                           className={`py-1.5 px-3 truncate max-w-md ${
-                            isSelected ? 'text-white' : 'text-slate-700'
+                            isSelected ? 'text-white' : 'text-slate-800'
                           }`}
                           title={item.content}
                         >
@@ -2406,7 +2398,7 @@ export default function CaseDetail() {
                 type="button"
                 disabled={srvBusy}
                 onClick={() => loadSrv(srv.page + 1)}
-                className="mx-auto my-2 block rounded border border-[#e2d9c6] bg-white px-3 py-1 text-[11px] text-[#15110a] cursor-pointer hover:bg-[#f1ece1] disabled:cursor-wait disabled:opacity-60"
+                className="mx-auto my-2 block rounded border border-slate-200 bg-white px-3 py-1 text-xs text-[#111827] cursor-pointer hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60"
               >
                 {srvBusy ? L('Đang tải…', 'Loading…') : `${L('Tải thêm', 'Load more')} (${srv.items.length} / ${srv.total})`}
               </button>
@@ -2414,24 +2406,39 @@ export default function CaseDetail() {
           </div>
 
           {/* Footer Cột giữa */}
-          <div className="h-8 px-3 bg-[#f7f9fa] border-t border-[#e2d9c6] flex items-center justify-between text-[11px] text-slate-500">
+          <div className="h-8 px-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
             <span>{t('Showing')} {filteredArtifacts.length}{srvMode ? ` / ${shownTotal}` : ''} {t('records')}</span>
             <span className="text-slate-400 font-mono">{t('Time zone: GMT+7 (Hanoi, Bangkok)')}</span>
           </div>
         </section>
 
-        )}
-
         {/* =====================================================================
             CỘT 3 (PHẢI): ARTIFACT PREVIEW & DETAILS
             ===================================================================== */}
-        <aside className={`${selectedCategory !== 'map' && viewMode === 'grid' && gridItems.length === 0 && filteredArtifacts.length > 0 ? 'flex-1 min-w-0' : 'w-80 lg:w-96 shrink-0'} bg-[#fbfcfd] flex flex-col overflow-hidden border-r border-[#e2d9c6]`}>
+        {/* Thanh kéo chỉnh độ rộng cột phải */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={L('Kéo để đổi độ rộng cột xem chi tiết', 'Drag to resize the detail column')}
+          title={L('Kéo để đổi độ rộng · Nháy đúp để về mặc định', 'Drag to resize · Double-click to reset')}
+          tabIndex={0}
+          onPointerDown={startRightDrag}
+          onDoubleClick={() => { saveRightW(384); try { localStorage.removeItem('mf.rightW') } catch { /* ignore */ } }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') saveRightW(rightW + 24)
+            else if (e.key === 'ArrowRight') saveRightW(rightW - 24)
+          }}
+          className="group relative z-10 w-[6px] shrink-0 cursor-col-resize bg-slate-200/80 hover:bg-sky-400 focus:bg-sky-500 focus:outline-none transition-colors"
+        >
+          <span className="absolute inset-y-0 -left-1 -right-1" />
+        </div>
+        <aside style={{ width: rightW, maxWidth: '75vw' }} className="shrink-0 bg-slate-50 flex flex-col overflow-hidden border-r border-slate-200">
           {selectedCategory === 'map' ? (
             <>
-              <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs">
-                <span className="font-bold text-[#15110a]">{L('Mốc tọa độ', 'Location Timeline')} ({locPoints.length})</span>
+              <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#111827]">{L('Mốc tọa độ', 'Location Timeline')} ({locPoints.length})</span>
                 {focusPt !== null && (
-                  <button type="button" onClick={() => setFocusPt(null)} className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-[11px] font-medium hover:bg-slate-50 cursor-pointer">
+                  <button type="button" onClick={() => setFocusPt(null)} className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-xs font-medium hover:bg-slate-50 cursor-pointer">
                     {L('Xem toàn bộ', 'Show all')}
                   </button>
                 )}
@@ -2440,11 +2447,11 @@ export default function CaseDetail() {
                 {locPoints.length === 0 ? (
                   <p className="p-6 text-center text-xs text-slate-400">{L('Chưa có dữ liệu tọa độ.', 'No location data.')}</p>
                 ) : (
-                  <table className="w-full border-collapse text-left text-[11.5px]">
-                    <thead className="sticky top-0 bg-[#eef3f7] text-[10.5px] text-slate-600">
+                  <table className="w-full border-collapse text-left text-[13px]">
+                    <thead className="sticky top-0 bg-slate-100 text-[13px] font-medium text-slate-800">
                       <tr>
-                        <th className="border-b border-[#e2d9c6] px-2.5 py-1.5">{L('Thời gian & Nguồn', 'Time & Source')}</th>
-                        <th className="border-b border-[#e2d9c6] px-2.5 py-1.5 text-right">{L('Tọa độ', 'Coords')}</th>
+                        <th className="border-b border-slate-200 px-2.5 py-1.5">{L('Thời gian & Nguồn', 'Time & Source')}</th>
+                        <th className="border-b border-slate-200 px-2.5 py-1.5 text-right">{L('Tọa độ', 'Coords')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2456,13 +2463,13 @@ export default function CaseDetail() {
                         >
                           <td className="px-2.5 py-1.5">
                             <div className="tabular-nums font-medium text-slate-800">{pt.time || 'Không rõ giờ'}</div>
-                            <div className="truncate text-[10.5px] text-slate-500 max-w-44" title={`${pt.source} · ${pt.detail}`}>
+                            <div className="truncate text-xs text-slate-500 max-w-44" title={`${pt.source} · ${pt.detail}`}>
                               {pt.source}{pt.detail ? ` · ${pt.detail}` : ''}
                             </div>
                           </td>
                           <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
-                            <div className="font-mono text-[10.5px] text-slate-700">{pt.lat.toFixed(5)}, {pt.lon.toFixed(5)}</div>
-                            <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-[10.5px] text-[#8f6a1f] hover:underline">
+                            <div className="font-mono text-xs text-slate-700">{pt.lat.toFixed(5)}, {pt.lon.toFixed(5)}</div>
+                            <a href={`https://www.google.com/maps?q=${pt.lat},${pt.lon}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className="text-xs text-[#0284c7] hover:underline">
                               Google Maps
                             </a>
                           </td>
@@ -2473,12 +2480,14 @@ export default function CaseDetail() {
                 )}
               </div>
             </>
+          ) : appFile ? (
+            <FilePreview file={appFile} lang={lang} onClose={() => setAppFile(null)} />
           ) : (
             <>
           {/* Header Cột phải */}
-          <div className="h-9 px-3 bg-[#f1ece1] border-b border-[#e2d9c6] flex items-center justify-between text-xs">
+          <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
             <span
-              className="font-bold text-[#15110a] truncate max-w-56"
+              className="font-semibold text-[#111827] truncate max-w-56"
               title={selectedArtifact?.displayName}
             >
               {selectedArtifact?.displayName || 'Artifact Preview'}
@@ -2486,22 +2495,22 @@ export default function CaseDetail() {
             <button
               type="button"
               onClick={() => setShowTagsDrawer(!showTagsDrawer)}
-              className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-[11px] font-medium hover:bg-slate-50 cursor-pointer"
+              className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-xs font-medium hover:bg-slate-50 cursor-pointer"
             >
               Gắn thẻ
             </button>
             {selectedArtifact?.raw?.id != null && (
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   const fid = selectedArtifact!.raw!.id
-                  if (!window.confirm(L('Xoá tài liệu này khỏi vụ án?', 'Delete this file from case?'))) return
+                  if (!(await askConfirm(L('Xoá tài liệu này khỏi vụ án?', 'Delete this file from case?')))) return
                   api
                     .deleteFile(name, fid)
                     .then(() => { loadData(); notify(L("Đã xoá tài liệu khỏi vụ án", "Deleted file from case")) })
                     .catch(() => {})
                 }}
-                className="ml-1 px-2 py-0.5 rounded bg-[#e0b44c]/10 text-[#e8c160] border border-[#e0b44c]/40 text-[11px] font-medium hover:bg-[#e0b44c]/20 cursor-pointer"
+                className="ml-1 px-2 py-0.5 rounded bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/40 text-xs font-medium hover:bg-[#0284c7]/20 cursor-pointer"
               >
                 <Trash2 size={11} className="inline mr-0.5" /> {L("Xoá", "Delete")}
               </button>
@@ -2513,10 +2522,10 @@ export default function CaseDetail() {
             {selectedArtifact ? (
               <>
                 {/* 1. KHUNG PREVIEW */}
-                <div className="border-b border-[#e2d9c6] bg-white p-3 flex flex-col shrink-0">
-                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-150 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <span>{t('PREVIEW')}</span>
-                    <span className="text-[10px] text-[#8f6a1f] font-semibold">
+                <div className="border-b border-slate-200 bg-white p-3 flex flex-col shrink-0">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-150 text-xs font-semibold text-slate-500">
+                    <span>{L('Xem trước', 'Preview')}</span>
+                    <span className="text-xs text-[#0284c7] font-semibold">
                       {t(selectedArtifact.subCategory)}
                     </span>
                   </div>
@@ -2530,14 +2539,14 @@ export default function CaseDetail() {
                             key={i}
                             className={`flex flex-col ${m.isOutgoing ? 'items-end' : 'items-start'}`}
                           >
-                            <span className="text-[10px] text-slate-400 mb-0.5 px-1">
+                            <span className="text-xs text-slate-400 mb-0.5 px-1">
                               {m.author} &bull; {m.timestamp}
                             </span>
                             <div
                               className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed shadow-2xs ${
                                 m.isOutgoing
-                                  ? 'bg-[#8f6a1f] text-white rounded-tr-xs'
-                                  : 'bg-[#f0f4f8] text-slate-800 rounded-tl-xs border border-slate-200/80'
+                                  ? 'bg-[#0284c7] text-white rounded-tr-xs'
+                                  : 'bg-slate-50 text-slate-800 rounded-tl-xs border border-slate-200/80'
                               }`}
                             >
                               {m.text}
@@ -2546,10 +2555,10 @@ export default function CaseDetail() {
                         ))
                       ) : (
                         <div className="flex flex-col items-start">
-                          <span className="text-[10px] text-slate-400 mb-0.5 px-1">
+                          <span className="text-xs text-slate-400 mb-0.5 px-1">
                             {selectedArtifact.author} &bull; {selectedArtifact.timestamp}
                           </span>
-                          <div className="max-w-[90%] rounded-2xl rounded-tl-xs bg-[#f0f4f8] text-slate-800 px-3 py-2 text-xs border border-slate-200">
+                          <div className="max-w-[90%] rounded-2xl rounded-tl-xs bg-slate-50 text-slate-800 px-3 py-2 text-xs border border-slate-200">
                             {selectedArtifact.content}
                           </div>
                         </div>
@@ -2566,7 +2575,7 @@ export default function CaseDetail() {
                         href={selectedArtifact.raw.file_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="mt-2 text-xs text-[#8f6a1f] hover:underline"
+                        className="mt-2 text-xs text-[#0284c7] hover:underline"
                       >
                         {L('Mở tệp ảnh gốc', 'Open original image')}
                       </a>
@@ -2577,22 +2586,17 @@ export default function CaseDetail() {
                         {fullText || selectedArtifact.content || 'No text preview available.'}
                       </p>
                       {fullText.length >= 50000 && (
-                        <p className="mt-1 text-[11px] text-slate-500">{L('Chỉ hiện 50.000 ký tự đầu của tệp. Mở tệp gốc để xem toàn bộ.', 'Showing first 50,000 characters. Open original file to view all.')}</p>
+                        <p className="mt-1 text-xs text-slate-500">{L('Chỉ hiện 50.000 ký tự đầu của tệp. Mở tệp gốc để xem toàn bộ.', 'Showing first 50,000 characters. Open original file to view all.')}</p>
                       )}
                     </div>
                   )}
                 </div>
 
                 {/* 2. BẢNG THUỘC TÍNH CHI TIẾT */}
-                <div className="p-3 bg-[#fbfcfd] flex-1">
-                  <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <span>{L('CHI TIẾT', 'DETAILS')}</span>
-                    {selectedArtifact.metadata['SHA-256 hash'] && (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold normal-case text-emerald-400 border border-emerald-400/30">
-                        <ShieldCheck size={11} />
-                        <span>SHA-256 Verified</span>
-                      </span>
-                    )}
+                <div className="p-3 bg-slate-50 flex-1">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 text-sm font-medium text-slate-600">
+                    <span>{L('Chi tiết', 'Details')}</span>
+                    {selectedArtifact.metadata['SHA-256 hash'] && <Seal hash={String(selectedArtifact.metadata['SHA-256 hash'])} />}
                   </div>
 
                   <dl className="divide-y divide-slate-200/70 text-xs">
@@ -2600,10 +2604,10 @@ export default function CaseDetail() {
                       if (!val) return null
                       return (
                         <div key={key} className="py-1.5 flex flex-col gap-0.5">
-                          <dt className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                          <dt className="text-xs font-semibold text-slate-400">
                             {t(key)}
                           </dt>
-                          <dd className="sensitive text-slate-800 break-all select-text font-mono tabular-nums text-[11.5px]">
+                          <dd className="sensitive text-slate-800 break-all select-text font-mono tabular-nums text-xs">
                             {String(val)}
                           </dd>
                         </div>
@@ -2643,9 +2647,9 @@ export default function CaseDetail() {
         <div
           onClick={() => setShowTagsDrawer(!showTagsDrawer)}
           title={L("Mở bảng Gắn thẻ & Ghi chú nghiệp vụ", "Open Tags & Investigator Notes")}
-          className="w-7 shrink-0 bg-[#efe7d6] hover:bg-[#d5dfe8] border-l border-[#ccd5de] flex flex-col items-center py-4 select-none cursor-pointer transition-colors"
+          className="w-7 shrink-0 bg-[#071530] hover:bg-[#0c234a] border-l border-sky-400/20 flex flex-col items-center py-4 select-none cursor-pointer transition-colors"
         >
-          <div className="rotate-90 origin-center whitespace-nowrap text-[10px] font-bold tracking-widest text-slate-500 uppercase mt-16 flex items-center gap-1.5">
+          <div className="rotate-90 origin-center whitespace-nowrap text-xs font-semibold text-slate-500 mt-16 flex items-center gap-1.5">
             <Tag size={11} />
             <span>TAGS, COMMENTS & PROFILES</span>
           </div>
@@ -2653,8 +2657,8 @@ export default function CaseDetail() {
 
         {/* SLIDE-OUT DRAWER KHI BẤM "TAGS, COMMENTS & PROFILES" */}
         {showTagsDrawer && (
-          <aside className="absolute right-7 top-0 bottom-0 w-80 bg-white border-l border-[#d5dce3] shadow-2xl z-40 flex flex-col">
-            <div className="h-9 px-3 bg-[#15110a] text-white flex items-center justify-between text-xs font-semibold">
+          <aside className="absolute right-7 top-0 bottom-0 w-80 bg-white border-l border-slate-300 shadow-2xl z-40 flex flex-col">
+            <div className="h-9 px-3 bg-[#071530] text-white flex items-center justify-between text-xs font-semibold">
               <span className="flex items-center gap-1.5">
                 <Tag size={13} className="text-[#00bcd4]" />
                 <span>TAGS, COMMENTS & PROFILES</span>
@@ -2662,7 +2666,7 @@ export default function CaseDetail() {
               <button
                 type="button"
                 onClick={() => setShowTagsDrawer(false)}
-                className="text-slate-400 hover:text-white"
+                className="p-1 rounded text-slate-400 hover:text-white cursor-pointer"
               >
                 <X size={14} />
               </button>
@@ -2671,8 +2675,8 @@ export default function CaseDetail() {
             <div className="flex-1 overflow-y-auto p-3 space-y-4 text-xs">
               {/* Thẻ điều tra */}
               <div>
-                <h4 className="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
-                  <Bookmark size={13} className="text-[#8f6a1f]" />
+                <h4 className="font-semibold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
+                  <Bookmark size={13} className="text-[#0284c7]" />
                   <span>{t('Forensic Tags')}</span>
                 </h4>
                 <div className="flex flex-wrap gap-1.5 mb-2">
@@ -2698,9 +2702,9 @@ export default function CaseDetail() {
                             [id]: hasTag ? current.filter((t) => t !== tg) : [...current, tg],
                           })
                         }}
-                        className={`px-2 py-1 rounded text-[11px] font-medium border transition-colors cursor-pointer ${
+                        className={`px-2 py-1 rounded text-xs font-medium border transition-colors cursor-pointer ${
                           hasTag
-                            ? 'bg-[#8f6a1f] text-white border-[#8f6a1f]'
+                            ? 'bg-[#0284c7] text-white border-[#0284c7]'
                             : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100'
                         }`}
                       >
@@ -2717,7 +2721,7 @@ export default function CaseDetail() {
                     placeholder={t('Enter new tag name...')}
                     value={newTagInput}
                     onChange={(e) => setNewTagInput(e.target.value)}
-                    className="flex-1 h-6 px-2 text-[11px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#8f6a1f]"
+                    className="flex-1 h-6 px-2 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#0284c7]"
                   />
                   <button
                     type="button"
@@ -2728,7 +2732,7 @@ export default function CaseDetail() {
                       setItemTags({ ...itemTags, [id]: [...current, newTagInput.trim()] })
                       setNewTagInput('')
                     }}
-                    className="h-6 px-2 bg-slate-700 hover:bg-slate-800 text-white text-[11px] rounded cursor-pointer"
+                    className="h-6 px-2 bg-slate-300 hover:bg-slate-200 text-white text-xs rounded cursor-pointer"
                   >
                     Thêm
                   </button>
@@ -2737,7 +2741,7 @@ export default function CaseDetail() {
 
               {/* Ghi chú điều tra */}
               <div className="pt-2 border-t border-slate-200">
-                <h4 className="font-bold text-slate-700 text-xs mb-1.5 flex items-center gap-1.5">
+                <h4 className="font-semibold text-slate-700 text-xs mb-1.5 flex items-center gap-1.5">
                   <MessageCircle size={13} className="text-emerald-600" />
                   <span>{t('Investigator notes')}</span>
                 </h4>
@@ -2750,7 +2754,7 @@ export default function CaseDetail() {
                       : itemNotes[selectedArtifact?.id || 'default'] || ''
                   }
                   onChange={(e) => setCurrentNoteInput(e.target.value)}
-                  className="w-full p-2 text-[11.5px] border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#8f6a1f] text-slate-800 leading-relaxed"
+                  className="w-full p-2 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-[#0284c7] text-slate-800 leading-relaxed"
                 />
                 <button
                   type="button"
@@ -2759,7 +2763,7 @@ export default function CaseDetail() {
                     setItemNotes({ ...itemNotes, [id]: currentNoteInput })
                     setCurrentNoteInput('')
                   }}
-                  className="mt-1.5 w-full py-1 bg-[#8f6a1f] hover:bg-[#77581a] text-white rounded text-[11px] font-medium transition-colors cursor-pointer"
+                  className="mt-1.5 w-full py-1 bg-[#0284c7] hover:bg-[#0369a1] text-white rounded text-xs font-medium transition-colors cursor-pointer"
                 >
                   {L('Lưu ghi chú chứng cứ', 'Save Evidence Note')}
                 </button>
@@ -2767,17 +2771,17 @@ export default function CaseDetail() {
 
               {/* Hồ sơ liên đới */}
               <div className="pt-2 border-t border-slate-200">
-                <h4 className="font-bold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
+                <h4 className="font-semibold text-slate-700 text-xs mb-2 flex items-center gap-1.5">
                   <User size={13} className="text-purple-600" />
                   <span>{t('Related profiles (Profiles)')}</span>
                 </h4>
                 <div className="space-y-1.5">
                   <div className="p-2 rounded bg-slate-50 border border-slate-200 flex items-center justify-between">
                     <div>
-                      <p className="font-bold text-slate-800 text-[11.5px]">Lê Văn C (Đối tượng chính)</p>
-                      <p className="text-[10.5px] text-slate-500">SĐT: 0901234567 · Laptop Dell</p>
+                      <p className="font-semibold text-slate-800 text-xs">Lê Văn C (Đối tượng chính)</p>
+                      <p className="text-xs text-slate-500">SĐT: 0901234567 · Laptop Dell</p>
                     </div>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-semibold">
                       Đã gắn
                     </span>
                   </div>
@@ -2789,16 +2793,16 @@ export default function CaseDetail() {
       </div>
 
       {/* Thanh trạng thái đáy màn hình (Status bar) */}
-      <footer className={`h-7 shrink-0 flex items-center justify-between px-3 text-[11px] font-mono tabular-nums border-t ${
+      <footer className={`h-7 shrink-0 flex items-center justify-between px-3 text-xs font-mono tabular-nums border-t ${
         theme === 'dark'
-          ? 'bg-[#050f22]/90 border-yellow-400/25 text-slate-300'
+          ? 'bg-[#050f22]/90 border-sky-400/25 text-slate-300'
           : theme === 'light'
-          ? 'bg-white/85 border-yellow-300/40 text-slate-600'
-          : 'bg-[#f1ece1] border-[#e2d9c6] text-slate-600'
+          ? 'bg-white/85 border-sky-300/40 text-slate-600'
+          : 'bg-slate-50 border-slate-200 text-slate-600'
       }`}>
         <div className="flex items-center gap-3 truncate">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             <span>{L('Hệ thống sẵn sàng', 'System Online')}</span>
           </span>
           <span className="opacity-40">|</span>
@@ -2868,14 +2872,14 @@ export default function CaseDetail() {
               </>
             )}
           </div>
-          <aside className="hidden md:block w-80 shrink-0 overflow-y-auto bg-[#15110a] p-4 text-xs" onClick={(e) => e.stopPropagation()}>
+          <aside className="hidden md:block w-80 shrink-0 overflow-y-auto bg-[#071530] p-4 text-xs" onClick={(e) => e.stopPropagation()}>
             <p className="mb-3 break-all text-sm font-semibold">{lbItem.displayName}</p>
             <dl className="space-y-2">
               {Object.entries(lbItem.metadata).map(([k, v]) =>
                 v ? (
                   <div key={k}>
-                    <dt className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{t(k)}</dt>
-                    <dd className="break-all font-mono text-[11.5px] text-slate-100 select-text">{String(v)}</dd>
+                    <dt className="text-xs font-semibold text-slate-400">{t(k)}</dt>
+                    <dd className="break-all font-mono text-xs text-slate-100 select-text">{String(v)}</dd>
                   </div>
                 ) : null,
               )}
@@ -2888,12 +2892,12 @@ export default function CaseDetail() {
         </div>
       )}
       {openTgQrModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-[1px] p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[1px] p-4">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-2xl overflow-hidden text-slate-800">
-            <div className="flex items-center justify-between bg-[#15110a] px-4 py-3 text-white">
+            <div className="flex items-center justify-between bg-[#071530] px-4 py-3 text-white">
               <div className="flex items-center gap-2">
-                <QrCode size={16} className="text-[#e0b44c]" />
-                <span className="text-sm font-bold">Kéo Telegram qua mã QR (Telethon)</span>
+                <QrCode size={16} className="text-[#0284c7]" />
+                <span className="text-sm font-semibold">Kéo Telegram qua mã QR (Telethon)</span>
               </div>
               <button
                 type="button"
@@ -2952,7 +2956,7 @@ export default function CaseDetail() {
               {tgQrState?.phase === 'qr' && tgQrState.qr_data_uri && (
                 <div className="flex flex-col items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
                   <img src={tgQrState.qr_data_uri} alt="Telegram QR" className="h-48 w-48 rounded bg-white p-1 border" />
-                  <p className="text-center text-[11px] text-slate-600">
+                  <p className="text-center text-xs text-slate-600">
                     Mở Telegram trên điện thoại &rarr; <b>Settings &rarr; Devices &rarr; Link Desktop Device</b> &rarr; Quét mã QR này.
                   </p>
                 </div>
@@ -2972,7 +2976,7 @@ export default function CaseDetail() {
                     <button
                       type="submit"
                       disabled={tgBusy}
-                      className="rounded bg-[#8f6a1f] px-3 py-1.5 text-white font-semibold cursor-pointer disabled:opacity-50"
+                      className="rounded bg-[#0284c7] px-3 py-1.5 text-white font-semibold cursor-pointer disabled:opacity-50"
                     >
                       Xác nhận
                     </button>
@@ -2988,11 +2992,11 @@ export default function CaseDetail() {
                   </div>
                   <div className="h-2 w-full rounded-full bg-yellow-200 overflow-hidden">
                     <div
-                      className="h-full bg-[#0088cc] transition-all"
+                      className="h-full bg-[#0088cc] transition-colors"
                       style={{ width: `${tgQrState.dialogs_total ? Math.round((tgQrState.dialogs_done / tgQrState.dialogs_total) * 100) : 10}%` }}
                     />
                   </div>
-                  <p className="text-[11px] text-yellow-800">
+                  <p className="text-xs text-yellow-800">
                     Đã tải <b>{tgQrState.messages_count.toLocaleString()}</b> tin nhắn ({tgQrState.files_written} hội thoại)
                   </p>
                 </div>
@@ -3000,7 +3004,7 @@ export default function CaseDetail() {
 
               {tgQrState?.phase === 'done' && (
                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800 space-y-1">
-                  <p className="font-bold">Hoàn tất kéo dữ liệu Telegram!</p>
+                  <p className="font-semibold">Hoàn tất kéo dữ liệu Telegram!</p>
                   <p>Tài khoản: <b>{tgQrState.account}</b></p>
                   <p>Tổng: <b>{tgQrState.messages_count.toLocaleString()}</b> tin nhắn / <b>{tgQrState.files_written}</b> hội thoại.</p>
                 </div>
@@ -3055,11 +3059,11 @@ export default function CaseDetail() {
       )}
 
       {/* Hộp thoại đồng bộ từng tệp của thiết bị sang CDS */}
-      <dialog ref={syncDlg} onClick={e => e.target === syncDlg.current && syncDlg.current.close()} className="m-auto w-[min(52rem,calc(100vw-2rem))] max-h-[85vh] rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-900/40">
+      <dialog ref={syncDlg} onClick={e => e.target === syncDlg.current && syncDlg.current.close()} className="m-auto w-[min(52rem,calc(100vw-2rem))] max-h-[85vh] rounded-xl bg-white p-0 text-slate-900 shadow-xl backdrop:bg-black/60">
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
           <div>
-            <h3 className="text-sm font-bold text-[#15110a]">{L('Đồng bộ sang CDS', 'Sync to CDS')} · {name}</h3>
-            <p className="text-[11px] text-slate-500">
+            <h3 className="text-sm font-semibold text-[#111827]">{L('Đồng bộ sang CDS', 'Sync to CDS')} · {name}</h3>
+            <p className="text-xs text-slate-500">
               {L('Chọn thiết bị và tích các tệp cần đẩy sang mục Forensic của CDS (không tích tệp nào: gửi toàn bộ dữ liệu đã trích của thiết bị).', 'Select device and check files to send to CDS Forensic (none checked: sends all extracted data of the device).')}
             </p>
           </div>
@@ -3097,7 +3101,7 @@ export default function CaseDetail() {
               <option value="document">{L('Tài liệu', 'Document')}</option>
               <option value="text">{L('Văn bản / Chat', 'Text / Chat')}</option>
             </select>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-xs text-slate-500">
               {L('Đã chọn', 'Selected')}: <b>{syncSelIds.size}</b> / {syncTotal.toLocaleString('vi')}
             </span>
           </div>
@@ -3108,8 +3112,8 @@ export default function CaseDetail() {
             ) : syncFiles.length === 0 ? (
               <p className="p-6 text-center text-slate-500">{L('Không có tệp phù hợp.', 'No matching files.')}</p>
             ) : (
-              <table className="w-full border-collapse text-left text-xs">
-                <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-600">
+              <table className="w-full border-collapse text-left text-[13px]">
+                <thead className="sticky top-0 bg-slate-100 text-[13px] font-medium text-slate-800">
                   <tr>
                     <th className="w-8 border-b border-slate-200 px-2 py-1.5">
                       <input
@@ -3151,7 +3155,7 @@ export default function CaseDetail() {
           </div>
 
           {syncMsg && (
-            <p className="rounded bg-blue-50 px-3 py-2 text-xs font-medium text-[#8f6a1f]">{syncMsg}</p>
+            <p className="rounded bg-blue-50 px-3 py-2 text-xs font-medium text-[#0284c7]">{syncMsg}</p>
           )}
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-slate-200 px-4 py-2.5">
@@ -3162,7 +3166,7 @@ export default function CaseDetail() {
             type="button"
             disabled={!syncDev || syncBusy}
             onClick={submitCaseSync}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#8f6a1f] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0064b4] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284c7] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#0064b4] disabled:opacity-50"
           >
             <RefreshCw size={13} className={syncBusy ? 'animate-spin' : ''} />
             <span>{syncSelIds.size ? L(`Đồng bộ ${syncSelIds.size} tệp`, `Sync ${syncSelIds.size} files`) : L('Đồng bộ thiết bị này', 'Sync this device')}</span>
@@ -3173,8 +3177,8 @@ export default function CaseDetail() {
       {openAuditModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setOpenAuditModal(false)}>
           <div className="w-full max-w-2xl rounded-xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[82vh]" onClick={e => e.stopPropagation()}>
-            <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-              <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
+            <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+              <span className="font-semibold text-xs flex items-center gap-2 text-[#0284c7]">
                 <History size={14} />
                 {L('Nhật ký vụ án', 'Case Log')}: {name}
               </span>
@@ -3215,13 +3219,13 @@ export default function CaseDetail() {
                     {list.map(a => (
                       <li key={a.id} className="flex items-start justify-between gap-3 py-2">
                         <div className="min-w-0 flex-1">
-                          <span className="rounded bg-[#8f6a1f]/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[#8f6a1f] mr-2">
+                          <span className="rounded bg-[#0284c7]/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-[#0284c7] mr-2">
                             {actLabel(a.action)}
                           </span>
                           {a.target && <span className="font-medium text-slate-800">{a.target}</span>}
-                          {a.detail && <p className="mt-0.5 text-[11px] text-slate-500">{detailLabel(a.detail)}</p>}
+                          {a.detail && <p className="mt-0.5 text-xs text-slate-500">{detailLabel(a.detail)}</p>}
                         </div>
-                        <span className="shrink-0 font-mono tabular-nums text-[11px] text-slate-400">{a.created_at.replace('T', ' ')}</span>
+                        <span className="shrink-0 font-mono tabular-nums text-xs text-slate-400">{a.created_at.replace('T', ' ')}</span>
                       </li>
                     ))}
                   </ul>
@@ -3235,8 +3239,8 @@ export default function CaseDetail() {
       {openGraphModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-5xl rounded-xl bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-              <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
+            <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+              <span className="font-semibold text-xs flex items-center gap-2 text-[#0284c7]">
                 <Network size={14} />
                 Sơ đồ liên kết thực thể & bằng chứng vụ án: {name}
               </span>
@@ -3321,7 +3325,7 @@ export function GraphView({ name, all = false }: { name: string; all?: boolean }
         <button
           type="button"
           onClick={() => void download()}
-          className="ml-auto inline-flex items-center gap-1.5 rounded bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
+          className="ml-auto inline-flex items-center gap-1.5 rounded bg-[#0284c7] hover:bg-[#0369a1] text-white px-2.5 py-1 text-xs font-medium cursor-pointer transition-colors"
         >
           <Download className="h-3.5 w-3.5" /> Tải file HTML
         </button>
@@ -3424,8 +3428,8 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
+        <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+          <span className="font-semibold text-xs flex items-center gap-2 text-[#0284c7]">
             <Smartphone size={14} />
             {L('Thu thập dữ liệu USB / ADB', 'Collect USB / ADB Data')}
           </span>
@@ -3441,11 +3445,11 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
             <div className="space-y-3 py-2">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-700">{t('Extracting: ')}{pull.device || t('Devices')}</span>
-                <span className="font-bold text-[#8f6a1f]">{pull.pct}%</span>
+                <span className="font-semibold text-[#0284c7]">{pull.pct}%</span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
-                  className="h-full bg-[#8f6a1f] transition-all duration-300"
+                  className="h-full bg-[#0284c7] transition-colors duration-300"
                   style={{ width: `${pull.pct}%` }}
                 />
               </div>
@@ -3538,7 +3542,7 @@ function CollectModal({ name, onClose }: { name: string; onClose: () => void }) 
                 <button
                   type="submit"
                   disabled={busy}
-                  className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                  className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? t('Starting...') : t('Start collection')}
                 </button>
@@ -3603,7 +3607,7 @@ function CaseManagerDialog({
     }
   }
   const deleteCase = async () => {
-    if (!window.confirm('Xoá vụ án "' + name + '"? Toàn bộ chứng cứ sẽ chuyển vào thùng rác.')) return
+    if (!(await askConfirm('Xoá vụ án "' + name + '"?', 'Toàn bộ chứng cứ sẽ chuyển vào thùng rác.'))) return
     setBusy(true)
     setErr('')
     try {
@@ -3619,8 +3623,8 @@ function CaseManagerDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#e0b44c]">
+        <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+          <span className="font-semibold text-xs flex items-center gap-2 text-[#0284c7]">
             <Plus size={14} /> Quản lý vụ án / dự án
           </span>
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-white cursor-pointer">
@@ -3634,7 +3638,7 @@ function CaseManagerDialog({
             <label className="block text-xs font-semibold text-slate-700">Tạo vụ án mới:</label>
             <input value={newCase} onChange={(e) => setNewCase(e.target.value)} placeholder="Tên vụ án mới" className="w-full rounded border border-slate-300 p-2 text-xs" />
             <input value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="Ghi chú (tuỳ chọn)" className="w-full rounded border border-slate-300 p-2 text-xs" />
-            <button type="submit" disabled={busy} className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">
+            <button type="submit" disabled={busy} className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">
               {busy ? '...' : 'Tạo vụ án'}
             </button>
           </form>
@@ -3646,8 +3650,8 @@ function CaseManagerDialog({
             <input value={editName} onChange={(e) => setEditName(e.target.value)} className="w-full rounded border border-slate-300 p-2 text-xs" />
             <input value={editNote} onChange={(e) => setEditNote(e.target.value)} placeholder="Ghi chú (tuỳ chọn)" className="w-full rounded border border-slate-300 p-2 text-xs" />
             <div className="flex gap-2">
-              <button type="button" onClick={renameCase} disabled={busy} className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Đổi tên</button>
-              <button type="button" onClick={deleteCase} disabled={busy} className="rounded bg-red-600 hover:bg-red-700 px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Xoá vụ án</button>
+              <button type="button" onClick={renameCase} disabled={busy} className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Đổi tên</button>
+              <button type="button" onClick={deleteCase} disabled={busy} className="rounded bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs text-white disabled:opacity-50 cursor-pointer">Xoá vụ án</button>
             </div>
           </div>
 
@@ -3708,8 +3712,8 @@ function UploadModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-md rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#00bcd4]">
+        <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+          <span className="font-semibold text-xs flex items-center gap-2 text-[#00bcd4]">
             <Upload size={14} />
             {L('Tải lên tài liệu chứng cứ', 'Upload Evidence Files')}
           </span>
@@ -3762,7 +3766,7 @@ function UploadModal({
             <button
               type="submit"
               disabled={busy}
-              className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+              className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
             >
               {busy ? t('Uploading...') : t('Upload now')}
             </button>
@@ -3810,8 +3814,8 @@ function PackageModal({ name, onClose }: { name: string; onClose: () => void }) 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#00bcd4]">
+        <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+          <span className="font-semibold text-xs flex items-center gap-2 text-[#00bcd4]">
             <Archive size={14} />
             {L('Đóng gói & Báo cáo hồ sơ chứng cứ vụ án', 'Package & Report Case Evidence')}
           </span>
@@ -3836,7 +3840,7 @@ function PackageModal({ name, onClose }: { name: string; onClose: () => void }) 
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
               >
                 {busy ? t('Creating...') : t('Package')}
               </button>
@@ -3856,7 +3860,7 @@ function PackageModal({ name, onClose }: { name: string; onClose: () => void }) 
                   >
                     <div>
                       <p className="font-medium text-slate-800">{p.name}</p>
-                      <p className="text-[10px] text-slate-400 font-mono">
+                      <p className="text-xs text-slate-400 font-mono">
                         {fmtSize(p.size)} · {p.created_at}
                       </p>
                     </div>
@@ -3911,7 +3915,7 @@ function DeviceMgrModal({
   }
 
   const removeDevice = async (dn: string) => {
-    if (!window.confirm('Xoá thiết bị "' + dn + '" và toàn bộ tài liệu của nó?')) return
+    if (!(await askConfirm('Xoá thiết bị "' + dn + '"?', 'Toàn bộ tài liệu của thiết bị này cũng bị xoá.'))) return
     setBusy(true)
     try {
       await api.deleteDevice(name, dn)
@@ -3924,8 +3928,8 @@ function DeviceMgrModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
       <div className="w-full max-w-lg rounded-xl bg-white shadow-2xl overflow-hidden">
-        <div className="flex h-11 items-center justify-between bg-[#15110a] text-white px-4">
-          <span className="font-bold text-xs flex items-center gap-2 text-[#00bcd4]">
+        <div className="flex h-11 items-center justify-between bg-[#071530] text-white px-4">
+          <span className="font-semibold text-xs flex items-center gap-2 text-[#00bcd4]">
             <HardDrive size={14} />
             {L('Quản lý thiết bị thu giữ trong vụ án', 'Manage Seized Devices in Case')}
           </span>
@@ -3961,7 +3965,7 @@ function DeviceMgrModal({
               <button
                 type="submit"
                 disabled={busy}
-                className="rounded bg-[#8f6a1f] hover:bg-[#77581a] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
+                className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-3 py-2 text-xs font-medium text-white disabled:opacity-50 cursor-pointer"
               >
                 Thêm
               </button>
@@ -3984,11 +3988,11 @@ function DeviceMgrModal({
                     </span>
                     <div>
                       <p className="font-semibold text-slate-800">{d.name}</p>
-                      <p className="text-[10.5px] text-slate-500">{t(DEVICE_LABELS[d.type])}</p>
+                      <p className="text-xs text-slate-500">{t(DEVICE_LABELS[d.type])}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-slate-500 font-medium">
+                    <span className="text-xs text-slate-500 font-medium">
                       {d.count || 0} tệp chứng cứ
                     </span>
                     <button

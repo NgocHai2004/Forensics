@@ -74,6 +74,24 @@ def sync_list(case: str):
     return {"items": list(last.values())}
 
 
+@router.get("/api/sync/state")
+def sync_state(case: str | None = None):
+    """sending = đang chờ/đang gửi; done = lần gửi xong gần nhất mới hơn mọi tệp đã lập chỉ mục; none = chưa gửi / có tệp mới."""
+    sql = """SELECT d.case_name, d.name AS device, s.status, s.sent, s.total,
+               (SELECT MAX(finished_at) FROM syncs x WHERE x.case_name=d.case_name AND x.device=d.name AND x.status='done') AS fin,
+               (SELECT MAX(indexed_at) FROM files f WHERE f.collection=d.case_name AND f.device=d.name) AS idx
+             FROM devices d
+             LEFT JOIN LATERAL (SELECT status, sent, total FROM syncs x WHERE x.case_name=d.case_name AND x.device=d.name
+                                ORDER BY id DESC LIMIT 1) s ON true""" + (" WHERE d.case_name=%s" if case else "")
+    with get_conn() as c:
+        rows = c.execute(sql, (clean_name(case),) if case else ()).fetchall()
+    out = []
+    for r in rows:
+        st = "sending" if r["status"] in ("pending", "sending") else "done" if r["fin"] and (not r["idx"] or r["idx"] <= r["fin"]) else "none"
+        out.append({"case_name": r["case_name"], "device": r["device"], "status": r["status"], "sent": r["sent"] or 0, "total": r["total"] or 0, "state": st})
+    return {"items": out}
+
+
 @router.post("/api/sync")
 def sync_queue(req: SyncReq):
     case = clean_name(req.case)
@@ -278,3 +296,25 @@ def export_audit():
         auds = c.execute("SELECT created_at, action, target, detail FROM audit_log ORDER BY id DESC").fetchall()
     rows = [[a[k] for k in ("created_at", "action", "target", "detail")] for a in auds]
     return csv_response(["Thời gian", "Hành động", "Đối tượng", "Chi tiết"], rows)
+
+
+TRASH = DATA / "trash"
+
+
+def _du(p) -> int:
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and not f.is_symlink()) if p.is_dir() else 0
+
+
+@router.get("/api/trash")
+def trash_info():
+    return {"size": _du(TRASH)}
+
+
+@router.post("/api/trash/purge")
+def trash_purge():
+    size = _du(TRASH)
+    for p in list(TRASH.iterdir()) if TRASH.is_dir() else []:
+        shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    with get_conn() as c:
+        audit(c, "trash.purge", str(TRASH), f"{size} bytes")
+    return {"freed": size}

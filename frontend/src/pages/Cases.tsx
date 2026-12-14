@@ -230,7 +230,7 @@ export default function Cases() {
             <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-line bg-white">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line bg-primary-soft text-left text-xs font-semibold uppercase tracking-wide text-navy">
+                  <tr className="border-b border-line bg-primary-soft text-left text-xs font-semibold text-navy">
                     <th className="px-4 py-2.5">Tên vụ án</th>
                     <th className="px-3 py-2.5 text-right">Thiết bị</th>
                     <th className="px-3 py-2.5 text-right">Tài liệu</th>

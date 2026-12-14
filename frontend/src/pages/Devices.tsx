@@ -72,7 +72,7 @@ function IconBtn({ label, tip, disabled, onClick, children }: {
         {children}
       </button>
       <span id={id} role="tooltip"
-        className="invisible pointer-events-none absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-[#15110a] px-2 py-1 text-[11px] font-medium leading-snug text-white opacity-0 shadow-xl border border-white/20 transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
+        className="invisible pointer-events-none absolute top-full right-0 z-50 mt-1 w-max max-w-56 rounded-md bg-[#071530] px-2 py-1 text-xs font-medium leading-snug text-white opacity-0 shadow-xl border border-white/20 transition-opacity duration-100 group-hover/tip:visible group-hover/tip:opacity-100 group-focus-within/tip:visible group-focus-within/tip:opacity-100">
         {tip}
       </span>
     </span>
@@ -81,13 +81,14 @@ function IconBtn({ label, tip, disabled, onClick, children }: {
 
 export default function Devices() {
   const navigate = useNavigate()
-  const { lang, t, theme } = useI18n()
+  const { lang, theme } = useI18n()
   const isVi = lang === 'vi'
   const L = (vi: string, en: string) => (isVi ? vi : en)
   const [cases, setCases] = useState<Case[] | null>(null)
   const [searchParams] = useSearchParams()
   const urlCase = searchParams.get('case') || ''
   const urlSubject = searchParams.get('subject')
+  const rawDeviceParam = searchParams.get('device') || ''
   const [caseName, setCaseName] = useState('')
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [subjectId, setSubjectId] = useState<number | null>(urlSubject ? Number(urlSubject) : null)
@@ -124,6 +125,12 @@ export default function Devices() {
       .catch(() => setMapDetail({ pt, text: pt.detail, loading: false }))
   }
   const [mapFrom, setMapFrom] = useState('')
+  const [mapNow, setMapNow] = useState(() => new Date())
+  useEffect(() => {
+    if (!mapOpen) return
+    const t = setInterval(() => setMapNow(new Date()), 30000)
+    return () => clearInterval(t)
+  }, [mapOpen])
   const [mapTo, setMapTo] = useState('')
   const mapDivRef = useRef<HTMLDivElement>(null)
   const mapInstRef = useRef<any>(null)
@@ -241,21 +248,31 @@ export default function Devices() {
     if (openDetail) openMapDetail(pt)
   }
 
+  const [devs, setDevs] = useState<Device[]>([])
+  const activeDevice = useMemo(() => {
+    if (!rawDeviceParam) return ''
+    if (/^\d+$/.test(rawDeviceParam)) return devs.find(d => String(d.id) === rawDeviceParam)?.name ?? ''
+    return rawDeviceParam
+  }, [rawDeviceParam, devs])
+  const waitingDevice = !!(rawDeviceParam && /^\d+$/.test(rawDeviceParam) && !activeDevice)
+
   useEffect(() => {
-    if (!mapOpen || !caseName) return
+    if (!mapOpen || !caseName || waitingDevice) return
     let alive = true
     setMapLoading(true)
     api.mapLocations(caseName)
       .then((r) => {
         if (!alive) return
-        setMapPoints(r.items)
-        setMapDevices(r.devices)
+        const items = activeDevice ? r.items.filter(p => p.device === activeDevice) : r.items
+        const devList = activeDevice ? r.devices.filter(d => d === activeDevice) : r.devices
+        setMapPoints(items)
+        setMapDevices(devList)
         setMapHidden({})
       })
       .catch(() => { if (alive) { setMapPoints([]); setMapDevices([]) } })
       .finally(() => { if (alive) setMapLoading(false) })
     return () => { alive = false }
-  }, [mapOpen, caseName])
+  }, [mapOpen, caseName, activeDevice, waitingDevice])
 
   useEffect(() => {
     if (!mapOpen || !mapDivRef.current) return
@@ -338,7 +355,7 @@ export default function Devices() {
             ? `<img src="${first.thumb}" data-map-idx="${idx0}" style="max-width:190px;max-height:130px;border-radius:6px;margin-bottom:6px;display:block;object-fit:cover;cursor:pointer;" />`
             : ''
           mk.bindPopup(
-            `<div data-map-idx="${idx0}" style="min-width:190px;font-size:12px;cursor:pointer;">${thumbHtml}<div style="font-weight:700;color:${col};margin-bottom:2px;">${esc(first.device)}</div><div><b>${esc(first.time || 'Không rõ giờ')}</b> · ${esc(first.source)}</div><div style="color:#1e293b;margin:3px 0;text-decoration:underline;text-decoration-color:#94a3b8;">${esc(first.detail)}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;"><code style="font-size:11px;color:#64748b;">${first.lat.toFixed(6)}, ${first.lon.toFixed(6)}</code><span style="font-size:11px;font-weight:700;color:#0284c7;">Xem chi tiết →</span></div></div>`,
+            `<div data-map-idx="${idx0}" style="min-width:190px;font-size:12px;cursor:pointer;">${thumbHtml}<div style="font-weight:700;color:${col};margin-bottom:2px;">${esc(first.device)}</div><div><b>${esc(first.time || (lang === 'en' ? 'Unknown time' : 'Không rõ giờ'))}</b> · ${esc(first.source)}</div><div style="color:#1e293b;margin:3px 0;text-decoration:underline;text-decoration-color:#94a3b8;">${esc(first.detail)}</div><div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:4px;"><code style="font-size:11px;color:#64748b;">${first.lat.toFixed(6)}, ${first.lon.toFixed(6)}</code><span style="font-size:11px;font-weight:700;color:#0284c7;">${lang === 'en' ? 'View details →' : 'Xem chi tiết →'}</span></div></div>`,
             { maxWidth: 290 }
           )
         } else {
@@ -374,7 +391,7 @@ export default function Devices() {
             const thumb = p.thumb
               ? `<img src="${p.thumb}" style="width:46px;height:46px;border-radius:4px;object-fit:cover;flex-shrink:0;border:1px solid #e2e8f0;" />`
               : ''
-            return `<div data-map-idx="${pIdx}" style="display:flex;gap:8px;padding:6px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer;border-radius:4px;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">${thumb}<div style="min-width:0;flex:1;"><div style="font-weight:700;color:${pCol};font-size:11.5px;">${esc(p.device)}</div><div style="font-size:11px;"><b>${esc(p.time || 'Không rõ giờ')}</b> · ${esc(p.source)}</div><div style="color:#334155;font-size:11px;word-break:break-word;text-decoration:underline;text-decoration-color:#cbd5e1;">${esc(p.detail)}</div><div style="font-size:10.5px;font-weight:700;color:#0284c7;margin-top:2px;">Xem chi tiết →</div></div></div>`
+            return `<div data-map-idx="${pIdx}" style="display:flex;gap:8px;padding:6px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer;border-radius:4px;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">${thumb}<div style="min-width:0;flex:1;"><div style="font-weight:700;color:${pCol};font-size:11.5px;">${esc(p.device)}</div><div style="font-size:11px;"><b>${esc(p.time || (lang === 'en' ? 'Unknown time' : 'Không rõ giờ'))}</b> · ${esc(p.source)}</div><div style="color:#334155;font-size:11px;word-break:break-word;text-decoration:underline;text-decoration-color:#cbd5e1;">${esc(p.detail)}</div><div style="font-size:10.5px;font-weight:700;color:#0284c7;margin-top:2px;">${lang === 'en' ? 'View details →' : 'Xem chi tiết →'}</div></div></div>`
           }).join('')
           mk.bindPopup(
             `<div style="min-width:240px;max-width:320px;font-size:12px;"><div style="font-weight:800;color:${hiColor};margin-bottom:4px;">${isCrossDevice ? `⚠ Giao nhau đa thiết bị: ${pts.length} bản ghi (${devsInCluster.length} thiết bị)` : `${esc(first.device)}: ${pts.length} bản ghi tại đây`}</div><code style="font-size:10.5px;color:#64748b;">${first.lat.toFixed(6)}, ${first.lon.toFixed(6)}</code><div style="max-height:220px;overflow-y:auto;margin-top:4px;">${rowsHtml}</div></div>`,
@@ -424,7 +441,6 @@ export default function Devices() {
     }
   }, [mapOpen, mapFiltered, mapDevices, mapShowPath])
   const [usb, setUsb] = useState<Usb[]>([])
-  const [devs, setDevs] = useState<Device[]>([])
   const [states, setStates] = useState<Record<string, DeviceAcqState>>({})
   const [err, setErr] = useState('')
   // dự kiến dữ liệu lấy được của máy đang cắm: undefined = chưa hỏi, null = đang ước tính, { error } = không đọc được (kèm lý do)
@@ -804,7 +820,10 @@ export default function Devices() {
 
   useEffect(() => {
     let alive = true
-    const tick = () =>
+    let busy = false // lượt trước chưa xong thì bỏ qua: tránh poll chồng chiếm hết 6 kết nối, ảnh bản đồ không tải được
+    const tick = () => {
+      if (busy) return
+      busy = true
       Promise.all([api.usb(), api.deviceStatus(), caseName ? api.devices(caseName) : null])
         .then(([u, s, dv]) => {
           if (!alive) return
@@ -813,6 +832,8 @@ export default function Devices() {
           setDevs(dv ? dv.items.filter(x => x.type === 'phone' || x.type === 'hdd') : [])
         })
         .catch(() => {}) // lỗi poll (vd backend đang khởi động lại) không hiện banner; giữ dữ liệu cũ, lần poll sau tự cập nhật
+        .finally(() => { busy = false })
+    }
 
     tick()
     const id = setInterval(tick, 2000)
@@ -860,17 +881,7 @@ export default function Devices() {
   const pg = Math.min(page, pages - 1)
 
   // Đóng image chỉ khi bấm nút trên thẻ; máy đã có image (đóng xong) thì tự trích xuất tiếp
-  const prevRunRef = useRef<Record<string, boolean>>({})
-  useEffect(() => {
-    for (const [k, st] of Object.entries(states)) {
-      const was = prevRunRef.current[k]
-      if (was && !st.running && st.done && !st.error) {
-        const dev = k.split('\n')[1] || k
-        notify(L(`Hoàn tất xử lý "${dev}"`, `Completed processing "${dev}"`))
-      }
-      prevRunRef.current[k] = !!st.running
-    }
-  }, [states])
+  // tin "hoàn tất / lỗi" do máy chủ ghi vào nhật ký, chuông đọc ở mọi trang (notify.tsx)
 
   const autoTried = useRef<Record<string, string>>({})
   useEffect(() => {
@@ -923,7 +934,7 @@ export default function Devices() {
         await api.deviceExtract(caseName, c.name)
         notify(L(`Bắt đầu trích xuất dữ liệu "${c.name}"`, `Started extraction for "${c.name}"`))
       } else if (stage === 'done') {
-        navigate(`/cases/${encodeURIComponent(caseName)}?device=${encodeURIComponent(c.name)}`)
+        navigate(`/cases/${encodeURIComponent(caseName)}?device=${devs.find(x => x.name === c.name)?.id ?? encodeURIComponent(c.name)}`)
       }
     } catch (e) {
       setErr((e as Error).message)
@@ -942,59 +953,42 @@ export default function Devices() {
           onClick={closeGraph}
         >
           <div
-            className={`${railView ? 'h-full w-full rounded-xl' : 'h-[95vh] w-[97vw] rounded-2xl'} overflow-hidden border border-[#e2d9c6] bg-[#f6f2ea] shadow-2xl`}
+            className={`${railView ? 'h-full w-full rounded-xl' : 'h-[95vh] w-[97vw] rounded-2xl'} overflow-hidden border border-slate-200 bg-[#f5f7fa] shadow-2xl`}
             onClick={(e) => e.stopPropagation()}
           >
-            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-300">Đang tải đồ thị quan hệ…</div>}>
-              <ForensicForceGraph caseName={caseName} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />
+            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-300">{L('Đang tải đồ thị quan hệ…', 'Loading relationship graph…')}</div>}>
+              {waitingDevice ? <div className="flex h-full items-center justify-center text-sm text-slate-400">{L('Đang tải đồ thị quan hệ…', 'Loading relationship graph…')}</div> : <ForensicForceGraph caseName={caseName} deviceName={activeDevice} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />}
             </Suspense>
           </div>
         </div>
       )}
 
       {mapOpen && (
-        <div className={railView ? 'flex flex-1 min-h-0 min-w-0' : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 backdrop-blur-[1px] p-1.5'}>
+        <div className={railView ? 'flex flex-1 min-h-0 min-w-0' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-[1px] p-1.5'}>
           <style>{`@keyframes mfCrossPulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.85), 0 0 14px #ef4444; } 50% { transform: scale(1.14); box-shadow: 0 0 0 10px rgba(239,68,68,0), 0 0 22px #ef4444; } }`}</style>
-          <div className={`${railView ? 'h-full w-full' : 'h-[95vh] w-[97vw]'} flex flex-col overflow-hidden rounded-xl border border-[#e2d9c6] bg-white text-slate-800 shadow-2xl`}>
-            <div className="flex flex-wrap items-center gap-2 border-b border-[#e2d9c6] bg-[#f1ece1] min-h-9 px-3 py-1 text-xs">
-              <span className="text-xs font-semibold text-[#15110a] mr-1">
-                {L('Thiết bị:', 'Devices:')}
-              </span>
-              {mapDevices.length === 0 && !mapLoading && (
-                <span className="text-[11px] text-slate-400 italic">{L('Chưa có dữ liệu GPS trong vụ án này', 'No GPS data in this case yet')}</span>
-              )}
-              <span className="inline-flex items-center gap-1 rounded-full border border-red-300 bg-red-50 px-2 py-0.5 text-[10.5px] font-semibold text-red-700">
-                <span className="h-2 w-2 rounded-full bg-red-500" />
-                {L('Giao nhau đa thiết bị', 'Cross-device')}
-              </span>
-              {mapDevices.map((dev, idx) => {
-                const col = MAP_COLORS[idx % MAP_COLORS.length]
-                const hidden = Boolean(mapHidden[dev])
-                const cnt = mapPoints.filter((p) => p.device === dev).length
-                return (
-                  <button
-                    key={dev}
-                    type="button"
-                    onClick={() => setMapHidden((h) => ({ ...h, [dev]: !h[dev] }))}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium cursor-pointer transition-all ${
-                      hidden ? 'border-slate-200 bg-white text-slate-400 opacity-50' : 'border-slate-300 bg-white text-slate-800 shadow-2xs'
-                    }`}
-                  >
-                    <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: col }} />
-                    <span>{dev}</span>
-                    <span className="text-[10px] text-slate-400">({cnt})</span>
-                  </button>
-                )
-              })}
-              <span className="rounded-full bg-[#8f6a1f]/10 px-2 py-0.5 text-[11px] font-semibold text-[#8f6a1f]">
-                  {mapPoints.length.toLocaleString()} {L('điểm tọa độ', 'points')}
+          <div className={`${railView ? 'h-full w-full' : 'h-[95vh] w-[97vw]'} flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xl`}>
+            <div className="flex flex-wrap items-center gap-3 border-b border-[rgb(56_189_248/0.22)] bg-[rgb(4_13_33/0.94)] min-h-9 px-3 py-1 text-xs text-[#eaf4ff]" style={{ fontFamily: "'Source Sans 3', ui-sans-serif, system-ui, sans-serif" }}>
+              <div className="flex items-baseline gap-3 whitespace-nowrap">
+                <b className="font-semibold">{L('Bản đồ GPS', 'GPS Map')}</b>
+                <span className="text-[#8eb4db] first-letter:uppercase">{mapNow.toLocaleDateString(lang === 'en' ? 'en-US' : 'vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                <span className="border-l border-[rgb(56_189_248/0.32)] pl-3 font-bold text-[#0ea5e9]">{mapNow.toLocaleTimeString(lang === 'en' ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+              <div className="flex flex-1 items-center justify-center gap-3.5 whitespace-nowrap text-[11px] text-[#8eb4db]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-px font-semibold text-emerald-400">
+                  <i className={`h-1.5 w-1.5 rounded-full ${mapLoading ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                  {mapLoading ? L('Đang tải', 'Loading') : L('Sẵn sàng', 'Ready')}
                 </span>
+                <span><b className="text-xs text-[#0ea5e9]">{mapPoints.length.toLocaleString()}</b> {L('Điểm tọa độ', 'Points')}</span>
+                <span><b className="text-xs text-[#0ea5e9]">{mapDevices.length}</b> {L('Thiết bị', 'Devices')}</span>
+                <span><b className="text-xs text-[#0ea5e9]">{mapCross.length}</b> {L('Giao nhau', 'Cross-Links')}</span>
+                <span><b className="text-xs text-[#0ea5e9]">{mapLoc1Options.length}</b> {L('Tỉnh / Thành', 'Provinces')}</span>
+              </div>
               <div className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
                 {/* Lọc địa điểm 2 cấp dạng select: Tỉnh / Thành phố -> Quận / Huyện */}
                 <select
                   value={mapLoc1}
                   onChange={(e) => { setMapLoc1(e.target.value); setMapLoc2('') }}
-                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#e0b44c] focus:outline-none cursor-pointer"
+                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-xs text-slate-700 focus:border-[#0284c7] focus:outline-none cursor-pointer"
                   title={L('Chọn Tỉnh / Thành phố', 'Select Province / City')}
                 >
                   <option value="">{L('Tỉnh / Thành phố', 'Province / City')}</option>
@@ -1006,7 +1000,7 @@ export default function Devices() {
                   value={mapLoc2}
                   disabled={!mapLoc1}
                   onChange={(e) => setMapLoc2(e.target.value)}
-                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700 focus:border-[#e0b44c] focus:outline-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  className="h-7 max-w-40 rounded border border-slate-300 bg-white px-2 text-xs text-slate-700 focus:border-[#0284c7] focus:outline-none cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                   title={L('Chọn Quận / Huyện', 'Select District / Ward')}
                 >
                   <option value="">{L('Quận / Huyện', 'District / Ward')}</option>
@@ -1018,14 +1012,14 @@ export default function Devices() {
                   type="date"
                   value={mapFrom}
                   onChange={(e) => setMapFrom(e.target.value)}
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700"
+                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs text-slate-700"
                   title={L('Từ ngày', 'From date')}
                 />
                 <input
                   type="date"
                   value={mapTo}
                   onChange={(e) => setMapTo(e.target.value)}
-                  className="h-7 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-700"
+                  className="h-7 rounded border border-slate-300 bg-white px-2 text-xs text-slate-700"
                   title={L('Đến ngày', 'To date')}
                 />
                 {(mapFrom || mapTo) && (
@@ -1041,8 +1035,8 @@ export default function Devices() {
                 <button
                   type="button"
                   onClick={() => setMapShowPath((v) => !v)}
-                  className={`inline-flex h-7 items-center gap-1 rounded border px-2.5 text-[11px] font-medium cursor-pointer transition-colors ${
-                    mapShowPath ? 'border-[#8f6a1f] bg-[#8f6a1f]/10 text-[#8f6a1f]' : 'border-slate-300 bg-white text-slate-600'
+                  className={`inline-flex h-7 items-center gap-1 rounded border px-2.5 text-xs font-medium cursor-pointer transition-colors ${
+                    mapShowPath ? 'border-[#0284c7] bg-[#0284c7]/10 text-[#0284c7]' : 'border-slate-300 bg-white text-slate-600'
                   }`}
                 >
                   <Route size={12} />
@@ -1062,17 +1056,47 @@ export default function Devices() {
 
             <div className="flex min-h-0 flex-1 overflow-hidden">
               {/* Menu trái: Giao nhau đa thiết bị + Chi tiết dữ liệu GPS */}
-              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-r border-[#e2d9c6] bg-white min-h-0">
+              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-r border-slate-200 min-h-0">
+                <div className="border-b border-slate-200 px-3 py-2">
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[#111827]">{L('Thiết bị', 'Devices')}</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700"><span className="h-2 w-2 rounded-full bg-red-500" />{L('Giao nhau', 'Cross-device')}</span>
+                  </div>
+                  {mapDevices.length === 0 && !mapLoading && (
+                    <span className="text-xs text-slate-400 italic">{L('Chưa có dữ liệu GPS trong vụ án này', 'No GPS data in this case yet')}</span>
+                  )}
+                  <div className="flex flex-wrap gap-1.5">
+                {mapDevices.map((dev, idx) => {
+                  const col = MAP_COLORS[idx % MAP_COLORS.length]
+                  const hidden = Boolean(mapHidden[dev])
+                  const cnt = mapPoints.filter((p) => p.device === dev).length
+                  return (
+                    <button
+                      key={dev}
+                      type="button"
+                      onClick={() => setMapHidden((h) => ({ ...h, [dev]: !h[dev] }))}
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium cursor-pointer transition-colors ${
+                        hidden ? 'border-slate-200 bg-white text-slate-400 opacity-50' : 'border-slate-300 bg-white text-slate-800 shadow-2xs'
+                      }`}
+                    >
+                      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: col }} />
+                      <span>{dev}</span>
+                      <span className="text-xs text-slate-400">({cnt})</span>
+                    </button>
+                  )
+                })}
+                  </div>
+                </div>
                 <div className="border-b border-slate-200 bg-rose-50/70 px-3 py-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-rose-700">
                       {L('Giao nhau đa thiết bị', 'Cross-device Overlaps')}
                     </span>
-                    <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">{mapCross.length}</span>
+                    <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-xs font-semibold text-white">{mapCross.length}</span>
                   </div>
                   <div className="mt-1.5 max-h-36 space-y-1 overflow-y-auto pr-0.5">
                     {mapCross.length === 0 ? (
-                      <div className="text-[11px] text-slate-400 italic">{L('Không có điểm giao nhau', 'No overlaps found')}</div>
+                      <div className="text-xs text-slate-400 italic">{L('Không có điểm giao nhau', 'No overlaps found')}</div>
                     ) : mapCross.map((c) => (
                       <button
                         key={c.key}
@@ -1084,27 +1108,27 @@ export default function Devices() {
                         }}
                         className="w-full rounded-lg border border-rose-200 bg-white px-2 py-1.5 text-left transition-colors hover:bg-rose-50 cursor-pointer"
                       >
-                        <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-rose-700">
+                        <div className="flex items-center justify-between gap-1 text-xs font-semibold text-rose-700">
                           <span className="truncate">{c.devs.join(' ↔ ')}</span>
-                          <span className="shrink-0 rounded bg-rose-100 px-1 text-[10px]">{c.pts.length}</span>
+                          <span className="shrink-0 rounded bg-rose-100 px-1 text-xs">{c.pts.length}</span>
                         </div>
-                        <div className="mt-0.5 text-[10px] font-mono text-slate-500">{c.lat.toFixed(5)}, {c.lon.toFixed(5)} · R≤50m</div>
+                        <div className="mt-0.5 text-xs font-mono text-slate-500">{c.lat.toFixed(5)}, {c.lon.toFixed(5)} · R≤50m</div>
                         {c.minTime && (
-                          <div className="mt-0.5 truncate text-[9.5px] text-slate-500">{c.minTime === c.maxTime ? c.minTime : `${c.minTime} → ${c.maxTime}`}</div>
+                          <div className="mt-0.5 truncate text-xs text-slate-500">{c.minTime === c.maxTime ? c.minTime : `${c.minTime} → ${c.maxTime}`}</div>
                         )}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="flex h-9 items-center justify-between border-b border-[#e2d9c6] bg-[#f1ece1] px-3">
-                  <span className="text-xs font-semibold text-[#15110a]">
+                <div className="flex h-9 items-center justify-between border-b border-slate-200 bg-slate-50 px-3">
+                  <span className="text-xs font-semibold text-[#111827]">
                     {L('Dữ liệu có GPS', 'GPS Records')} ({mapFiltered.length})
                   </span>
                 </div>
                 <div className="flex-1 space-y-1.5 overflow-y-auto p-2">
                   {mapTree.length === 0 ? (
-                    <div className="py-4 text-center text-[11px] text-slate-400 italic">{L('Không có dữ liệu GPS', 'No GPS data')}</div>
+                    <div className="py-4 text-center text-xs text-slate-400 italic">{L('Không có dữ liệu GPS', 'No GPS data')}</div>
                   ) : mapTree.map((node) => {
                     const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(node.device)) % MAP_COLORS.length]
                     const devOpen = Boolean(mapOpenDevs[node.device])
@@ -1119,12 +1143,12 @@ export default function Devices() {
                         <button
                           type="button"
                           onClick={() => setMapOpenDevs((m) => ({ ...m, [node.device]: !m[node.device] }))}
-                          className="flex w-full items-center gap-1.5 px-2.5 py-2 text-left text-[11.5px] font-bold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          className="flex w-full items-center gap-1.5 px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
                           {devOpen ? <ChevronDown size={13} className="shrink-0 text-slate-500" /> : <ChevronRight size={13} className="shrink-0 text-slate-500" />}
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: col }} />
                           <span className="truncate flex-1">{node.device}</span>
-                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">{node.total}</span>
+                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{node.total}</span>
                         </button>
                         {devOpen && (
                           <div className="border-t border-slate-100 bg-slate-50/50 pl-3 pr-1.5 py-1 space-y-1">
@@ -1137,11 +1161,11 @@ export default function Devices() {
                                   <button
                                     type="button"
                                     onClick={() => setMapOpenCats((m) => ({ ...m, [cKey]: !m[cKey] }))}
-                                    className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                    className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                                   >
                                     {catOpen ? <ChevronDown size={12} className="shrink-0 text-slate-400" /> : <ChevronRight size={12} className="shrink-0 text-slate-400" />}
                                     <span className="flex-1 truncate">{cm.label}</span>
-                                    <span className="rounded bg-yellow-50 px-1.5 text-[10px] font-bold text-yellow-700">{items.length}</span>
+                                    <span className="rounded bg-sky-500/15 px-1.5 text-xs font-semibold text-sky-400">{items.length}</span>
                                   </button>
                                   {catOpen && (
                                     <div className="border-t border-slate-100 max-h-56 overflow-y-auto divide-y divide-slate-100">
@@ -1150,15 +1174,15 @@ export default function Devices() {
                                           key={`${p.id}-${idx}`}
                                           type="button"
                                           onClick={() => focusMapPoint(p, true)}
-                                          className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-yellow-50/70 cursor-pointer"
+                                          className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-sky-500/15 cursor-pointer"
                                         >
                                           {p.thumb && (
                                             <img src={p.thumb} alt="" className="h-7 w-7 shrink-0 rounded object-cover border border-slate-200" />
                                           )}
                                           <div className="min-w-0 flex-1">
-                                            <div className="truncate text-[10.5px] font-medium text-slate-800">{p.detail}</div>
-                                            <div className="flex justify-between text-[9.5px] text-slate-400">
-                                              <span>{p.time || 'Không rõ giờ'}</span>
+                                            <div className="truncate text-xs font-medium text-slate-800">{p.detail}</div>
+                                            <div className="flex justify-between text-xs text-slate-400">
+                                              <span>{p.time || (lang === 'en' ? 'Unknown time' : 'Không rõ giờ')}</span>
                                               <span className="font-mono">{p.lat.toFixed(4)}, {p.lon.toFixed(4)}</span>
                                             </div>
                                           </div>
@@ -1189,13 +1213,13 @@ export default function Devices() {
                 <div className="absolute inset-y-3 right-3 z-[1000] flex w-[min(28rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-xl border border-rose-200 bg-white shadow-2xl">
                   <div className="flex items-start justify-between gap-2 border-b border-rose-200 bg-rose-50 px-3.5 py-2.5">
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-rose-700">
+                      <div className="text-xs font-semibold text-rose-700">
                         {L('Chi tiết giao nhau (bán kính ≤ 50m)', 'Overlap Details (radius ≤ 50m)')}
                       </div>
-                      <div className="mt-0.5 text-[11px] font-semibold text-slate-800">
+                      <div className="mt-0.5 text-xs font-semibold text-slate-800">
                         {mapCrossDetail.pts.length} {L('bản ghi', 'records')} · {mapCrossDetail.devs.length} {L('thiết bị', 'devices')} ({mapCrossDetail.devs.join(' ↔ ')})
                       </div>
-                      <div className="mt-0.5 text-[10.5px] text-slate-600">
+                      <div className="mt-0.5 text-xs text-slate-600">
                         {mapCrossDetail.minTime
                           ? (mapCrossDetail.minTime === mapCrossDetail.maxTime
                               ? `${L('Thời gian:', 'Time:')} ${mapCrossDetail.minTime}`
@@ -1212,7 +1236,7 @@ export default function Devices() {
                       const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(dev)) % MAP_COLORS.length]
                       const cnt = mapCrossDetail.pts.filter((p) => p.device === dev).length
                       return (
-                        <span key={dev} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-semibold text-slate-700">
+                        <span key={dev} className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-semibold text-slate-700">
                           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
                           {dev}: {cnt}
                         </span>
@@ -1230,19 +1254,19 @@ export default function Devices() {
                             key={`cd-${p.id}-${idx}`}
                             type="button"
                             onClick={() => openMapDetail(p)}
-                            className="flex w-full items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-2 text-left transition-colors hover:border-yellow-300 hover:bg-yellow-50/50 cursor-pointer"
+                            className="flex w-full items-start gap-2.5 rounded-lg border border-slate-200 bg-white p-2 text-left transition-colors hover:border-sky-300 hover:bg-yellow-50/50 cursor-pointer"
                           >
                             {p.thumb && (
                               <img src={p.thumb} alt="" className="h-11 w-11 shrink-0 rounded object-cover border border-slate-200" />
                             )}
                             <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color: col }}>
+                              <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: col }}>
                                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: col }} />
                                 <span className="truncate">{p.device}</span>
-                                <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-medium text-slate-600">{dist}m</span>
+                                <span className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-600">{dist}m</span>
                               </div>
-                              <div className="mt-0.5 text-[11px] font-semibold text-slate-800">{p.time || 'Không rõ giờ'} · <span className="font-normal text-yellow-700">{p.source}</span></div>
-                              <div className="mt-0.5 truncate text-[11px] text-slate-600">{p.detail}</div>
+                              <div className="mt-0.5 text-xs font-semibold text-slate-800">{p.time || (lang === 'en' ? 'Unknown time' : 'Không rõ giờ')} · <span className="font-normal text-yellow-700">{p.source}</span></div>
+                              <div className="mt-0.5 truncate text-xs text-slate-600">{p.detail}</div>
                             </div>
                           </button>
                         )
@@ -1258,19 +1282,19 @@ export default function Devices() {
                 const lines = (mapDetail.text || '').split(/\r?\n/).filter((l) => l.trim())
                 const media = isImg || isVid
                 return (
-                  <div className={`absolute right-3 top-3 z-[1000] flex flex-col overflow-hidden rounded-xl border border-[#e2d9c6] bg-white shadow-2xl ${
+                  <div className={`absolute right-3 top-3 z-[1000] flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl ${
                     media ? 'max-h-[calc(100%-1.5rem)] w-[min(20rem,calc(100%-1.5rem))]' : 'bottom-3 w-[min(28rem,calc(100%-1.5rem))]'
                   }`}>
                     <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-bold text-slate-900">{pt.device} · {pt.source}</div>
-                        <div className="text-[11px] text-slate-500">{pt.time || 'Không rõ giờ'} · {pt.lat.toFixed(6)}, {pt.lon.toFixed(6)}</div>
+                        <div className="truncate text-xs font-semibold text-slate-900">{pt.device} · {pt.source}</div>
+                        <div className="text-xs text-slate-500">{pt.time || L('Không rõ giờ', 'Unknown time')} · {pt.lat.toFixed(6)}, {pt.lon.toFixed(6)}</div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => { setMapDetail(null); setMapOpen(false); navigate(`/cases/${encodeURIComponent(caseName)}?device=${encodeURIComponent(pt.device)}`) }}
-                          className="rounded border border-yellow-200 bg-yellow-50 px-2 py-1 text-[11px] font-semibold text-yellow-700 hover:bg-yellow-100 cursor-pointer"
+                          onClick={() => { setMapDetail(null); setMapOpen(false); navigate(`/cases/${encodeURIComponent(caseName)}?device=${devs.find(x => x.name === pt.device)?.id ?? encodeURIComponent(pt.device)}`) }}
+                          className="rounded border border-yellow-200 bg-yellow-50 px-2 py-1 text-xs font-semibold text-yellow-700 hover:bg-yellow-100 cursor-pointer"
                         >
                           {L('Mở vụ án', 'Open Case')}
                         </button>
@@ -1283,14 +1307,14 @@ export default function Devices() {
                       {isImg ? (
                         <div className="space-y-2">
                           <a href={pt.url} target="_blank" rel="noreferrer">
-                            <img src={pt.url} alt={pt.detail} className="aspect-square w-full rounded-lg border border-slate-200 object-cover bg-slate-950/5" />
+                            <img src={pt.thumb || pt.url} alt={pt.detail} className="aspect-square w-full rounded-lg border border-slate-200 object-cover bg-black/20" />
                           </a>
-                          <div className="text-[11px] font-medium text-slate-700 break-all">{pt.detail}</div>
+                          <div className="text-xs font-medium text-slate-700 break-all">{pt.detail}</div>
                         </div>
                       ) : isVid ? (
                         <div className="space-y-2">
                           <video src={pt.url} controls autoPlay className="aspect-square w-full rounded-lg bg-black object-contain" />
-                          <div className="text-[11px] font-medium text-slate-700 break-all">{pt.detail}</div>
+                          <div className="text-xs font-medium text-slate-700 break-all">{pt.detail}</div>
                         </div>
                       ) : mapDetail.loading ? (
                         <div className="py-8 text-center text-slate-500">{L('Đang tải nội dung hội thoại…', 'Loading conversation…')}</div>
@@ -1305,16 +1329,16 @@ export default function Devices() {
                               const isMe = sender.trim() === 'Chủ máy'
                               return (
                                 <div key={idx} ref={isMatch ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined} className={`rounded-lg px-2.5 py-1.5 ${isMatch ? 'ring-2 ring-amber-400 bg-amber-50' : isMe ? 'bg-yellow-50 ml-4' : 'bg-slate-100 mr-4'}`}>
-                                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
-                                    <span className="font-bold text-slate-700">{sender}</span>
+                                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                                    <span className="font-semibold text-slate-700">{sender}</span>
                                     <span>{tStr}</span>
                                   </div>
-                                  <div className="mt-0.5 whitespace-pre-wrap break-words text-[11.5px] text-slate-900">{msg}</div>
+                                  <div className="mt-0.5 whitespace-pre-wrap break-words text-xs text-slate-900">{msg}</div>
                                 </div>
                               )
                             }
                             return (
-                              <div key={idx} className={`rounded px-2 py-1 text-[11px] ${isMatch ? 'bg-amber-50 ring-1 ring-amber-400 font-semibold' : 'text-slate-600'}`}>{ln}</div>
+                              <div key={idx} className={`rounded px-2 py-1 text-xs ${isMatch ? 'bg-amber-50 ring-1 ring-amber-400 font-semibold' : 'text-slate-600'}`}>{ln}</div>
                             )
                           })}
                         </div>
@@ -1326,17 +1350,17 @@ export default function Devices() {
               </div>
 
               {/* Menu phải: Lịch sử di chuyển theo thời gian */}
-              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-[#e2d9c6] bg-white min-h-0">
-                <div className="flex h-9 items-center justify-between border-b border-[#e2d9c6] bg-[#f1ece1] px-3">
-                  <span className="text-xs font-semibold text-[#15110a]">
+              <aside className="hidden lg:flex w-72 shrink-0 flex-col border-l border-slate-200 min-h-0">
+                <div className="flex h-9 items-center justify-between border-b border-slate-200 bg-slate-50 px-3">
+                  <span className="text-xs font-semibold text-[#111827]">
                     {L('Lịch sử di chuyển', 'Location History')}
                   </span>
-                  <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">{mapTimeline.length}</span>
+                  <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-xs font-semibold text-slate-700">{mapTimeline.length}</span>
                 </div>
 
                 <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
                   {mapTimeline.length === 0 ? (
-                    <div className="py-6 text-center text-[11px] text-slate-400 italic">{L('Chưa có lịch sử tọa độ', 'No location history')}</div>
+                    <div className="py-6 text-center text-xs text-slate-400 italic">{L('Chưa có lịch sử tọa độ', 'No location history')}</div>
                   ) : mapTimeline.slice(0, 400).map((p, i) => {
                     const col = MAP_COLORS[Math.max(0, mapDevices.indexOf(p.device)) % MAP_COLORS.length]
                     return (
@@ -1344,15 +1368,15 @@ export default function Devices() {
                         key={`tl-${p.id}-${i}`}
                         type="button"
                         onClick={() => focusMapPoint(p, true)}
-                        className="relative w-full rounded-lg border border-slate-200 bg-white pl-4 pr-2.5 py-1.5 text-left transition-colors hover:border-yellow-300 hover:bg-yellow-50/50 cursor-pointer"
+                        className="relative w-full rounded-lg border border-slate-200 bg-white pl-4 pr-2.5 py-1.5 text-left transition-colors hover:border-sky-300 hover:bg-yellow-50/50 cursor-pointer"
                       >
                         <span className="absolute left-1.5 top-2.5 h-2 w-2 rounded-full" style={{ backgroundColor: col }} />
-                        <div className="flex items-center justify-between gap-1 text-[10.5px]">
-                          <span className="font-bold text-slate-800">{p.time || 'Không rõ giờ'}</span>
-                          <span className="truncate text-[10px] font-medium text-yellow-700">{p.source}</span>
+                        <div className="flex items-center justify-between gap-1 text-xs">
+                          <span className="font-semibold text-slate-800">{p.time || (lang === 'en' ? 'Unknown time' : 'Không rõ giờ')}</span>
+                          <span className="truncate text-xs font-medium text-yellow-700">{p.source}</span>
                         </div>
-                        <div className="truncate text-[11px] font-medium text-slate-700">{p.device}</div>
-                        <div className="truncate text-[10.5px] text-slate-500">{p.detail}</div>
+                        <div className="truncate text-xs font-medium text-slate-700">{p.device}</div>
+                        <div className="truncate text-xs text-slate-500">{p.detail}</div>
                       </button>
                     )
                   })}
@@ -1364,27 +1388,27 @@ export default function Devices() {
       )}
     </>
   )
-  if (railView) return <CaseShell caseName={urlCase} active={mapOpen ? 'map' : 'graph'}>{caseViews}</CaseShell>
+  if (railView) return <CaseShell caseName={urlCase} active={mapOpen ? 'map' : 'graph'} deviceParam={rawDeviceParam || undefined} deviceLabel={activeDevice || rawDeviceParam || undefined}>{caseViews}</CaseShell>
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       {/* Header: cùng kiểu thanh menu trang chứng cứ (CaseDetail ROW 1) */}
-      <header className="sticky top-0 z-30 shrink-0 bg-[#15110a] text-white border-b border-[#0d0b06]">
+      <header className="sticky top-0 z-30 shrink-0 text-[#111827] border-b border-slate-200">
         <div className="flex h-11 items-center justify-between px-3">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
               onClick={() => navigate(caseName ? `/cases/${encodeURIComponent(caseName)}/subjects` : '/')}
               title={L('Quay lại vụ án', 'Back to case')}
-              className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-white/20 text-white px-2 py-1 text-xs font-medium transition-colors cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-slate-200 text-[#111827] px-2 py-1 text-xs font-medium transition-colors cursor-pointer shrink-0"
             >
               <ArrowLeft size={13} />
               <span className="hidden sm:inline">{caseName || L('Trang chủ', 'Home')}</span>
             </button>
             <div className="flex items-center min-w-0">
               <span className="case-highlight-box">
-                <span className="case-highlight-inner px-3 py-0.5 text-[14px] font-extrabold uppercase tracking-wider text-[#e0b44c] whitespace-nowrap">
-                  {t('FORENSIC INVESTIGATION')}
+                <span className="case-highlight-inner px-3 py-1 text-sm font-medium text-[#111827] whitespace-nowrap">
+                  Forensic Investigation
                 </span>
               </span>
             </div>
@@ -1395,11 +1419,11 @@ export default function Devices() {
               value={caseName}
               onChange={e => pickCase(e.target.value)}
               title={L("Chọn vụ án / dự án", "Select case / project")}
-              className="inline-flex items-center max-w-[220px] rounded bg-[#1c170c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#15110a] [&>option]:text-white"
+              className="inline-flex items-center max-w-[220px] rounded bg-[#ffffff] hover:bg-slate-100 text-[#111827] border border-slate-200 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#111a25] [&>option]:text-[#e7eef8]"
             >
-              {!cases?.length && <option value="" className="bg-[#15110a] text-white">{L("Chưa có vụ án", "No cases yet")}</option>}
+              {!cases?.length && <option value="" className="bg-[#ffffff] text-[#111827]">{L("Chưa có vụ án", "No cases yet")}</option>}
               {cases?.map(c => (
-                <option key={c.name} value={c.name} className="bg-[#15110a] text-white">{c.name}</option>
+                <option key={c.name} value={c.name} className="bg-[#ffffff] text-[#111827]">{c.name}</option>
               ))}
             </select>
             {subjects.length > 0 && (
@@ -1407,11 +1431,11 @@ export default function Devices() {
                 value={subjectId ?? ''}
                 onChange={e => setSubjectId(e.target.value ? Number(e.target.value) : null)}
                 title={L('Chọn đối tượng gắn khi trích xuất', 'Select subject for extraction')}
-                className="inline-flex items-center max-w-[160px] rounded bg-[#1c170c] hover:bg-[#123055] text-white border border-white/20 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#15110a] [&>option]:text-white"
+                className="inline-flex items-center max-w-[160px] rounded bg-[#ffffff] hover:bg-slate-100 text-[#111827] border border-slate-200 px-2 py-1 text-xs font-medium transition-colors cursor-pointer outline-none [&>option]:bg-[#111a25] [&>option]:text-[#e7eef8]"
               >
-                <option value="" className="bg-[#15110a] text-white">{L('Đối tượng: --', 'Subject: --')}</option>
+                <option value="" className="bg-[#ffffff] text-[#111827]">{L('Đối tượng: --', 'Subject: --')}</option>
                 {subjects.map(s => (
-                  <option key={s.id} value={s.id} className="bg-[#15110a] text-white">{s.name}</option>
+                  <option key={s.id} value={s.id} className="bg-[#ffffff] text-[#111827]">{s.name}</option>
                 ))}
               </select>
             )}
@@ -1420,7 +1444,7 @@ export default function Devices() {
               onClick={openCreate}
               title={L("Quản lý vụ án", "Manage Cases")}
               aria-label={L("Quản lý vụ án", "Manage Cases")}
-              className="inline-flex items-center gap-1 rounded bg-white/10 hover:bg-[#8f6a1f] text-white px-1.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+              className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-[#0284c7] hover:text-white text-[#111827] px-1.5 py-1 text-xs font-medium cursor-pointer transition-colors"
             >
               <FolderCog size={14} aria-hidden="true" />
             </button>
@@ -1438,7 +1462,7 @@ export default function Devices() {
               type="button"
               onClick={() => { logout(); navigate('/login') }}
               title={L('Đăng xuất', 'Sign out')} aria-label={L('Đăng xuất', 'Sign out')}
-              className="inline-flex items-center gap-1.5 rounded bg-white/10 hover:bg-red-500/20 text-white px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ml-1"
+              className="inline-flex items-center gap-1.5 rounded bg-slate-100 hover:bg-red-200 text-[#111827] px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ml-1"
             >
               <LogOut size={13} />
               
@@ -1468,7 +1492,6 @@ export default function Devices() {
           const allDevList = globalDevs.length ? globalDevs : devs.map(d => ({ ...d, _case: caseName }))
           const fsUse = globalFstat ?? fstat
           const totalN = fsUse?.n ?? (cases ?? []).reduce((s, c) => s + c.count, 0)
-          const isDark = theme === 'dark'
           const allDevs = (cases ?? []).reduce((s, c) => s + c.device_count, 0) || allDevList.length
           const allFiles = (cases ?? []).reduce((s, c) => s + c.count, 0) || totalN
           const diskPct = sys ? Math.round((100 * sys.disk.used) / sys.disk.total) : 0
@@ -1477,15 +1500,15 @@ export default function Devices() {
               k: L('Vụ án', 'Cases'),
               v: (cases?.length ?? 0).toLocaleString(isVi ? 'vi' : 'en'),
               sub: `${(cases ?? []).filter(c => c.count).length} ${L('vụ có dữ liệu', 'cases with data')}`,
-              icon: <FolderOpen size={20} className="text-[#e0b44c]" />,
-              accent: 'from-[#e0b44c]/20 to-[#0284c7]/5 border-[#e0b44c]/35',
-              wave: '#e0b44c',
+              icon: <FolderOpen size={20} className="text-[#0284c7]" />,
+              accent: 'from-[#0284c7]/20 to-[#0284c7]/5 border-[#0284c7]/35',
+              wave: '#0ea5e9',
             },
             {
               k: L('Thiết bị', 'Devices'),
               v: allDevs.toLocaleString(isVi ? 'vi' : 'en'),
               sub: L('trên mọi vụ án', 'across all cases'),
-              icon: <Smartphone size={20} className="text-[#38bdf8]" />,
+              icon: <Smartphone size={20} className="text-[#0284c7]" />,
               accent: 'from-[#38bdf8]/20 to-[#2563eb]/5 border-[#38bdf8]/35',
               wave: '#38bdf8',
             },
@@ -1502,7 +1525,7 @@ export default function Devices() {
               v: sys ? `${diskPct}%` : '–',
               sub: sys ? `${fmtSize(sys.disk.used)} / ${fmtSize(sys.disk.total)}` : L('đang đọc…', 'reading…'),
               icon: null,
-              accent: 'from-[#14b8a6]/20 to-[#e0b44c]/5 border-[#14b8a6]/35',
+              accent: 'from-[#14b8a6]/20 to-[#0284c7]/5 border-[#14b8a6]/35',
               wave: '#14b8a6',
             },
           ]
@@ -1510,34 +1533,15 @@ export default function Devices() {
             <section aria-label={L("Thống kê", "Statistics")} className="space-y-2">
               <dl className="grid grid-cols-2 gap-2 lg:grid-cols-4">
                 {sysKpis.map((item, idx) => (
-                  <div
-                    key={item.k}
-                    className={`relative overflow-hidden rounded-2xl border px-3 py-2 shadow-sm backdrop-blur-md transition-all ${isDark ? 'border-[#e0b44c]/25 bg-[#071a38]/80 hover:border-[#e0b44c]/45' : theme === 'light' ? 'border-yellow-300/60 bg-white/85 hover:border-yellow-400' : 'border-line bg-card'}`}
-                  >
-                    <div className="relative z-10 flex items-center gap-3.5">
-                      {idx === 3 ? (
-                        <div className="relative h-10 w-10 shrink-0">
-                          <svg viewBox="0 0 36 36" className="h-10 w-10 -rotate-90" aria-hidden="true">
-                            <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" stroke={isDark ? 'rgb(255 255 255 / 0.1)' : 'rgb(148 163 184 / 0.25)'} />
-                            <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" strokeLinecap="round" stroke="#14b8a6"
-                              pathLength={100} strokeDasharray={`${diskPct} ${100 - diskPct}`} />
-                          </svg>
-                        </div>
-                      ) : (
-                        <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-gradient-to-br ${item.accent}`}>
-                          {item.icon}
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <dt className={`text-xs font-medium ${isDark ? 'text-slate-300' : 'text-muted'}`}>{item.k}</dt>
-                        <dd className={`font-display text-xl sm:text-2xl font-bold tabular-nums leading-tight ${isDark ? 'text-white' : 'text-navy'}`}>{item.v}</dd>
-                        <dd className={`mt-0.5 truncate text-[11px] ${isDark ? 'text-slate-400' : 'text-muted'}`}>{item.sub}</dd>
-                      </div>
-                    </div>
-                    <svg viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none absolute bottom-0 right-0 h-10 w-28 opacity-25">
-                      <path d="M0 32 Q 25 28, 45 20 T 85 14 T 120 4 L 120 36 L 0 36 Z" fill={item.wave} fillOpacity="0.25" />
-                      <path d="M0 32 Q 25 28, 45 20 T 85 14 T 120 4" fill="none" stroke={item.wave} strokeWidth="1.5" />
-                    </svg>
+                  <div key={item.k} className="rounded-xl border border-[#111827]/8 bg-white px-4 py-3" style={{ boxShadow: `inset 0 2px 0 ${['#22d3ee', '#fbbf24', '#34d399', '#a78bfa'][idx % 4]}` }}>
+                    <dt className="text-sm text-[#4b5565]">{item.k}</dt>
+                    <dd className="mt-1 font-mono text-2xl font-medium tabular-nums leading-tight text-[#111827]">{item.v}</dd>
+                    {idx === 3 && sys ? (
+                      <dd className="mt-2 h-1 w-full overflow-hidden rounded-full bg-[#eceff4]" aria-hidden="true">
+                        <div className="h-full rounded-full" style={{ width: `${diskPct}%`, backgroundColor: diskPct > 85 ? '#f87171' : '#a78bfa' }} />
+                      </dd>
+                    ) : null}
+                    <dd className="mt-1 truncate text-xs text-[#6b7487]">{item.sub}</dd>
                   </div>
                 ))}
               </dl>
@@ -1548,7 +1552,7 @@ export default function Devices() {
         </div>
 
         <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_350px]">
-        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-yellow-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <div className={`flex min-h-0 flex-col rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#0284c7]/25 bg-[#040d21]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
         {!cards.length && (
           <div className="card m-auto max-w-lg p-8 text-center text-muted border-dashed border-2">
             <Smartphone className="mx-auto h-11 w-11 text-muted/40 mb-2.5" />
@@ -1564,24 +1568,24 @@ export default function Devices() {
           <div className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2.5">
               <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
-                <FolderOpen size={15} className="text-[#e0b44c]" aria-hidden="true" />
+                <FolderOpen size={15} className="text-[#0284c7]" aria-hidden="true" />
                 <span>{L('Thiết bị vụ án', 'Case Devices')}</span>
-                <span className="text-[#e0b44c]">{caseName}</span>
+                <span className="text-[#0284c7]">{caseName}</span>
                 <span className={`text-xs font-normal ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>({cards.length})</span>
               </h3>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${usb.length ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500' : theme === 'dark' ? 'border-white/15 bg-white/10 text-slate-300' : 'border-slate-300 bg-slate-100 text-slate-600'}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${usb.length ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-500' : theme === 'dark' ? 'border-white/15 bg-white/10 text-slate-300' : 'border-slate-300 bg-slate-100 text-slate-600'}`}
                 title="Devices connected"
               >
                 <HardDrive size={12} aria-hidden="true" />
-                <span className={`h-1.5 w-1.5 rounded-full ${usb.length ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
+                <span className={`h-1.5 w-1.5 rounded-full ${usb.length ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
                 {usb.length > 0 ? `${L('Cắm', 'On')}: ${usb.length}` : L('Không kết nối', 'No connection')}
               </span>
               <button
                 type="button"
                 disabled={!caseName}
                 onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}`)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#e0b44c]/40 bg-[#e0b44c]/10 hover:bg-[#e0b44c]/20 px-3 py-1 text-xs font-medium text-[#e0b44c] transition-colors cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#0284c7]/40 bg-[#0284c7]/10 hover:bg-[#0284c7]/20 px-3 py-1 text-xs font-medium text-[#0284c7] transition-colors cursor-pointer disabled:opacity-40"
               >
                 <Files size={13} />
                 <span>{L('Chứng cứ', 'Evidence')}</span>
@@ -1601,7 +1605,7 @@ export default function Devices() {
                 type="button"
                 disabled={!caseName}
                 onClick={() => setGraphOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-yellow-400/50 bg-yellow-500/10 hover:bg-yellow-500/20 px-3 py-1 text-xs font-medium text-yellow-400 transition-colors cursor-pointer disabled:opacity-40"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-400/50 bg-sky-500/10 hover:bg-sky-500/20 px-3 py-1 text-xs font-medium text-sky-400 transition-colors cursor-pointer disabled:opacity-40"
                 title={L('Xem đồ thị mạng quan hệ vụ án (Force Graph)', 'View Forensic Relationship Graph')}
               >
                 <Network size={13} />
@@ -1609,8 +1613,8 @@ export default function Devices() {
               </button>
             </div>
             {pages > 1 && (
-              <nav className="flex shrink-0 items-center gap-1 text-xs" aria-label="Phân trang thiết bị">
-                <span className={`mr-1 text-[11px] tabular-nums ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>{pg * PAGE + 1}–{Math.min((pg + 1) * PAGE, cards.length)} / {cards.length} {L('thiết bị', 'devices')}</span>
+              <nav className="flex shrink-0 items-center gap-1 text-xs" aria-label={L('Phân trang thiết bị', 'Device pagination')}>
+                <span className={`mr-1 text-xs tabular-nums ${theme === 'dark' ? 'text-slate-300' : 'text-muted'}`}>{pg * PAGE + 1}–{Math.min((pg + 1) * PAGE, cards.length)} / {cards.length} {L('thiết bị', 'devices')}</span>
                 <button type="button" onClick={() => setPage(pg - 1)} disabled={pg === 0} aria-label="Trang trước"
                   className={`rounded-md border p-1 disabled:opacity-40 ${theme === 'dark' ? 'border-white/20 text-white hover:bg-white/10' : 'border-line bg-card/80 text-ink hover:bg-hover'}`}>
                   <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1667,7 +1671,7 @@ export default function Devices() {
                 role={openable ? 'link' : clickable ? 'button' : undefined}
                 onClick={clickable ? () => act(c, openable ? 'done' : stage) : undefined}
                 onKeyDown={clickable ? e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); act(c, openable ? 'done' : stage) } } : undefined}
-                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-all duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${clickable ? 'cursor-pointer' : ''}`}
+                className={`card group relative flex flex-col justify-between gap-1.5 rounded-xl border border-l-4 ${doneStyle} ${border} p-2 shadow-sm outline-none transition-colors duration-150 hover:z-20 hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary/50 focus-within:z-20 ${clickable ? 'cursor-pointer' : ''}`}
               >
                 {(c.usb || isBusy) && <span aria-hidden="true" className={`usb-ring ${isBusy ? 'usb-ring-busy' : (!st?.error && stage === 'done' ? 'usb-ring-done' : '')}`} />}
                 {/* Header: Ảnh + Tên + Trạng thái/Dung lượng + Nút Sửa/Xoá */}
@@ -1682,10 +1686,10 @@ export default function Devices() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
-                      <h3 className={`truncate font-display text-[13px] font-bold leading-tight ${theme === 'dark' ? 'text-white' : 'text-navy'}`} title={c.name}>{c.name}</h3>
+                      <h3 className={`truncate font-display text-[13px] font-semibold leading-tight ${theme === 'dark' ? 'text-white' : 'text-navy'}`} title={c.name}>{c.name}</h3>
                       <div className="flex shrink-0 items-center gap-0.5" onClick={e => e.stopPropagation()}>
                         {isBusy && (
-                          <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${theme === 'dark' ? 'border-amber-400/60 bg-amber-500/20 text-amber-300' : 'border-amber-400 bg-amber-100 text-amber-700'}`}>
+                          <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-semibold tabular-nums ${theme === 'dark' ? 'border-amber-400/60 bg-amber-500/20 text-amber-300' : 'border-amber-400 bg-amber-100 text-amber-700'}`}>
                             <RefreshCw className="h-3 w-3 animate-spin" aria-hidden="true" />
                             <span>{st?.pct ?? 0}%</span>
                           </span>
@@ -1734,7 +1738,7 @@ export default function Devices() {
                                   label={`${L('Đóng gói', 'Package')} ${c.name}`}
                                   tip={packing ? L('Đang đóng gói (.tar)…', 'Packaging (.tar)…') : L('Đóng gói dữ liệu đã thu (.tar)', 'Package collected data (.tar)')}
                                 >
-                                  <Package className={`h-3.5 w-3.5 ${packing ? 'animate-pulse text-amber-400' : 'text-yellow-400'}`} aria-hidden="true" />
+                                  <Package className={`h-3.5 w-3.5 ${packing ? 'animate-pulse text-amber-400' : 'text-sky-400'}`} aria-hidden="true" />
                                 </IconBtn>
                               )
                             })()}
@@ -1748,16 +1752,16 @@ export default function Devices() {
                         )}
                       </div>
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px] text-muted">
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
                       <span className="inline-flex items-center gap-1">
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.usb ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} aria-hidden="true" />
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.usb ? 'bg-emerald-500' : 'bg-slate-400'}`} aria-hidden="true" />
                         <span>{c.usb ? L('Cắm', 'On') : L('Rút', 'Off')} · {c.usb?.type === 'hdd' || c.dev?.type === 'hdd' ? 'USB' : isIos ? 'iOS' : 'Android'}</span>
                       </span>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
                         isBusy
-                          ? (theme === 'dark' ? 'bg-amber-500/20 text-amber-200' : 'bg-amber-100 text-amber-800')
+                          ? (theme === 'dark' ? 'bg-amber-500/20 text-white/80' : 'bg-amber-100 text-amber-800')
                           : !st?.error && stage === 'done'
-                            ? (theme === 'dark' ? 'bg-emerald-500/20 text-emerald-200' : 'bg-emerald-100 text-emerald-800')
+                            ? (theme === 'dark' ? 'bg-emerald-500/20 text-white/80' : 'bg-emerald-100 text-emerald-800')
                             : (theme === 'dark' ? 'bg-white/10 text-slate-200' : 'bg-slate-100 text-slate-600')
                       }`}>
                         {isBusy
@@ -1785,11 +1789,11 @@ export default function Devices() {
                     <div className={`flex items-center gap-2 ${showBar ? '' : 'invisible'}`} aria-hidden={!showBar}>
                       <div className={`h-1.5 flex-1 overflow-hidden rounded-full ${isBusy || stage === 'partial' ? 'bg-amber-500/20' : 'bg-emerald-500/20'}`}>
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${isBusy || stage === 'partial' ? 'bg-amber-400' : 'bg-emerald-500'}`}
+                          className={`h-full rounded-full transition-colors duration-300 ${isBusy || stage === 'partial' ? 'bg-amber-400' : 'bg-emerald-500'}`}
                           style={{ width: `${Math.max(4, pctVal)}%` }}
                         />
                       </div>
-                      <span className={`text-[10px] font-bold tabular-nums leading-none ${isBusy || stage === 'partial' ? 'text-amber-500' : 'text-emerald-600'}`}>{pctVal}%</span>
+                      <span className={`text-xs font-semibold tabular-nums leading-none ${isBusy || stage === 'partial' ? 'text-amber-500' : 'text-emerald-600'}`}>{pctVal}%</span>
                     </div>
                   )
                 })()}
@@ -2051,20 +2055,16 @@ export default function Devices() {
                       <span
                         key={p.key}
                         title={`${p.label}: ${cnt.toLocaleString('vi')}${isAgRun ? ' (đang chạy agent)' : isAgSkip ? ' (chưa đăng nhập — bỏ qua)' : ''}`}
-                        className={`relative inline-flex h-4 w-4 items-center justify-center rounded transition-transform duration-150 hover:scale-125 ${
+                        className={`inline-flex shrink-0 items-center gap-1 rounded ${
                           isAgRun
-                            ? 'ring-2 ring-amber-400 animate-pulse'
+                            ? 'ring-2 ring-amber-400'
                             : !isAgDone
                             ? 'opacity-40 grayscale-[40%]'
                             : ''
                         }`}
                       >
                         <span className="flex h-4 w-4 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{p.icon}</span>
-                        {cnt > 0 && (
-                          <span className={`absolute -top-1 -right-1.5 min-w-[12px] h-[12px] px-0.5 rounded-full bg-[#ef4444] text-white text-[7.5px] font-bold leading-[12px] text-center shadow-xs ring-1 tabular-nums ${theme === 'dark' ? 'ring-[#0e0b06]' : 'ring-white'}`}>
-                            {fmt}
-                          </span>
-                        )}
+                        {cnt > 0 && <span className="font-mono text-xs tabular-nums text-slate-500">{fmt}</span>}
                       </span>
                     )
                   })}
@@ -2076,15 +2076,15 @@ export default function Devices() {
                 <div
                   id={`dv-detail-${i}`}
                   onClick={e => e.stopPropagation()}
-                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 ${theme === 'dark' ? 'bg-[#15110a]' : 'bg-white'} p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
+                  className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-primary/40 ${theme === 'dark' ? 'bg-[#071530]' : 'bg-white'} p-3 text-xs opacity-0 shadow-lg transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 bottom-full -mb-px rounded-t-xl`}
                 >
                   {/* Phần chính: thông tin máy + dung lượng */}
                   <p className="font-display text-[13px] font-semibold text-navy">
                     {inf.name || c.name}
-                    {inf.model && inf.model !== inf.name && <span className="font-sans text-[11px] font-normal text-muted"> · {inf.model}</span>}
+                    {inf.model && inf.model !== inf.name && <span className="font-sans text-xs font-normal text-muted"> · {inf.model}</span>}
                   </p>
-                  <p className="text-[11px] font-semibold text-ink">{statusText}</p>
-                  {!inf.name && <p className="text-[10px] italic text-muted">{L("Có thông tin sau image", "Info after imaging")}</p>}
+                  <p className="text-xs font-semibold text-ink">{statusText}</p>
+                  {!inf.name && <p className="text-xs italic text-muted">{L("Có thông tin sau image", "Info after imaging")}</p>}
                   {infoRows.filter(([, v]) => v).map(([k, v]) => (
                     <div key={k} className="flex items-start justify-between gap-2 text-muted">
                       <span className="shrink-0">{k}</span>
@@ -2094,9 +2094,9 @@ export default function Devices() {
                   <div className="flex items-center justify-between gap-2 text-muted">
                     <span>Serial</span>
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="sensitive truncate font-mono tabular-nums text-[11px] font-semibold text-ink">{serialDisplay ?? L('Chưa rõ', 'Unknown')}</span>
+                      <span className="sensitive truncate font-mono tabular-nums text-xs font-semibold text-ink">{serialDisplay ?? L('Chưa rõ', 'Unknown')}</span>
                       {serialDisplay && (
-                        <button type="button" onClick={() => copyText(serialDisplay, `sn_${c.name}`)} className="shrink-0 text-[10px] text-primary hover:underline">
+                        <button type="button" onClick={() => copyText(serialDisplay, `sn_${c.name}`)} className="shrink-0 text-xs text-primary hover:underline">
                           {copiedKey === `sn_${c.name}` ? L('Đã chép', 'Copied') : L('Chép', 'Copy')}
                         </button>
                       )}
@@ -2105,7 +2105,7 @@ export default function Devices() {
                   {c.usb?.usb_id && (
                     <div className="flex items-center justify-between gap-2 text-muted">
                       <span>{L('Cổng USB', 'USB Port')}</span>
-                      <span className="font-mono text-[11px] text-ink">{c.usb.usb_id}</span>
+                      <span className="font-mono text-xs text-ink">{c.usb.usb_id}</span>
                     </div>
                   )}
                   {inf.storage_total ? (
@@ -2146,7 +2146,7 @@ export default function Devices() {
                     const estB = e && !('error' in e) ? e.bytes : 0
                     const remainB = estB > 0 ? Math.max(0, estB - c.dev.raw_size) : 0
                     return (
-                      <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] leading-snug text-amber-800">
+                      <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-snug text-amber-800">
                         {!c.dev.image_id
                           ? `Đã thu về ${fmtSize(c.dev.raw_size)}${estB > 0 ? ` / ~${fmtSize(estB)} (còn ~${fmtSize(remainB)})` : ''} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp. Bấm Tiếp tục thu thập để kéo phần còn lại.`
                           : `Đã thu về ${fmtSize(c.dev.raw_size)} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (image nguyên vẹn). Lần trích xuất trước bị ngắt${c.dev.index_run?.message ? ` (${c.dev.index_run.message})` : ''}; bấm Tiếp tục để lập chỉ mục phần còn lại.`}
@@ -2156,14 +2156,14 @@ export default function Devices() {
                   {(() => {
                     const e = c.serial && !c.dev?.count && !c.dev?.raw_size ? est[c.serial] : undefined
                     return e && 'error' in e ? (
-                      <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[10px] leading-snug text-amber-800">{e.error}</p>
+                      <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-snug text-amber-800">{e.error}</p>
                     ) : null
                   })()}
                   <hr className="border-line" />
                   {imageName && (
                     <div className="flex items-center justify-between gap-2 text-muted">
                       <span className="flex shrink-0 items-center gap-1"><HardDrive className="h-3 w-3 text-slate-400" aria-hidden="true" /> {L('Tệp image', 'Image File')}</span>
-                      <span className="truncate font-mono text-[11px] text-ink" title={imageName}>{imageName}</span>
+                      <span className="truncate font-mono text-xs text-ink" title={imageName}>{imageName}</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between gap-2 text-muted">
@@ -2171,13 +2171,13 @@ export default function Devices() {
                     <span className="text-ink">{formatDateTime(c.dev?.created_at)}</span>
                   </div>
                   {isBusy && st && (
-                    <div className="space-y-0.5 text-[10px] text-muted">
+                    <div className="space-y-0.5 text-xs text-muted">
                       <div className="flex justify-between"><span>{st.files} {L('tệp', 'files')}</span><span>{fmtSize(st.bytes)}</span></div>
                       {st.log && <p className="truncate font-mono" title={st.log}>{st.log}</p>}
                     </div>
                   )}
                   {st?.error && (
-                    <p className="flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 p-2 text-[11px] text-rose-700">
+                    <p className="flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="line-clamp-3 break-words" title={st.error}>{st.error}</span>
                     </p>
@@ -2191,22 +2191,22 @@ export default function Devices() {
         </div>
 
         {/* Panel phải (Phương án A): Kết nối USB & Giám sát tiến trình */}
-        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#e0b44c]/25 bg-[#0e0b06]/55' : theme === 'light' ? 'border-yellow-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
+        <aside className={`hidden lg:flex min-h-0 flex-col gap-2.5 rounded-2xl border p-3 shadow-sm backdrop-blur-md ${theme === 'dark' ? 'border-[#0284c7]/25 bg-[#040d21]/55' : theme === 'light' ? 'border-sky-300/50 bg-white/55' : 'border-line bg-card/60'}`}>
           <div className="flex items-center justify-between border-b border-line/60 pb-2">
             <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
-              <Activity size={15} className="text-[#e0b44c]" aria-hidden="true" />
+              <Activity size={15} className="text-[#0284c7]" aria-hidden="true" />
               <span>{L('Kết nối & Tiến trình', 'Live Activity')}</span>
             </h3>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${usb.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-muted'}`}>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${usb.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-muted'}`}>
               {usb.length} USB
             </span>
           </div>
 
           <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Cổng USB', 'USB Ports')}</p>
+              <p className="mb-1.5 text-xs font-semibold text-muted">{L('Cổng USB', 'USB Ports')}</p>
               {usb.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-line px-2.5 py-1.5 text-center text-[11px] text-muted">
+                <div className="rounded-lg border border-dashed border-line px-2.5 py-1.5 text-center text-xs text-muted">
                   {L('Chưa cắm USB', 'No USB')}
                 </div>
               ) : (
@@ -2217,9 +2217,9 @@ export default function Devices() {
                       <li key={u.serial ?? `${u.name}-${idx}`} className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs ${ready ? 'border-emerald-500/35 bg-emerald-500/10' : 'border-amber-500/35 bg-amber-500/10'}`}>
                         <div className="min-w-0 flex-1">
                           <p className={`truncate font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>{u.name}</p>
-                          <p className="truncate font-mono text-[10px] text-muted">{u.serial || u.usb_id || 'USB'}</p>
+                          <p className="truncate font-mono text-xs text-muted">{u.serial || u.usb_id || 'USB'}</p>
                         </div>
-                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${ready ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>
+                        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${ready ? 'bg-emerald-500/20 text-emerald-500' : 'bg-amber-500/20 text-amber-500'}`}>
                           {u.ios ? 'iOS Ready' : u.adb === 'device' ? 'ADB OK' : u.type === 'hdd' ? 'Disk OK' : L('Chờ quyền', 'Auth')}
                         </span>
                       </li>
@@ -2230,7 +2230,7 @@ export default function Devices() {
             </div>
 
             <div>
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Tiến trình', 'Acquisitions')}</p>
+              <p className="mb-1.5 text-xs font-semibold text-muted">{L('Tiến trình', 'Acquisitions')}</p>
               {cards.length === 0 ? (
                 <p className="text-xs text-muted">{L('Chưa có phiên thu thập nào.', 'No acquisition sessions yet.')}</p>
               ) : (
@@ -2246,13 +2246,13 @@ export default function Devices() {
                           : stage === 'done'
                           ? 'border-emerald-500/35 bg-emerald-500/10'
                           : busy
-                          ? 'border-[#e0b44c]/40 bg-[#e0b44c]/10'
+                          ? 'border-[#0284c7]/40 bg-[#0284c7]/10'
                           : 'border-line bg-card/60'
                       }`}>
                         <div className="flex items-center justify-between gap-2">
                           <span className={`truncate font-medium ${theme === 'dark' ? 'text-white' : 'text-ink'}`}>{c.name}</span>
-                          <span className={`shrink-0 text-[10px] font-semibold ${
-                            st?.error || stage === 'error' ? 'text-rose-500' : stage === 'done' ? 'text-emerald-500' : busy ? 'text-[#e0b44c]' : 'text-muted'
+                          <span className={`shrink-0 text-xs font-semibold ${
+                            st?.error || stage === 'error' ? 'text-rose-500' : stage === 'done' ? 'text-emerald-500' : busy ? 'text-[#0284c7]' : 'text-muted'
                           }`}>
                             {st?.error || stage === 'error' ? L('Lỗi', 'Error') : stage === 'done' ? L('Xong', 'Done') : busy ? `${st?.pct ?? 0}%` : L('Chờ', 'Idle')}
                           </span>
@@ -2261,12 +2261,12 @@ export default function Devices() {
                           {busy && st ? (
                             <div className="space-y-0.5">
                               <div className="h-1.5 overflow-hidden rounded-full bg-slate-700/30">
-                                <div className="h-full rounded-full bg-[#e0b44c] transition-all duration-300" style={{ width: `${st.pct}%` }} />
+                                <div className="h-full rounded-full bg-[#0284c7] transition-colors duration-300" style={{ width: `${st.pct}%` }} />
                               </div>
-                              <p className="truncate font-mono text-[10px] text-muted" title={st.log}>{st.log}</p>
+                              <p className="truncate font-mono text-xs text-muted" title={st.log}>{st.log}</p>
                             </div>
                           ) : c.dev?.count ? (
-                            <p className="text-[10px] text-muted">{c.dev.count.toLocaleString('vi')} {L('tệp', 'files')} · {fmtSize(c.dev.size ?? 0)}</p>
+                            <p className="text-xs text-muted">{c.dev.count.toLocaleString('vi')} {L('tệp', 'files')} · {fmtSize(c.dev.size ?? 0)}</p>
                           ) : null}
                         </div>
                       </li>
@@ -2278,21 +2278,21 @@ export default function Devices() {
 
             {Object.values(syncs).length > 0 && (
               <div>
-                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Đồng bộ CDS', 'CDS Sync Queue')}</p>
+                <p className="mb-1.5 text-xs font-semibold text-muted">{L('Đồng bộ CDS', 'CDS Sync Queue')}</p>
                 <ul className="space-y-1">
                   {Object.values(syncs).slice(0, 4).map(sy => {
                     const pct = sy.status === 'sending' && sy.total > 0 ? Math.min(99, Math.round((100 * sy.sent) / sy.total)) : null
                     return (
-                      <li key={sy.device} className="rounded-lg border border-line bg-card/60 px-2.5 py-1.5 text-[11px]">
+                      <li key={sy.device} className="rounded-lg border border-line bg-card/60 px-2.5 py-1.5 text-xs">
                         <div className="flex items-center justify-between gap-2">
                           <span className={`truncate font-medium ${theme === 'dark' ? 'text-white' : 'text-ink'}`}>{sy.device}</span>
-                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${SYNC_CLS[sy.status]}`}>
+                          <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${SYNC_CLS[sy.status]}`}>
                             {SYNC_LABEL[sy.status]}{pct !== null ? ` ${pct}%` : ''}
                           </span>
                         </div>
                         {pct !== null && (
                           <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-slate-700/40">
-                            <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+                            <div className="h-full bg-blue-500 transition-colors duration-300" style={{ width: `${pct}%` }} />
                           </div>
                         )}
                       </li>
@@ -2304,16 +2304,16 @@ export default function Devices() {
 
             <div>
               <div className="mb-1.5 flex items-center justify-between">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{L('Sự kiện', 'Event Log')}</p>
-                <button type="button" onClick={openAudit} className="text-[10px] font-medium text-[#e0b44c] hover:underline">{L('Tất cả', 'All')}</button>
+                <p className="text-xs font-semibold text-muted">{L('Sự kiện', 'Event Log')}</p>
+                <button type="button" onClick={openAudit} className="text-xs font-medium text-[#0284c7] hover:underline">{L('Tất cả', 'All')}</button>
               </div>
-              <div className={`space-y-1 rounded-xl border p-2 font-mono text-[10.5px] leading-snug ${theme === 'dark' ? 'border-white/10 bg-[#041024]/70 text-slate-300' : 'border-line bg-bg/70 text-ink'}`}>
+              <div className={`space-y-1 rounded-xl border p-2 font-mono text-xs leading-snug ${theme === 'dark' ? 'border-white/10 bg-[#041024]/70 text-slate-300' : 'border-line bg-bg/70 text-ink'}`}>
                 {auditItems.length === 0 ? (
                   <p className="text-muted">{L('Chưa có sự kiện nào.', 'No events yet.')}</p>
                 ) : (
                   auditItems.slice(0, 6).map((a, idx) => (
                     <p key={a.id ?? idx} className="truncate" title={`${a.created_at} ${a.action}: ${a.detail}`}>
-                      <span className="text-[#e0b44c]">[{a.created_at.slice(11, 19) || a.created_at.slice(0, 10)}]</span> {a.action}: {a.detail || a.target}
+                      <span className="text-[#0284c7]">[{a.created_at.slice(11, 19) || a.created_at.slice(0, 10)}]</span> {a.action}: {a.detail || a.target}
                     </p>
                   ))
                 )}
@@ -2358,7 +2358,7 @@ export default function Devices() {
           </p>
 
           {mgrDelCase && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-yellow-400/40 bg-yellow-500/10 px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-400/40 bg-sky-500/10 px-3 py-2 text-xs">
               <span>{L('Xác nhận xoá vụ án', 'Confirm delete case')} <strong className="text-white">{mgrDelCase}</strong>?</span>
               <div className="flex items-center gap-2">
                 <button type="button" onClick={() => setMgrDelCase(null)} className="rounded border border-line px-2.5 py-1 text-xs hover:bg-white/10 cursor-pointer">{L('Huỷ', 'Cancel')}</button>
@@ -2411,7 +2411,7 @@ export default function Devices() {
                           <div className="flex items-center gap-2">
                             <span className="truncate font-semibold text-ink">{c.name}</span>
                             {active && (
-                              <span className="shrink-0 rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                              <span className="shrink-0 rounded bg-primary/20 px-1.5 py-0.5 text-xs font-semibold text-primary">
                                 {L('Đang chọn', 'Active')}
                               </span>
                             )}
@@ -2425,7 +2425,7 @@ export default function Devices() {
                             type="button"
                             onClick={() => { setMgrEditCase(c.name); setMgrEditVal(c.name); setMgrDelCase(null) }}
                             title={L('Đổi tên vụ án', 'Rename case')}
-                            className="rounded p-1.5 text-[#e8c160] hover:bg-white/10 cursor-pointer"
+                            className="rounded p-1.5 text-[#0284c7] hover:bg-white/10 cursor-pointer"
                           >
                             <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -2433,7 +2433,7 @@ export default function Devices() {
                             type="button"
                             onClick={() => { setMgrDelCase(c.name); setMgrEditCase(null) }}
                             title={L('Xoá vụ án', 'Delete case')}
-                            className="rounded p-1.5 text-[#e8c160] hover:bg-white/10 cursor-pointer"
+                            className="rounded p-1.5 text-[#0284c7] hover:bg-white/10 cursor-pointer"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -2521,12 +2521,12 @@ export default function Devices() {
                           const lbl = isVi ? SYNC_LABEL[s.status] : ({ pending: 'Pending', sending: 'Sending', done: 'Synced', error: 'Error', skipped: 'Skipped' }[s.status])
                           return (
                             <div className="flex shrink-0 flex-col items-end gap-1" title={s.error || ''}>
-                              <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${lbl ? SYNC_CLS[s.status] : ''}`}>
+                              <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${lbl ? SYNC_CLS[s.status] : ''}`}>
                                 {lbl}{pct !== null ? ` ${pct}%` : ''}
                               </span>
                               {pct !== null && (
                                 <div className="h-1 w-20 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                                  <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${pct}%` }} />
+                                  <div className="h-full bg-blue-500 transition-colors duration-300" style={{ width: `${pct}%` }} />
                                 </div>
                               )}
                             </div>
@@ -2562,7 +2562,7 @@ export default function Devices() {
                                     setSyncFilesKind(m => ({ ...m, [name]: k }))
                                     loadSyncFiles(name, 1, syncFilesQ[name] ?? '', k, false)
                                   }}
-                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium cursor-pointer transition-colors ${active ? 'bg-primary text-white' : 'border border-line text-muted hover:text-ink hover:bg-white/10'}`}
+                                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium cursor-pointer transition-colors ${active ? 'bg-primary text-white' : 'border border-line text-muted hover:text-ink hover:bg-white/10'}`}
                                 >
                                   {label}{cnt > 0 ? ` (${cnt.toLocaleString(isVi ? 'vi' : 'en')})` : ''}
                                 </button>
@@ -2616,7 +2616,7 @@ export default function Devices() {
                                     {L('Chọn danh sách đang hiện', 'Select loaded')} ({flist.length} / {(syncFilesTotal[name] ?? flist.length).toLocaleString(isVi ? 'vi' : 'en')})
                                   </span>
                                 </label>
-                                <span className="text-[11px] text-muted">
+                                <span className="text-xs text-muted">
                                   {fsel?.size ? L(`Chỉ gửi ${fsel.size} tệp đã chọn`, `Sending ${fsel.size} selected`) : L('Mặc định: gửi toàn bộ', 'Default: send all')}
                                 </span>
                               </div>
@@ -2632,13 +2632,13 @@ export default function Devices() {
                                       />
                                       <span className="min-w-0 flex-1 truncate text-ink" title={f.name}>{f.name}</span>
                                     </label>
-                                    <span className="shrink-0 font-mono tabular-nums text-[10.5px] text-muted">{fmtSize(f.size)}</span>
+                                    <span className="shrink-0 font-mono tabular-nums text-xs text-muted">{fmtSize(f.size)}</span>
                                     <button
                                       type="button"
                                       onClick={() => openSyncPreview(name, f)}
                                       title={L('Xem nội dung trước khi gửi', 'Preview content')}
                                       aria-label={L('Xem nội dung', 'Preview')}
-                                      className="shrink-0 rounded p-1 text-muted hover:bg-white/10 hover:text-yellow-300 cursor-pointer"
+                                      className="shrink-0 rounded p-1 text-muted hover:bg-white/10 hover:text-sky-300 cursor-pointer"
                                     >
                                       <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -2765,8 +2765,8 @@ export default function Devices() {
               {renameErr && <p className="mt-1.5 text-xs text-danger">{renameErr}</p>}
             </div>
           ) : (
-            <div className="rounded-lg border border-yellow-400/35 bg-yellow-500/10 p-3 text-sm text-ink leading-relaxed">
-              {L('Xác nhận đổi tên thiết bị', 'Confirm renaming device')} <strong className="text-white">{renamingDev}</strong> {L('thành', 'to')} <strong className="text-[#e8c160]">{renameVal.trim()}</strong>?
+            <div className="rounded-lg border border-sky-400/35 bg-sky-500/10 p-3 text-sm text-ink leading-relaxed">
+              {L('Xác nhận đổi tên thiết bị', 'Confirm renaming device')} <strong className="text-white">{renamingDev}</strong> {L('thành', 'to')} <strong className="text-[#0284c7]">{renameVal.trim()}</strong>?
               {renameErr && <p className="mt-1.5 text-xs text-danger">{renameErr}</p>}
             </div>
           )}
@@ -2885,14 +2885,14 @@ export default function Devices() {
                   <li key={a.id} className="flex items-start justify-between gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-primary">
+                        <span className="rounded bg-primary-soft px-1.5 py-0.5 font-mono text-xs font-semibold text-primary">
                           {actLabel(a.action)}
                         </span>
                         {a.target && <span className="truncate font-medium text-ink">{a.target}</span>}
                       </div>
-                      {a.detail && <p className="mt-0.5 truncate text-[11px] text-muted">{detailLabel(a.detail)}</p>}
+                      {a.detail && <p className="mt-0.5 truncate text-xs text-muted">{detailLabel(a.detail)}</p>}
                     </div>
-                    <span className="shrink-0 font-mono tabular-nums text-[11px] text-muted">{formatDateTime(a.created_at)}</span>
+                    <span className="shrink-0 font-mono tabular-nums text-xs text-muted">{formatDateTime(a.created_at)}</span>
                   </li>
                 ))}
               </ul>

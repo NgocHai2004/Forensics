@@ -16,8 +16,81 @@ from ..core.config import DATA, MIN_FREE, PACKAGES, UPLOADS, clean_name
 from ..core.db import get_conn
 from ..services import acquisition, android as android_svc, common as dev_common, device_info, ios as ios_svc, screen_agent, telegram_qr, usb as usb_svc
 from .deps import audit, to_trash, track_phone
+from .files import _STORE_CASE  # ảnh/video/tài liệu… đếm đúng như mục Phân loại tệp bên trong
 
 router = APIRouter()
+
+# Icon ứng dụng trên thẻ thiết bị: điều kiện SQL (dùng chung cho số đếm và danh sách tệp /api/files?app=)
+APP_SQL = {
+    "zalo": "path ILIKE '%%/_chat/zalo/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%zalo%%')",
+    "messenger": "path ILIKE '%%/_chat/messenger/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%messenger%%' OR path ILIKE '%%com.facebook.orca%%'))",
+    "facebook": "kind IN ('chat','appdata') AND (path ILIKE '%%com.facebook.katana%%' OR path ILIKE '%%/_chat/facebook/%%')",
+    "telegram": "path ILIKE '%%/_chat/telegram/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%telegram%%' OR path ILIKE '%%org.telegram%%'))",
+    "sms": "path ILIKE '%%/_chat/imessage/%%' OR path ILIKE '%%/_aqf/sms%%' OR path ILIKE '%%sms.db%%'",
+    "photo": f"({_STORE_CASE}) = 'image'",
+    "video": f"({_STORE_CASE}) = 'video'",
+    "audio": f"({_STORE_CASE}) = 'audio'",
+    "call": "path ILIKE '%%/_records/cuoc_goi%%' OR path ILIKE '%%/_records/danh_ba%%' OR path ILIKE '%%call_log%%' OR path ILIKE '%%CallHistory%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%contacts%%')",
+    "doc": f"({_STORE_CASE}) = 'document'",
+    "wechat": "path ILIKE '%%/_chat/wechat/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%tencent.xin%%' OR path ILIKE '%%com.tencent.mm%%' OR path ILIKE '%%micromessenger%%'))",
+    "viber": "path ILIKE '%%/_chat/viber/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%viber%%')",
+    "whatsapp": "path ILIKE '%%/_chat/whatsapp/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%whatsapp%%')",
+    "instagram": "kind IN ('chat','appdata') AND (path ILIKE '%%com.instagram%%' OR path ILIKE '%%instagram%%')",
+    "tiktok": "kind IN ('chat','appdata') AND (path ILIKE '%%tiktok%%' OR path ILIKE '%%zhiliaoapp.musically%%')",
+    "line": "kind IN ('chat','appdata') AND (path ILIKE '%%jp.naver.line%%' OR path ILIKE '%%/line/%%')",
+    "map": "path ILIKE '%%/_records/ban_do%%' OR path ILIKE '%%group.com.apple.Maps/Maps/MapsSync%%' OR path ILIKE '%%com.google.android.apps.maps/databases/%%'",
+    "email": "path ILIKE '%%.eml' OR path ILIKE '%%.mbox' OR path ILIKE '%%/Mail/Envelope Index%%' OR path ILIKE '%%com.google.android.gm/databases/%%'",
+    "browser": "kind IN ('chat','appdata') AND (path ILIKE '%%com.android.chrome%%' OR path ILIKE '%%com.apple.mobilesafari%%' OR path ILIKE '%%History.db%%')",
+    "archive": f"({_STORE_CASE}) = 'archive'",
+    "youtube": "kind IN ('chat','appdata') AND path ILIKE '%%youtube%%'",
+    "x": "kind IN ('chat','appdata') AND (path ILIKE '%%twitter%%' OR path ILIKE '%%com.twitter%%')",
+    "snapchat": "kind IN ('chat','appdata') AND path ILIKE '%%snapchat%%'",
+    "threads": "kind IN ('chat','appdata') AND path ILIKE '%%threads%%'",
+    "skype": "kind IN ('chat','appdata') AND (path ILIKE '%%skype%%' OR path ILIKE '%%teams%%')",
+    "notes": "path ILIKE '%%/_records/ghi_chu/%%' OR path ILIKE '%%NoteStore.sqlite' OR path ILIKE '%%com.coloros.note/%%' OR path ILIKE '%%com.miui.notes/%%' OR path ILIKE '%%com.samsung.android.app.notes/%%' OR path ILIKE '%%com.google.android.keep/%%'",
+    "calendar": "kind IN ('chat','appdata') AND path ILIKE '%%calendar%%'",
+    "wifi": "path ILIKE '%%/_aqf/wifi%%' OR path ILIKE '%%/_records/wifi%%' OR path ILIKE '%%/com.apple.wifi.known-networks.plist' OR path ILIKE '%%/SystemConfiguration/com.apple.wifi%%.plist' OR path ILIKE '%%/WifiConfigStore%%.xml'",
+    "wallet": "kind IN ('chat','appdata') AND (path ILIKE '%%wallet%%' OR path ILIKE '%%banking%%' OR path ILIKE '%%momo%%')",
+    "apk": "kind = 'setting' OR path ILIKE '%%.apk'",
+}
+
+# Mục là bản ghi: số trên icon = số dòng bản ghi (tin, cuộc gọi, liên hệ, mạng Wi-Fi, ghi chú), không phải số tệp.
+# Đếm trên TỆP GỐC: text_content trong DB là bản đã làm sạch (bỏ dòng tin kèm tệp/ảnh) nên đếm thiếu.
+import re as _re
+_DATE_ROW = _re.compile(rb"^\d{4}-\d{2}-\d{2}", _re.M)
+_WIFI_ROW = _re.compile(rb"^Wi-Fi \|", _re.M)
+_CONTACT_ROW = _re.compile(rb"^(?!T\xc3\xaan \|)\S[^\n]*\|", _re.M)  # bỏ dòng tiêu đề "Tên | …"
+_CHAT_APPS = ("zalo", "messenger", "telegram", "wechat", "viber", "whatsapp", "facebook")
+ROW_RULES = [  # (mục, đoạn đường dẫn, regex 1 bản ghi; None = mỗi tệp 1 bản ghi)
+    ("sms", "/_records/tin_nhan_sms", _DATE_ROW),
+    ("sms", "/_chat/imessage/", _DATE_ROW),
+    ("call", "/_records/cuoc_goi", _DATE_ROW),
+    ("call", "/_records/danh_ba", _CONTACT_ROW),
+    ("wifi", "/_records/", _WIFI_ROW),
+    ("notes", "/_records/ghi_chu/", None),
+    *[(a, f"/_chat/{a}/", _DATE_ROW) for a in _CHAT_APPS],
+]
+
+
+def _row_counts(c, case: str) -> dict[str, dict[str, int]]:
+    out: dict[str, dict[str, int]] = {}
+    for r in c.execute(
+        "SELECT device, path FROM files WHERE collection=%s AND (path LIKE '%%/_records/%%' OR path LIKE '%%/_chat/%%')",
+        (case,),
+    ).fetchall():
+        low = r["path"].lower()
+        rules = [(k, rx) for k, frag, rx in ROW_RULES if frag in low]
+        if not rules:
+            continue
+        try:
+            data = Path(r["path"]).read_bytes() if any(rx for _, rx in rules) else b""
+        except OSError:
+            continue
+        d = out.setdefault(r["device"], {})
+        for k, rx in rules:
+            d[k] = d.get(k, 0) + (len(rx.findall(data)) if rx else 1)
+    return out
+
 
 _raw_cache: dict = {}
 _est_cache: dict = {}
@@ -185,6 +258,16 @@ _dev_stats_cache: dict[str, tuple[tuple[int, int], dict, dict]] = {}
 
 @router.get("/api/devices")
 def list_devices(case: str):
+    if case == "__all__":
+        with get_conn() as c:
+            all_cases = [item["name"] for item in indexer.cases(c)]
+        items_all, unassigned_all = [], 0
+        for cname in all_cases:
+            res = list_devices(cname)
+            for it in res.get("items", []):
+                items_all.append({**it, "case_name": cname})
+            unassigned_all += int(res.get("unassigned") or 0)
+        return {"items": items_all, "unassigned": unassigned_all}
     with get_conn() as c:
         r = indexer.devices(c, case)
         sig_row = c.execute("SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM files WHERE collection=%s", (case,)).fetchone()
@@ -196,47 +279,23 @@ def list_devices(case: str):
             sizes = {}
             app_counts = {}
             for row in c.execute(
-                """SELECT device, SUM(size) AS sz,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/zalo/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%zalo%%')) AS zalo,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/messenger/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%messenger%%' OR path ILIKE '%%com.facebook.orca%%'))) AS messenger,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%com.facebook.katana%%' OR path ILIKE '%%/_chat/facebook/%%')) AS facebook,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/telegram/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%telegram%%' OR path ILIKE '%%org.telegram%%'))) AS telegram,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/imessage/%%' OR path ILIKE '%%/_aqf/sms%%' OR path ILIKE '%%sms.db%%') AS sms,
-                          COUNT(*) FILTER (WHERE kind = 'image') AS photo,
-                          COUNT(*) FILTER (WHERE kind = 'video') AS video,
-                          COUNT(*) FILTER (WHERE kind = 'audio') AS audio,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_records/cuoc_goi%%' OR path ILIKE '%%/_records/danh_ba%%' OR path ILIKE '%%call_log%%' OR path ILIKE '%%CallHistory%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%contacts%%')) AS call,
-                          COUNT(*) FILTER (WHERE kind = 'document') AS doc,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/wechat/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%tencent.xin%%' OR path ILIKE '%%com.tencent.mm%%' OR path ILIKE '%%micromessenger%%'))) AS wechat,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/viber/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%viber%%')) AS viber,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_chat/whatsapp/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%whatsapp%%')) AS whatsapp,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%com.instagram%%' OR path ILIKE '%%instagram%%')) AS instagram,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%tiktok%%' OR path ILIKE '%%zhiliaoapp.musically%%')) AS tiktok,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%jp.naver.line%%' OR path ILIKE '%%/line/%%')) AS line,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%/_records/ban_do%%' OR (kind IN ('chat','appdata','document') AND (path ILIKE '%%google.android.apps.maps%%' OR path ILIKE '%%com.apple.Maps%%'))) AS map,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata','document') AND (path ILIKE '%%com.google.android.gm%%' OR path ILIKE '%%com.apple.mobilemail%%' OR path ILIKE '%%.eml' OR path ILIKE '%%.mbox')) AS email,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%com.android.chrome%%' OR path ILIKE '%%com.apple.mobilesafari%%' OR path ILIKE '%%History.db%%')) AS browser,
-                          COUNT(*) FILTER (WHERE kind = 'archive') AS archive,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%youtube%%') AS youtube,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%twitter%%' OR path ILIKE '%%com.twitter%%')) AS x,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%snapchat%%') AS snapchat,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%threads%%') AS threads,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%skype%%' OR path ILIKE '%%teams%%')) AS skype,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata','document') AND (path ILIKE '%%notes%%' OR path ILIKE '%%NoteStore%%')) AS notes,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND path ILIKE '%%calendar%%') AS calendar,
-                          COUNT(*) FILTER (WHERE path ILIKE '%%wifi%%' OR path ILIKE '%%/_records/wifi%%') AS wifi,
-                          COUNT(*) FILTER (WHERE kind IN ('chat','appdata') AND (path ILIKE '%%wallet%%' OR path ILIKE '%%banking%%' OR path ILIKE '%%momo%%')) AS wallet,
-                          COUNT(*) FILTER (WHERE kind = 'setting' OR path ILIKE '%%.apk') AS apk
-                   FROM files WHERE collection=%s GROUP BY device""",
+                "SELECT device, SUM(size) AS sz, " + ", ".join(f"COUNT(*) FILTER (WHERE {w}) AS {k}" for k, w in APP_SQL.items())
+                + " FROM files WHERE collection=%s GROUP BY device",
                 (case,),
             ).fetchall():
                 sizes[row["device"]] = row["sz"]
-                app_counts[row["device"]] = {k: int(row[k] or 0) for k in (
-                    "zalo", "messenger", "facebook", "telegram", "sms", "photo", "video", "audio", "call", "doc",
-                    "wechat", "viber", "whatsapp", "instagram", "tiktok", "line", "map", "email", "browser", "archive",
-                    "youtube", "x", "snapchat", "threads", "skype", "notes", "calendar", "wifi", "wallet", "apk",
-                )}
+                app_counts[row["device"]] = {k: int(row[k] or 0) for k in APP_SQL}
+            for dev, rc in _row_counts(c, case).items():
+                ac = app_counts.setdefault(dev, {})
+                for k, n in rc.items():
+                    if n:  # chưa dựng được bản ghi (vd chỉ có tệp gốc sms.db) thì giữ số tệp để không giấu dữ liệu
+                        ac[k] = n
+            from .files import list_locations  # Bản đồ/GPS = đúng số điểm trang Bản đồ (lọc 0,0 + gộp trùng)
+            for dev, ac in app_counts.items():
+                if dev and (n := len(list_locations(case, dev)["items"])):
+                    ac["map"] = n
             _dev_stats_cache[case] = (sig, sizes, app_counts)
+        id_map = {row["name"]: row["id"] for row in c.execute("SELECT id, name FROM devices WHERE case_name=%s", (case,)).fetchall()}
         for d in r["items"]:
             src = UPLOADS / case / d["name"]
             pkg = c.execute(
@@ -258,7 +317,7 @@ def list_devices(case: str):
             nothing = not finished and not pkg and (d["count"] or 0) <= 1 and src.is_dir() and not any(
                 f.is_file() and f.name != "_ios_info.txt" for f in src.rglob("*"))
             d.update(
-                image_id=pkg.get("id"), image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
+                id=id_map.get(d["name"]), image_id=pkg.get("id"), image_sha256=pkg.get("sha256"), image_name=pkg.get("name"),
                 stage="new" if nothing else ("done" if finished else "partial") if d["count"] else ("imaged" if pkg else ("partial" if raw_count else "new")),
                 size=sizes.get(d["name"]) or 0, app_counts=app_counts.get(d["name"], {}), info=device_info.dev_info(src), index_run=dict(run) if run else None,
             )
@@ -292,8 +351,9 @@ def delete_device(req: DeviceDelReq):
     with acquisition.scan_lock:
         if acquisition.is_scan_running() or any(s["running"] for s in dev_common.all_states().values()):
             raise HTTPException(409, "đang index hoặc kéo dữ liệu, thử lại sau")
-        src = UPLOADS / req.case / req.name
-        old_dir = DATA / ".old" / req.case / req.name
+        name = clean_name(req.name)
+        src = UPLOADS / req.case / name
+        old_dir = DATA / ".old" / req.case / name
         with get_conn() as c:
             if req.name not in [d["name"] for d in indexer.devices(c, req.case)["items"]]:
                 raise HTTPException(404, "không có thiết bị")
@@ -309,25 +369,26 @@ def delete_device(req: DeviceDelReq):
             c.execute("DELETE FROM devices WHERE case_name=%s AND name=%s", key)
             audit(c, "device.delete", f"{req.case}/{req.name}")
 
+        # dữ liệu thiết bị vào thùng rác (dọn thùng rác mới xoá hẳn); thumb tạo lại được nên xoá luôn
+        trash = DATA / "trash" / f"{indexer.now().replace(':', '')}-{clean_name(req.case)}-{clean_name(req.name)}"
+
         def _cleanup_files():
             for r in rows:
                 if r["thumb"]:
-                    Path(r["thumb"]).unlink(missing_ok=True)
-            for pkg in pkgs:
-                tar_p = PACKAGES / pkg["name"]
-                tar_p.unlink(missing_ok=True)
-                tar_p.with_suffix(".manifest.json").unlink(missing_ok=True)
-            if src.exists():
-                shutil.rmtree(src, ignore_errors=True)
-            if old_dir.exists():
-                shutil.rmtree(old_dir, ignore_errors=True)
+                    (DATA / r["thumb"]).unlink(missing_ok=True)
+            moves = [(f, "packages") for pkg in pkgs for f in (PACKAGES / pkg["name"], (PACKAGES / pkg["name"]).with_suffix(".manifest.json"))]
+            moves += [(src, "uploads"), (old_dir, "old")]
+            for f, sub in moves:
+                if f.exists():
+                    (trash / sub).mkdir(parents=True, exist_ok=True)
+                    shutil.move(f, trash / sub / f.name)
 
         threading.Thread(target=_cleanup_files, daemon=True).start()
         for k in [k for k in _raw_cache if k[0] == str(src)]:
             _raw_cache.pop(k, None)
-        with dev_common.lock:
-            dev_common.STATES.pop(f"{req.case}\n{req.name}", None)
-    return {"deleted": len(rows), "trashed": 0}
+        with dev_common._pull_lock:
+            dev_common.pull_states.pop(f"{req.case}/{req.name}", None)
+    return {"deleted": len(rows), "trashed": len(rows), "trash": str(trash)}
 
 
 @router.post("/api/devices/rename")

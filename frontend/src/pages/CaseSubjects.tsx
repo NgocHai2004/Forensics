@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   Cpu, Filter, HardDrive, Inbox, Layers,
   Pencil, Search, Smartphone, Trash2, Usb, UserPlus, Users, X,
 } from 'lucide-react'
-import { api, ApiError, fmtSize } from '../api'
-import type { Device, Subject, SubjectRole } from '../api'
-import { useI18n } from '../i18n'
+import { api, ApiError, fmtSize, isAbortError } from '../api'
+import type { Device, DeviceAcqState, Subject, SubjectRole, SyncState } from '../api'
+import { SyncRing } from '../components/SyncRing'
+import { trAcqMsg, trDeviceName, useI18n } from '../i18n'
 import { DeviceThumb } from '../components/DeviceThumb'
 import { CaseShell } from '../components/CaseRail'
 import { AppCountGrid } from '../components/AppCountGrid'
@@ -19,6 +20,7 @@ const ROLE_META: Record<SubjectRole, { vi: string; en: string; cls: string }> = 
 }
 
 type MediaGroup = 'all' | 'android' | 'ios' | 'usb' | 'sdcard' | 'hdd' | 'nvme'
+type UsbItem = Awaited<ReturnType<typeof api.usb>>['items'][number]
 
 export default function CaseSubjects() {
   const { name = '' } = useParams()
@@ -29,9 +31,11 @@ export default function CaseSubjects() {
   const isDark = theme === 'dark'
   const isLightHud = theme === 'light'
 
-  const [subjects, setSubjects] = useState<Subject[]>([])
-  const [devices, setDevices] = useState<Device[]>([])
-  const [loading, setLoading] = useState(true)
+  const cachedSubj = api.peekSubjects(caseName)
+  const cachedDevs = api.peekDevices(caseName)
+  const [subjects, setSubjects] = useState<Subject[]>(() => cachedSubj?.subjects ?? [])
+  const [devices, setDevices] = useState<Device[]>(() => cachedDevs?.items ?? [])
+  const [loading, setLoading] = useState(() => !(cachedSubj && cachedDevs))
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
   const [activeTab, setActiveTab] = useState<string>('all')
@@ -42,7 +46,6 @@ export default function CaseSubjects() {
   const [fRole, setFRole] = useState<SubjectRole>('suspect')
   const [fNote, setFNote] = useState('')
   const [fIdNo, setFIdNo] = useState('')
-  const [showSubjects, setShowSubjects] = useState(true)
   const [fDob, setFDob] = useState('')
   const [fPhone, setFPhone] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,6 +67,7 @@ export default function CaseSubjects() {
       setDevices(dRes.items)
       setErr('')
     } catch (e) {
+      if (isAbortError(e)) return
       setErr(e instanceof ApiError ? e.message : L('Không tải được dữ liệu vụ án', 'Failed to load case'))
     } finally {
       setLoading(false)
@@ -73,6 +77,73 @@ export default function CaseSubjects() {
   useEffect(() => {
     load()
   }, [load])
+
+  // Máy đang cắm + tiến trình thu thập / trích xuất (trước nằm ở trang /devices)
+  const [usb, setUsb] = useState<UsbItem[]>([])
+  const [states, setStates] = useState<Record<string, DeviceAcqState>>({})
+  const [syncs, setSyncs] = useState<Record<string, SyncState>>({})
+  useEffect(() => {
+    if (!caseName) return
+    let alive = true
+    let busy = false // lượt trước chưa xong thì bỏ qua: poll chồng chiếm hết 6 kết nối, ảnh bản đồ không tải được
+    const tick = () => { if (busy) return; busy = true; Promise.all([api.usb(), api.deviceStatus(), api.devices(caseName), api.syncState(caseName).catch(() => ({ items: [] as SyncState[] }))])
+      .then(([u, s, dv, sy]) => {
+        if (!alive) return
+        setUsb(u.items.filter(x => x.type === 'phone' || x.type === 'hdd'))
+        setStates(Object.fromEntries(s.items.filter(x => x.case === caseName).map(x => [x.device, x])))
+        setDevices(dv.items)
+        setSyncs(Object.fromEntries(sy.items.map(x => [x.device, x])))
+      })
+      .catch(() => {}) // lỗi poll (backend đang khởi động lại): giữ dữ liệu cũ, lần sau tự cập nhật
+      .finally(() => { busy = false }) }
+    tick()
+    const id = setInterval(tick, 2000)
+    return () => { alive = false; clearInterval(id) }
+  }, [caseName])
+
+  const usbOf = (d: Device) => usb.find(u => (d.serial ? u.serial === d.serial : u.name === d.name))
+  // máy cắm chưa có trong vụ án; trùng tên với máy khác thì thêm 4 số cuối serial (giống trang Thiết bị cũ)
+  const plugged = usb
+    .filter(u => !devices.some(d => (d.serial ? d.serial === u.serial : d.name === u.name)))
+    .map(u => ({
+      u,
+      name: devices.some(d => d.name === u.name) || usb.some(o => o !== u && o.name === u.name)
+        ? `${u.name} · ${(u.serial ?? '').slice(-4)}` : u.name,
+    }))
+  const stageOf = (d: Device) => {
+    const st = states[d.name]
+    return st && st.stage !== 'new' ? st.stage : (d.stage ?? 'new')
+  }
+
+  const acquire = async (devName: string, u: UsbItem, subjectId: number | null) => {
+    setErr('')
+    if (!u.serial || !(u.ios || u.adb === 'device' || (u.type === 'hdd' && u.size))) {
+      setErr(u.type === 'hdd'
+        ? L('Chưa có thẻ nhớ / ổ trong khe', 'No media inserted')
+        : L('Chưa cấp quyền USB: bật Gỡ lỗi USB và bấm Cho phép trên máy', 'USB not authorized'))
+      return
+    }
+    try {
+      if (subjectId != null) await api.createDevice(caseName, devName, u.type, subjectId).catch(() => {})
+      await api.deviceImage(caseName, devName, u.serial)
+    } catch (e) {
+      setErr((e as Error).message)
+    }
+  }
+  const extract = (devName: string) => {
+    setErr('')
+    api.deviceExtract(caseName, devName).catch((e: Error) => setErr(e.message))
+  }
+
+  // Đóng image xong thì tự trích xuất tiếp (mỗi máy thử 1 lần mỗi lần mở trang)
+  const autoTried = useRef(new Set<string>())
+  useEffect(() => {
+    for (const d of devices) {
+      if (states[d.name]?.running || stageOf(d) !== 'imaged' || autoTried.current.has(d.name)) continue
+      autoTried.current.add(d.name)
+      extract(d.name)
+    }
+  }, [devices, states])
 
   const countByTab = useMemo(() => {
     const m: Record<string, number> = { all: devices.length, unassigned: 0 }
@@ -258,13 +329,13 @@ export default function CaseSubjects() {
   }
 
   const panelCls = isDark
-    ? 'bg-[#15110a]/85 border-white/10 text-white'
+    ? 'bg-[#071530]/85 border-white/10 text-white'
     : isLightHud
       ? 'bg-white/95 border-slate-200 text-slate-800'
       : 'bg-card border-line text-ink'
 
   // hàng tiêu đề cột giống trang Chứng cứ
-  const hdrCls = !isDark && !isLightHud ? 'bg-[#f1ece1] border-[#e2d9c6]' : 'border-current/10'
+  const hdrCls = !isDark && !isLightHud ? 'bg-slate-50 border-slate-200' : 'border-current/10'
 
   const renderDeviceCard = (d: Device) => {
     const st = stageLabel(d)
@@ -282,37 +353,57 @@ export default function CaseSubjects() {
       [L('Số điện thoại', 'Phone'), inf.phone],
     ]
     const serialVal = inf.serial || d.serial
+    const acq = states[d.name]
+    const stage = stageOf(d)
+    const u = usbOf(d)
+    const busy = !!acq?.running
+    const resumable = !!u && !busy && (stage === 'new' || stage === 'partial' || stage === 'error')
+    const sy = syncs[d.name]
+    const syncing = sy?.state === 'sending'
+    const syncPct = syncing && sy.total ? Math.min(100, Math.round((100 * sy.sent) / sy.total)) : 0
     return (
       <div
         key={d.name}
         onClick={() => {
           if (canView) {
-            navigate(`/cases/${encodeURIComponent(caseName)}?device=${encodeURIComponent(d.name)}`)
-          } else {
-            navigate(`/devices?case=${encodeURIComponent(caseName)}${d.subject_id != null ? `&subject=${d.subject_id}` : ''}`)
+            navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`)
+          } else if (resumable && u) {
+            void acquire(d.name, u, null)
+          } else if (!busy && (stage === 'imaged' || stage === 'partial' || stage === 'error')) {
+            extract(d.name)
           }
         }}
-        className={`group relative rounded-xl border p-3 transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+        className={`group relative rounded-xl border p-3 transition-colors cursor-pointer flex flex-col justify-between gap-2.5 ${
           d.stage === 'done'
             ? isDark
               ? 'bg-emerald-950/35 border-emerald-500/40 hover:border-emerald-400 text-white'
               : 'bg-emerald-50/85 border-emerald-300 hover:border-emerald-500 text-slate-800 shadow-xs'
             : isDark
-              ? 'bg-[#1a150b]/85 border-white/10 hover:border-[#e0b44c]/50 text-white'
-              : 'bg-white border-slate-200 hover:border-[#8f6a1f] text-slate-800 shadow-xs'
+              ? 'bg-[#071530]/85 border-sky-400/20 hover:border-[#0284c7]/60 text-white'
+              : 'bg-white border-slate-200 hover:border-[#0284c7] text-slate-800 shadow-xs'
         }`}
       >
+        {sy && (
+          <SyncRing
+            st={sy.state}
+            pct={syncPct}
+            pending={sy.status === 'pending'}
+            label={sy.state === 'sending'
+              ? (sy.status === 'pending' ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${syncPct}%`)
+              : sy.state === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
+          />
+        )}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className={`h-10 w-10 rounded-lg border shrink-0 overflow-hidden p-1 flex items-center justify-center ${
-              isDark ? 'bg-[#120f08] border-white/10' : 'bg-slate-50 border-slate-200'
+              isDark ? 'bg-[#040d21] border-white/10' : 'bg-slate-50 border-slate-200'
             }`}>
               <DeviceThumb
                 serial={serialVal || undefined}
                 ios={(inf.os || '').toLowerCase().includes('ios') || d.name.toLowerCase().includes('iphone')}
                 name={inf.name || d.name}
                 type={d.type}
-                className="h-6 w-6 text-[#8f6a1f]"
+                className="h-6 w-6 text-[#0284c7]"
               />
             </div>
             <div className="min-w-0">
@@ -333,34 +424,58 @@ export default function CaseSubjects() {
                     if (e.currentTarget.dataset.cancel) setDevRename(null)
                     else void submitDevRename(d.name, e.currentTarget.value)
                   }}
-                  className="block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-xs font-bold leading-4 outline-none ring-1 ring-[#8f6a1f]"
+                  className="block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-xs font-semibold leading-4 outline-none ring-1 ring-[#0284c7]"
                 />
               ) : (
-                <div className="text-xs font-bold truncate" title={d.name}>{d.name}</div>
+                <div className="text-xs font-semibold truncate" title={trDeviceName(d.name, lang)}>{trDeviceName(d.name, lang)}</div>
               )}
-              <div className="flex items-center gap-1.5 text-[11px] opacity-75 tabular-nums">
+              <div className="flex items-center gap-1.5 text-xs opacity-75 tabular-nums">
                 {(() => {
                   const mKey = classifyDevice(d)
                   const mb = MEDIA_BADGE[mKey]
                   const iconKind = MEDIA_FILTERS.find(f => f.key === mKey)?.icon
                   return (
-                    <span className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[9.5px] font-semibold ${mb.cls}`} title={mb.label}>
+                    <span className={`inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-xs font-semibold ${mb.cls}`} title={mb.label}>
                       {renderGroupIcon(iconKind)}
                       <span>{mb.label}</span>
                     </span>
                   )
                 })()}
                 <span>{fmtSize(d.size || d.raw_size || 0)} · {(d.count || d.raw_count || 0).toLocaleString('vi')}</span>
+                {u && (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-xs font-semibold text-emerald-500" title={L('Thiết bị đang cắm vào máy chủ', 'Device plugged in')}>
+                    <Usb size={11} className="" aria-hidden="true" />
+                    <span>{L('Đang cắm', 'Plugged in')}</span>
+                  </span>
+                )}
               </div>
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${st.cls}`}>
-              {st.text} · {donePct}%
-            </span>
+            {busy ? (
+              <span className="rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-amber-500/15 text-amber-500">
+                {stage === 'extracting' ? L('Đang trích xuất', 'Extracting') : L('Đang thu thập', 'Acquiring')} · {acq?.pct ?? 0}%
+              </span>
+            ) : acq?.error ? (
+              <span className="rounded px-1.5 py-0.5 text-xs font-semibold bg-red-500/15 text-red-500" title={acq.error}>{L('Lỗi', 'Error')}</span>
+            ) : (
+              <span className={`rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums ${st.cls}`}>
+                {st.text} · {donePct}%
+              </span>
+            )}
+            {resumable && u && (
+              <button
+                type="button"
+                onClick={() => void acquire(d.name, u, null)}
+                title={stage === 'new' ? L('Thu thập', 'Acquire') : L('Tiếp tục thu thập', 'Resume acquisition')}
+                className="rounded bg-[#0284c7] hover:bg-[#0369a1] px-1.5 py-0.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                {stage === 'new' ? L('Thu thập', 'Acquire') : L('Tiếp tục', 'Resume')}
+              </button>
+            )}
             <label
               title={d.subject_id != null ? `${L('Gán đối tượng', 'Assign subject')}: ${subjects.find(x => x.id === d.subject_id)?.name ?? ''}` : L('Gán đối tượng', 'Assign subject')}
-              className={`relative p-1 rounded hover:opacity-100 hover:bg-current/10 cursor-pointer ${d.subject_id != null ? 'text-[#8f6a1f] opacity-100' : 'opacity-55'}`}
+              className={`relative p-1 rounded hover:opacity-100 hover:bg-current/10 cursor-pointer ${d.subject_id != null ? 'text-[#0284c7] opacity-100' : 'opacity-55'}`}
             >
               {d.subject_id != null ? <Users size={12} /> : <UserPlus size={12} />}
               <select
@@ -396,17 +511,23 @@ export default function CaseSubjects() {
 
         <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive />
 
+        {acq && (busy || acq.error) && (
+          <div className={`text-xs truncate ${acq.error ? 'text-red-500' : 'opacity-70'}`} title={trAcqMsg(acq.error || acq.log, lang)}>
+            {trAcqMsg(acq.error || acq.log, lang)}
+          </div>
+        )}
+
 
         <div
           onClick={e => e.stopPropagation()}
-          className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-[#e0b44c]/40 ${
-            isDark ? 'bg-[#15110a] text-white' : 'bg-white text-slate-800'
+          className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-[#0284c7]/40 ${
+            isDark ? 'bg-[#071530] text-white' : 'bg-white text-slate-800'
           } p-3 text-xs opacity-0 shadow-xl transition-opacity duration-150 group-hover:visible group-hover:opacity-100 top-full -mt-px rounded-b-xl pointer-events-none group-hover:pointer-events-auto`}
         >
-          <p className="font-bold text-[13px] text-[#e0b44c] truncate">
+          <p className="font-semibold text-[13px] text-[#0284c7] truncate">
             {inf.name || d.name}
             {inf.model && inf.model !== inf.name && (
-              <span className="font-normal text-[11px] opacity-70"> · {inf.model}</span>
+              <span className="font-normal text-xs opacity-70"> · {inf.model}</span>
             )}
           </p>
           {infoRows.filter(([, v]) => v).map(([k, v]) => (
@@ -422,7 +543,7 @@ export default function CaseSubjects() {
                 <span className="tabular-nums">{fmtSize(used)} / {fmtSize(inf.storage_total)}</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/30">
-                <div className="h-full rounded-full bg-[#8f6a1f]" style={{ width: `${Math.min(100, (100 * used) / inf.storage_total)}%` }} />
+                <div className="h-full rounded-full bg-[#0284c7]" style={{ width: `${Math.min(100, (100 * used) / inf.storage_total)}%` }} />
               </div>
             </div>
           ) : null}
@@ -438,22 +559,21 @@ export default function CaseSubjects() {
   }
 
   return (
-    <CaseShell caseName={caseName} active={showSubjects ? 'subjects' : undefined} onSubjects={() => setShowSubjects(v => !v)}>
+    <CaseShell caseName={caseName} active="subjects">
       <div className={`flex-1 min-w-0 min-h-0 flex flex-col lg:flex-row rounded-xl border overflow-hidden ${panelCls}`}>
-        {showSubjects && (
-        <aside className={`w-full lg:w-56 xl:w-60 shrink-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r ${isDark || isLightHud ? "border-current/10" : "border-[#e2d9c6]"}`}>
+        <aside className={`w-full lg:w-56 xl:w-60 shrink-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r ${isDark || isLightHud ? "border-current/10" : "border-slate-200"}`}>
           <div className={`shrink-0 h-9 flex items-center justify-between px-3 border-b ${hdrCls}`}>
             <div className="flex items-center gap-2">
               <Users size={15} className="text-amber-500" />
               <h2 className="font-sans text-xs font-semibold">{L('Đối tượng', 'Subjects')}</h2>
-              <span className="rounded-full bg-current/10 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums">
+              <span className="rounded-full bg-current/10 px-1.5 py-0.5 text-xs font-semibold tabular-nums">
                 {subjects.length}
               </span>
             </div>
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex h-6 items-center gap-1 rounded-md bg-[#8f6a1f] hover:bg-[#77581a] text-white px-2 text-[11px] font-medium cursor-pointer"
+              className="inline-flex h-6 items-center gap-1 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white px-2 text-xs font-medium cursor-pointer"
             >
               <UserPlus size={12} />
               <span>{L('Thêm', 'Add')}</span>
@@ -466,12 +586,12 @@ export default function CaseSubjects() {
               onClick={() => setActiveTab('all')}
               className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'all'
-                  ? 'bg-[#8f6a1f] text-white'
+                  ? 'bg-[#0284c7] text-white'
                   : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
               }`}
             >
               <span className="inline-flex items-center gap-2"><Layers size={13} className="shrink-0 opacity-80" /><span>{L('Tất cả thiết bị', 'All devices')}</span></span>
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+              <span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
                 activeTab === 'all' ? 'bg-white/20 text-white' : 'bg-current/10 opacity-75'
               }`}>
                 {countByTab.all}
@@ -483,12 +603,12 @@ export default function CaseSubjects() {
               onClick={() => setActiveTab('unassigned')}
               className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'unassigned'
-                  ? 'bg-[#8f6a1f] text-white'
+                  ? 'bg-[#0284c7] text-white'
                   : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
               }`}
             >
               <span className="inline-flex items-center gap-2"><Inbox size={13} className="shrink-0 opacity-80" /><span>{L('Chưa phân loại', 'Unassigned')}</span></span>
-              <span className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+              <span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
                 activeTab === 'unassigned' ? 'bg-white/20 text-white' : 'bg-current/10 opacity-75'
               }`}>
                 {countByTab.unassigned}
@@ -507,30 +627,30 @@ export default function CaseSubjects() {
                   onClick={() => setActiveTab(String(sub.id))}
                   className={`group rounded-lg px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
                     active
-                      ? 'bg-[#8f6a1f] text-white'
+                      ? 'bg-[#0284c7] text-white'
                       : isDark ? 'hover:bg-white/5 text-white' : 'hover:bg-slate-100 text-slate-800'
                   }`}
                 >
                   <div className="flex items-start gap-2 min-w-0">
-                    <div className={`h-6 w-6 rounded-md flex items-center justify-center text-[11px] font-bold shrink-0 ${
+                    <div className={`h-6 w-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
                       active ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-500'
                     }`}>
                       {sub.name.slice(0, 1).toUpperCase()}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold truncate">{sub.name}</div>
+                      <div className="text-xs font-semibold truncate">{sub.name}</div>
                       <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className={`rounded border px-1 text-[9.5px] font-semibold ${
+                        <span className={`rounded border px-1 text-xs font-semibold ${
                           active ? 'border-white/30 bg-white/15 text-white' : rm.cls
                         }`}>
                           {lang === 'vi' ? rm.vi : rm.en}
                         </span>
-                        <span className={`text-[10px] tabular-nums ${active ? 'text-white/80' : 'opacity-60'}`}>
+                        <span className={`text-xs tabular-nums ${active ? 'text-white/80' : 'opacity-60'}`}>
                           {cnt} {L('thiết bị', 'devices')}
                         </span>
                       </div>
                       {sub.note && (
-                        <div className={`text-[10px] truncate mt-0.5 ${active ? 'text-white/75' : 'opacity-60'}`}>
+                        <div className={`text-xs truncate mt-0.5 ${active ? 'text-white/75' : 'opacity-60'}`}>
                           {sub.note}
                         </div>
                       )}
@@ -564,7 +684,6 @@ export default function CaseSubjects() {
             })}
           </div>
         </aside>
-        )}
 
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
           <div className={`shrink-0 h-9 px-3 border-b flex items-center justify-between gap-2 ${hdrCls}`}>
@@ -577,8 +696,8 @@ export default function CaseSubjects() {
                 placeholder={L('Tìm thiết bị...', 'Search device...')}
                 className={`h-7 w-full rounded-lg border pl-7 pr-2 text-xs outline-none ${
                   isDark
-                    ? 'bg-[#120f08] border-white/15 text-white placeholder:text-white/40 focus:border-[#e0b44c]'
-                    : 'bg-slate-50 border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#8f6a1f]'
+                    ? 'bg-[#040d21] border-white/15 text-white placeholder:text-white/40 focus:border-[#0284c7]'
+                    : 'bg-slate-50 border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#0284c7]'
                 }`}
               />
             </div>
@@ -592,7 +711,7 @@ export default function CaseSubjects() {
                   title={L('Phân loại thiết bị', 'Device types')}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium cursor-pointer transition-colors ${
                     mediaFilter !== 'all'
-                      ? 'bg-[#8f6a1f] border-[#8f6a1f] text-white'
+                      ? 'bg-[#0284c7] border-[#0284c7] text-white'
                       : isDark
                         ? 'bg-white/5 border-white/15 text-white/80 hover:bg-white/10'
                         : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
@@ -605,7 +724,7 @@ export default function CaseSubjects() {
                 </button>
                 <div
                   className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1 w-44 z-50 rounded-xl border p-1.5 shadow-xl ${
-                    isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+                    isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
                   }`}
                 >
                   {MEDIA_FILTERS.map(f => {
@@ -618,7 +737,7 @@ export default function CaseSubjects() {
                         onClick={() => setMediaFilter(f.key)}
                         className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#8f6a1f] text-white'
+                            ? 'bg-[#0284c7] text-white'
                             : isDark ? 'hover:bg-white/10 text-white/85' : 'hover:bg-slate-100 text-slate-700'
                         }`}
                       >
@@ -626,7 +745,7 @@ export default function CaseSubjects() {
                           {renderGroupIcon(f.icon)}
                           <span>{f.label}</span>
                         </span>
-                        <span className={`text-[10px] tabular-nums ${active ? 'text-white/90' : 'opacity-60'}`}>
+                        <span className={`text-xs tabular-nums ${active ? 'text-white/90' : 'opacity-60'}`}>
                           {cnt}
                         </span>
                       </button>
@@ -646,13 +765,57 @@ export default function CaseSubjects() {
           <div className="flex-1 min-h-0 overflow-y-auto p-4">
             {loading ? (
               <div className="h-full flex items-center justify-center text-sm opacity-60">{L('Đang tải...', 'Loading...')}</div>
-            ) : visibleDevices.length === 0 ? (
+            ) : visibleDevices.length === 0 && plugged.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-12 opacity-60">
                 <Smartphone size={32} className="mb-2 opacity-50" />
                 <div className="text-sm font-medium">{L('Chưa có thiết bị nào', 'No devices found')}</div>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {plugged.map(({ u, name: devName }) => {
+                  const acq = states[devName]
+                  const ready = !!(u.ios || u.adb === 'device' || (u.type === 'hdd' && u.size))
+                  const hint = trAcqMsg(acq?.error || (acq?.running ? acq.log : ''), lang) || (ready ? '' : u.type === 'hdd'
+                    ? L('Chưa có thẻ nhớ / ổ trong khe', 'No media inserted')
+                    : L('Chưa cấp quyền USB: bật Gỡ lỗi USB và bấm Cho phép trên máy', 'USB not authorized'))
+                  return (
+                    <div
+                      key={`usb:${u.serial ?? devName}`}
+                      className={`rounded-xl border border-dashed p-3 flex flex-col gap-2 ${
+                        isDark ? 'bg-[#071530]/85 border-emerald-400/50 text-white' : 'bg-white border-emerald-400 text-slate-800 shadow-xs'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`h-10 w-10 rounded-lg border shrink-0 overflow-hidden p-1 flex items-center justify-center ${
+                          isDark ? 'bg-[#040d21] border-white/10' : 'bg-slate-50 border-slate-200'
+                        }`}>
+                          <DeviceThumb serial={u.serial || undefined} ios={!!u.ios} name={devName} type={u.type} className="h-6 w-6 text-[#0284c7]" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold truncate" title={devName}>{devName}</div>
+                          <div className="flex items-center gap-1.5 text-xs opacity-75 tabular-nums">
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-xs font-semibold text-emerald-500">
+                              <Usb size={11} className="" aria-hidden="true" />
+                              <span>{L('Đang cắm', 'Plugged in')}</span>
+                            </span>
+                            {u.size ? <span>{u.used != null ? `${fmtSize(u.used)} / ${fmtSize(u.size)}` : fmtSize(u.size)}</span> : null}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!!acq?.running}
+                          onClick={() => void acquire(devName, u, activeTab !== 'all' && activeTab !== 'unassigned' ? Number(activeTab) : null)}
+                          className="shrink-0 rounded-md bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-60 px-2 py-1 text-xs font-semibold text-white cursor-pointer disabled:cursor-default tabular-nums"
+                        >
+                          {acq?.running ? `${acq.pct}%` : L('Thu thập', 'Acquire')}
+                        </button>
+                      </div>
+                      {hint && (
+                        <div className={`text-xs truncate ${acq?.error ? 'text-red-500' : 'opacity-70'}`} title={hint}>{hint}</div>
+                      )}
+                    </div>
+                  )
+                })}
                 {visibleDevices.map(renderDeviceCard)}
               </div>
             )}
@@ -664,12 +827,12 @@ export default function CaseSubjects() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>
           <div
             className={`w-full max-w-md rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-bold">
+              <h3 className="text-base font-semibold">
                 {modal.mode === 'create' ? L('Thêm đối tượng', 'Add Subject') : L('Sửa đối tượng', 'Edit Subject')}
               </h3>
               <button type="button" onClick={() => !busy && setModal(null)} className="p-1 opacity-60 hover:opacity-100 cursor-pointer">
@@ -686,7 +849,7 @@ export default function CaseSubjects() {
                   onChange={e => setFName(e.target.value)}
                   placeholder={L('VD: Nguyễn Văn A', 'e.g. John Doe')}
                   className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -696,7 +859,7 @@ export default function CaseSubjects() {
                   value={fRole}
                   onChange={e => setFRole(e.target.value as SubjectRole)}
                   className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 >
                   <option value="suspect">{L('Bị can', 'Suspect')}</option>
@@ -713,7 +876,7 @@ export default function CaseSubjects() {
                     value={fIdNo}
                     onChange={e => setFIdNo(e.target.value)}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -724,7 +887,7 @@ export default function CaseSubjects() {
                     value={fDob}
                     onChange={e => setFDob(e.target.value)}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -737,7 +900,7 @@ export default function CaseSubjects() {
                     onChange={e => setFPhone(e.target.value)}
                   placeholder={L('Nhiều số cách nhau dấu phẩy', 'Comma-separated')}
                     className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
                 </div>
@@ -749,7 +912,7 @@ export default function CaseSubjects() {
                   onChange={e => setFNote(e.target.value)}
                   placeholder={L('Tùy chọn', 'Optional')}
                   className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${
-                    isDark ? 'bg-[#120f08] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
+                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
               </div>
@@ -766,7 +929,7 @@ export default function CaseSubjects() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 px-4 rounded-lg bg-[#8f6a1f] hover:bg-[#77581a] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  className="h-9 px-4 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? L('Đang lưu...', 'Saving...') : L('Lưu', 'Save')}
                 </button>
@@ -780,11 +943,11 @@ export default function CaseSubjects() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !delBusy && setDelTarget(null)}>
           <div
             className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >
-            <h3 className="text-base font-bold text-red-500 mb-2">{L('Xóa đối tượng', 'Delete Subject')}</h3>
+            <h3 className="text-base font-semibold text-red-500 mb-2">{L('Xóa đối tượng', 'Delete Subject')}</h3>
             <p className="text-sm opacity-85 mb-4">
               {L(`Xóa đối tượng "${delTarget.name}"? Thiết bị sẽ chuyển về "Chưa phân loại".`, `Delete "${delTarget.name}"? Devices will become unassigned.`)}
             </p>
@@ -801,7 +964,7 @@ export default function CaseSubjects() {
                 type="button"
                 disabled={delBusy}
                 onClick={confirmDelete}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {delBusy ? L('Đang xóa...', 'Deleting...') : L('Xóa', 'Delete')}
               </button>
@@ -813,11 +976,11 @@ export default function CaseSubjects() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !devBusy && setDevDel(null)}>
           <div
             className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#15110a] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
+              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
             }`}
             onClick={e => e.stopPropagation()}
           >
-            <h3 className="text-base font-bold text-red-500 mb-2">{L('Xóa thiết bị', 'Delete Device')}</h3>
+            <h3 className="text-base font-semibold text-red-500 mb-2">{L('Xóa thiết bị', 'Delete Device')}</h3>
             <p className="text-sm opacity-85 mb-4">
               {L(`Xóa thiết bị "${devDel}" và toàn bộ dữ liệu đã trích xuất?`, `Delete device "${devDel}" and all extracted data?`)}
             </p>
@@ -834,7 +997,7 @@ export default function CaseSubjects() {
                 type="button"
                 disabled={devBusy}
                 onClick={confirmDevDelete}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {devBusy ? L('Đang xóa...', 'Deleting...') : L('Xóa', 'Delete')}
               </button>

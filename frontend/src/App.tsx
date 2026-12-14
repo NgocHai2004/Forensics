@@ -1,23 +1,59 @@
-import { Suspense, lazy } from 'react'
-import type { ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Suspense, lazy, useRef } from 'react'
+import type { ComponentType, ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
+import { resetNavigationAbort } from './api'
 import { getUser } from './auth'
 import { NotificationProvider } from './notify'
 import Login from './pages/Login'
 
-const CaseDashboard = lazy(() => import('./pages/CaseDashboard'))
-const CaseSubjects = lazy(() => import('./pages/CaseSubjects'))
-const CaseDetail = lazy(() => import('./pages/CaseDetail'))
-const Devices = lazy(() => import('./pages/Devices'))
-const Loading = <div className="h-screen w-screen bg-[#15110a] flex items-center justify-center text-white text-sm">Đang tải...</div>
+function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
+  return lazy(() =>
+    factory().catch((err) => {
+      const key = 'mf_chunk_reload'
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1')
+        window.location.reload()
+        return new Promise<{ default: T }>(() => {})
+      }
+      sessionStorage.removeItem(key)
+      throw err
+    })
+  )
+}
+
+function NavigationAbortWatcher() {
+  const { pathname } = useLocation()
+  const prev = useRef(pathname)
+  if (prev.current !== pathname) {
+    prev.current = pathname
+    resetNavigationAbort()
+  }
+  return null
+}
+
+const CaseDashboard = lazyWithRetry(() => import('./pages/CaseDashboard'))
+const CaseSubjects = lazyWithRetry(() => import('./pages/CaseSubjects'))
+const CaseDetail = lazyWithRetry(() => import('./pages/CaseDetail'))
+const Devices = lazyWithRetry(() => import('./pages/Devices'))
+const isViSaved = () => { try { return localStorage.getItem('mf_lang') === 'vi' } catch { return false } }
+const Loading = <div className="h-screen w-screen bg-[#071530] flex items-center justify-center text-white text-sm">{isViSaved() ? 'Đang tải...' : 'Loading...'}</div>
 
 function RequireAuth({ children }: { children: ReactNode }) {
   return getUser() ? children : <Navigate to="/login" replace />
 }
 
+// Trang Thiết bị đã gộp vào Đối tượng & thiết bị; /devices chỉ còn Bản đồ / Đồ thị mở từ rail vụ án
+function DevicesRoute() {
+  const [sp] = useSearchParams()
+  const c = sp.get('case')
+  if (c && (sp.get('open') === 'map' || sp.get('open') === 'graph')) return <Suspense fallback={Loading}><Devices /></Suspense>
+  return <Navigate to={c ? `/cases/${encodeURIComponent(c)}/subjects` : '/'} replace />
+}
+
 export default function App() {
   return (
     <NotificationProvider>
+    <NavigationAbortWatcher />
     <Routes>
       <Route path="/login" element={<Login />} />
       {/* Dashboard Vụ án */}
@@ -38,12 +74,12 @@ export default function App() {
           </RequireAuth>
         }
       />
-      {/* Màn hình Thiết bị USB / Trích xuất */}
+      {/* Bản đồ GPS / Đồ thị quan hệ của vụ án (thu thập thiết bị đã chuyển sang trang Đối tượng) */}
       <Route
         path="/devices"
         element={
           <RequireAuth>
-            <Suspense fallback={Loading}><Devices /></Suspense>
+            <DevicesRoute />
           </RequireAuth>
         }
       />
@@ -54,8 +90,8 @@ export default function App() {
           <RequireAuth>
             <Suspense
               fallback={
-                <div className="h-screen w-screen bg-[#15110a] flex items-center justify-center text-white text-sm">
-                  Đang nạp giao diện điều tra Magnet AXIOM...
+                <div className="h-screen w-screen bg-[#071530] flex items-center justify-center text-white text-sm">
+                  {isViSaved() ? 'Đang nạp giao diện điều tra Magnet AXIOM...' : 'Loading Forensic Investigation UI...'}
                 </div>
               }
             >

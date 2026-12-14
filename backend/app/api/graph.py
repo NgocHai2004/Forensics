@@ -163,6 +163,7 @@ _REL_MAP = {
 
 _FORENSIC_ENTITIES = {
     "group": {"label": "Hồ sơ vụ án", "color": "#00b8ff", "icon": "group"},
+    "subject": {"label": "Đối tượng", "color": "#fbbf24", "icon": "user"},
     "device": {"label": "Thiết bị", "color": "#38bdf8", "icon": "device"},
     "phone": {"label": "Số điện thoại", "color": "#22c55e", "icon": "phone"},
     "account": {"label": "Email / Tài khoản", "color": "#a78bfa", "icon": "account"},
@@ -173,6 +174,8 @@ _FORENSIC_ENTITIES = {
 
 _FORENSIC_RELATIONS = {
     "seized": {"label": "Thu giữ", "kind": "direct", "color": "#3d8bff"},
+    "involved": {"label": "Đối tượng trong vụ", "kind": "direct", "color": "#fbbf24"},
+    "owns": {"label": "Thiết bị của đối tượng", "kind": "direct", "color": "#fbbf24"},
     "contact": {"label": "Lưu trong danh bạ", "kind": "direct", "color": "#22c55e"},
     "message": {"label": "Tin nhắn", "kind": "direct", "color": "#38bdf8"},
     "call": {"label": "Cuộc gọi", "kind": "direct", "color": "#06b6d4"},
@@ -188,6 +191,7 @@ _FORENSIC_RELATIONS = {
 
 _FORENSIC_ENTITIES_EN = {
     "group": {"label": "Case", "color": "#00b8ff", "icon": "case"},
+    "subject": {"label": "Subject", "color": "#fbbf24", "icon": "user"},
     "device": {"label": "Device", "color": "#38bdf8", "icon": "device"},
     "phone": {"label": "Phone Number", "color": "#22c55e", "icon": "phone"},
     "account": {"label": "Email / Account", "color": "#a78bfa", "icon": "account"},
@@ -198,6 +202,8 @@ _FORENSIC_ENTITIES_EN = {
 
 _FORENSIC_RELATIONS_EN = {
     "seized": {"label": "Seized", "kind": "direct", "color": "#3d8bff"},
+    "involved": {"label": "Subject in case", "kind": "direct", "color": "#fbbf24"},
+    "owns": {"label": "Subject's device", "kind": "direct", "color": "#fbbf24"},
     "contact": {"label": "Saved in Contacts", "kind": "direct", "color": "#22c55e"},
     "message": {"label": "Message", "kind": "direct", "color": "#38bdf8"},
     "call": {"label": "Call", "kind": "direct", "color": "#06b6d4"},
@@ -213,26 +219,57 @@ _forensic_cache: dict[tuple[str, str], tuple[tuple[int, int], dict]] = {}
 
 
 @router.get("/api/graph/forensic")
-def forensic_graph(case: str, lang: str = "vi"):
+def forensic_graph(case: str, lang: str = "vi", device: str | None = None):
     en = lang.lower().startswith("en")
     from .files import list_locations
 
     with get_conn() as c:
-        sig_row = c.execute("SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM files WHERE collection=%s", (case,)).fetchone()
-        sig = (int(sig_row["n"]), int(sig_row["mx"]))
-        ck = (case, "en" if en else "vi")
+        is_all = (case == "__all__")
+        sig_row = c.execute(
+            "SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM files" + ("" if is_all else " WHERE collection=%s"),
+            () if is_all else (case,),
+        ).fetchone()
+        subj = c.execute(
+            "SELECT id, name, role FROM subjects" + ("" if is_all else " WHERE case_name=%s") + " ORDER BY id",
+            () if is_all else (case,),
+        ).fetchall()
+        owner = {
+            r["name"]: r["subject_id"]
+            for r in c.execute(
+                "SELECT name, subject_id FROM devices" + ("" if is_all else " WHERE case_name=%s"),
+                () if is_all else (case,),
+            ).fetchall()
+        }
+        sig = (int(sig_row["n"]), int(sig_row["mx"]), tuple((r["id"], r["name"], r["role"]) for r in subj), tuple(sorted(owner.items(), key=lambda x: x[0])))
+        ck = (case, "en" if en else "vi", device or "")
         cached = _forensic_cache.get(ck)
         if cached and cached[0] == sig:
             return cached[1]
-        devs = indexer.devices(c, case)["items"]
-        if not devs and not any(item["name"] == case for item in indexer.cases(c)):
-            raise HTTPException(404, "không có vụ án")
-        rows = c.execute(
-            "SELECT f.id, f.name, f.device, c.loc, c.text, COALESCE(f.taken_at, f.mtime, f.indexed_at) AS ts "
-            "FROM chunks c JOIN files f ON f.id = c.file_id "
-            "WHERE f.collection = %s ORDER BY f.id, c.seq LIMIT 20000",
-            (case,),
-        ).fetchall()
+        if is_all:
+            devs = []
+            for item in indexer.cases(c):
+                devs.extend(indexer.devices(c, item["name"])["items"])
+        else:
+            devs = indexer.devices(c, case)["items"]
+            if not devs and not any(item["name"] == case for item in indexer.cases(c)):
+                raise HTTPException(404, "không có vụ án")
+        if device:
+            devs = [d for d in devs if d["name"] == device]
+            subj = [r for r in subj if r["id"] == owner.get(device)]
+            rows = c.execute(
+                "SELECT f.id, f.name, f.device, c.loc, c.text, COALESCE(f.taken_at, f.mtime, f.indexed_at) AS ts "
+                "FROM chunks c JOIN files f ON f.id = c.file_id "
+                "WHERE " + ("1=1" if is_all else "f.collection = %s") + " AND f.device = %s ORDER BY f.id, c.seq LIMIT 20000",
+                (device,) if is_all else (case, device),
+            ).fetchall()
+        else:
+            rows = c.execute(
+                "SELECT f.id, f.name, f.device, c.loc, c.text, COALESCE(f.taken_at, f.mtime, f.indexed_at) AS ts "
+                "FROM chunks c JOIN files f ON f.id = c.file_id "
+                + ("" if is_all else "WHERE f.collection = %s ")
+                + "ORDER BY f.id, c.seq LIMIT 20000",
+                () if is_all else (case,),
+            ).fetchall()
 
     known = {d["name"] for d in devs}
     ents: dict[tuple[str, str], set[int]] = {}
@@ -318,15 +355,31 @@ def forensic_graph(case: str, lang: str = "vi"):
     nodes = [
         {"id": "c", "type": "group", "icon": "case", "name": f"Case: {case}" if en else f"Vụ án: {case}", "level": 0, "info": ({"Case": case, "Devices": len(devs)} if en else {"Hồ sơ": case, "Số thiết bị": len(devs)})},
     ]
+    role_vi = {"suspect": "Nghi phạm", "related": "Liên quan", "victim": "Bị hại", "witness": "Nhân chứng"}
+    subj_ids = {r["id"] for r in subj}
+    for r in subj:
+        n_dev = sum(1 for d in devs if owner.get(d["name"]) == r["id"])
+        nodes.append({
+            "id": f"s:{r['id']}",
+            "type": "subject",
+            "name": r["name"],
+            "level": 1,
+            "info": ({"Role": r["role"], "Devices": n_dev} if en else {"Vai trò": role_vi.get(r["role"], r["role"]), "Số thiết bị": n_dev}),
+        })
+        add_link("c", f"s:{r['id']}", "involved", 1.0, None, None)
     for d in devs:
+        sid = owner.get(d["name"])
         nodes.append({
             "id": f"d:{d['name']}",
             "type": "device",
             "name": d["name"],
-            "level": 1,
+            "level": 2,
             "info": ({"Device Type": d.get("type") or "phone", "Files": d.get("count") or 0} if en else {"Loại thiết bị": d.get("type") or "phone", "Số tệp": d.get("count") or 0}),
         })
-        add_link("c", f"d:{d['name']}", "seized", 1.0, None, None)
+        if sid in subj_ids:
+            add_link(f"s:{sid}", f"d:{d['name']}", "owns", 1.0, None, None)
+        else:
+            add_link("c", f"d:{d['name']}", "seized", 1.0, None, None)
 
     type_map = {"phone": "phone", "email": "account", "plate": "organization"}
     for (t, v), fids in ents.items():
@@ -344,7 +397,7 @@ def forensic_graph(case: str, lang: str = "vi"):
             "id": eid,
             "type": type_map.get(t, "phone"),
             "name": lbl,
-            "level": 2,
+            "level": 3,
             "info": info,
         })
 
@@ -355,7 +408,7 @@ def forensic_graph(case: str, lang: str = "vi"):
             "id": g["id"],
             "type": "location",
             "name": g["name"],
-            "level": 2,
+            "level": 3,
             "info": {
                 "Tọa độ": f"{g['lat']:.5f}, {g['lon']:.5f}",
                 "Nguồn": ", ".join(sorted(g["sources"])),
@@ -412,7 +465,7 @@ def forensic_graph(case: str, lang: str = "vi"):
                 "id": gid,
                 "type": "cluster",
                 "name": gname,
-                "level": 2,
+                "level": 3,
                 "info": {
                     "Members" if en else "Số thành viên": len(ginfo["members"]),
                     "Shared Members" if en else "Thành viên chung": sum(1 for m in ginfo["members"] if m in shared_mems),
@@ -429,7 +482,7 @@ def forensic_graph(case: str, lang: str = "vi"):
                 "id": pid,
                 "type": "person",
                 "name": mname,
-                "level": 3,
+                "level": 4,
                 "info": {
                     "Groups Joined" if en else "Số nhóm tham gia": len(gs),
                     "Groups" if en else "Các nhóm": ", ".join(sorted(gs)[:8]),

@@ -42,9 +42,9 @@ def track_phone(serial: str | None) -> None:
     _last_phone["serial"] = serial
 
 
-def to_trash(rows: list[tuple[str, str | None]]) -> dict:
+def to_trash(rows: list[tuple[str, str | None]], trash: Path | None = None) -> dict:
     """Chuyển bản tải lên của file đã xoá vào data/trash/; /evidence chỉ đọc nên không đụng."""
-    trash, moved = DATA / "trash" / indexer.now().replace(":", ""), 0
+    trash, moved = trash or DATA / "trash" / indexer.now().replace(":", ""), 0
     for path, thumb in rows:
         if thumb:
             (DATA / thumb).unlink(missing_ok=True)

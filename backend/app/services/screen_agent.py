@@ -147,6 +147,9 @@ def _launch_app(serial: str, pkg: str) -> None:
 
 
 def _dump_ui_xml(serial: str) -> str:
+    out = android_svc.adb_shell(serial, "uiautomator dump /dev/tty 2>/dev/null", 12)
+    if "<?xml" in out:
+        return out[out.index("<?xml"):]
     out = android_svc.adb_shell(
         serial,
         "uiautomator dump /data/local/tmp/_mf_ui.xml >/dev/null 2>&1 && cat /data/local/tmp/_mf_ui.xml; rm -f /data/local/tmp/_mf_ui.xml",
@@ -283,10 +286,18 @@ def _looks_like_login(focus_str: str, xml_text: str) -> bool:
     return any(k in low for k in _LOGIN_TEXTS)
 
 
+_NAV_LOCAL_APPS = (
+    "chrome", "chrome_bookmarks", "heytap_browser", "opera", "coccoc", "sbrowser",
+    "maps", "google", "youtube", "keep", "oppo_notes", "heytap_notes", "samsung_notes", "miui_notes",
+)
+
+
 def _quick_check_logged_in(serial: str, app_name: str, focus_str: str, xml_text: str) -> bool:
     """Kiểm tra nhanh (~1-2s) xem app đã đăng nhập chưa; chưa đăng nhập -> False để bỏ qua ngay."""
-    if _looks_like_login(focus_str, xml_text):
+    if app_name not in _NAV_LOCAL_APPS and _looks_like_login(focus_str, xml_text):
         return False
+    if app_name in _NAV_LOCAL_APPS:
+        return not any(k in focus_str for k in _LOGIN_ACTIVITIES)
     img_b64 = _screencap_b64(serial)
     if not img_b64:
         return True
@@ -930,8 +941,8 @@ def _run_full_chat_agent(
     _dismiss_backup_dialog(serial)
     _dismiss_dual_app_picker(serial, app_name)
 
+    xml0 = _dismiss_optional_signin(serial, _dump_ui_xml(serial))
     focus = _current_focus(serial)
-    xml0 = _dump_ui_xml(serial)
     if not _quick_check_logged_in(serial, app_name, focus, xml0):
         return None
 
@@ -1114,6 +1125,121 @@ def _run_full_chat_agent(
     return summary_lines
 
 
+def _dismiss_optional_signin(serial: str, xml_text: str) -> str:
+    """Bấm bỏ qua popup gợi ý đăng nhập/đồng bộ tùy chọn (Chrome, Google, Maps) để đọc lịch sử cục bộ."""
+    kws = (
+        "không, cảm ơn", "no thanks", "dùng không cần tài khoản", "use without an account",
+        "bỏ qua", "skip", "để sau", "not now", "tiếp tục không cần",
+    )
+    pt = _find_node_center(xml_text, kws)
+    if pt:
+        android_svc.adb_shell(serial, f"input tap {pt[0]} {pt[1]}", 10)
+        time.sleep(1.2)
+        return _dump_ui_xml(serial)
+    return xml_text
+
+
+def _crawl_google_maps(serial: str, pkg: str, w: int, h: int) -> list[str] | None:
+    """Mở Google Maps, bỏ qua popup nếu có, mở thanh tìm kiếm và cuộn đọc lịch sử tìm kiếm gần đây."""
+    android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
+    _launch_app(serial, pkg)
+    time.sleep(3.0)
+    xml_m = _dump_ui_xml(serial)
+    pt = _find_node_center(xml_m, ("tìm kiếm ở đây", "search here"))
+    if not pt:
+        xml_m = _dismiss_optional_signin(serial, xml_m)
+        pt = _find_node_center(xml_m, ("tìm kiếm ở đây", "search here"))
+    if not pt:
+        time.sleep(1.5)
+        xml_m = _dump_ui_xml(serial)
+        pt = _find_node_center(xml_m, ("tìm kiếm ở đây", "search here"))
+    if not _quick_check_logged_in(serial, "maps", _current_focus(serial), xml_m):
+        return None
+    # Luôn bấm vào phần chữ bên trái/giữa thanh tìm kiếm (tránh icon micro "Tìm kiếm bằng giọng nói" bên phải)
+    ty = pt[1] if pt else int(h * 0.075)
+    tx = pt[0] if (pt and pt[0] < int(w * 0.65)) else int(w * 0.36)
+    android_svc.adb_shell(serial, f"input tap {tx} {ty}", 10)
+    time.sleep(2.0)
+
+    lines: list[str] = []
+    seen_m: set[str] = set()
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    stop_kws = (
+        "gần tôi", "near me", "nhà hàng", "khách sạn", "trạm xăng",
+        "nhật ký hiện không được lưu", "share current location", "la bàn", "khám phá",
+    )
+    x_mid, y_top, y_bot = w // 2, int(h * 0.28), int(h * 0.78)
+    for scroll_idx in range(3):
+        x_now = _dump_ui_xml(serial)
+        in_recent = False
+        added = 0
+        hit_stop = False
+        for _, val in _extract_lines(x_now):
+            low = val.strip().lower()
+            if low in ("gần đây", "recent", "tìm kiếm gần đây", "recent searches"):
+                in_recent = True
+                continue
+            if not in_recent:
+                continue
+            if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low:
+                continue
+            if any(k in low for k in stop_kws):
+                hit_stop = True
+                break
+            if val not in seen_m:
+                seen_m.add(val)
+                lines.append(f"{ts} | maps | {val}")
+                added += 1
+        if scroll_idx == 0 and not in_recent:
+            time.sleep(1.2)
+            x_now2 = _dump_ui_xml(serial)
+            for _, val in _extract_lines(x_now2):
+                low = val.strip().lower()
+                if low in ("gần đây", "recent", "tìm kiếm gần đây", "recent searches"):
+                    in_recent = True
+                    continue
+                if not in_recent:
+                    continue
+                if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low:
+                    continue
+                if any(k in low for k in stop_kws):
+                    hit_stop = True
+                    break
+                if val not in seen_m:
+                    seen_m.add(val)
+                    lines.append(f"{ts} | maps | {val}")
+                    added += 1
+        if hit_stop or (scroll_idx > 0 and added == 0):
+            break
+        android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 320", 10)
+        time.sleep(1.0)
+    # Quay lại màn hình chính Maps để kiểm tra thêm tab "Bạn" / "Đã lưu" (You / Saved)
+    android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+    time.sleep(1.0)
+    xml_home = _dump_ui_xml(serial)
+    saved_pt = _find_node_center(xml_home, ("đã lưu", "saved", "bạn", "you"), y_min=int(h * 0.80))
+    if saved_pt:
+        android_svc.adb_shell(serial, f"input tap {saved_pt[0]} {saved_pt[1]}", 10)
+        time.sleep(1.8)
+        for _ in range(2):
+            x_sav = _dump_ui_xml(serial)
+            added_s = 0
+            for _, val in _extract_lines(x_sav):
+                tag = f"[Đã lưu] {val}"
+                if tag not in seen_m and val not in seen_m:
+                    seen_m.add(tag)
+                    lines.append(f"{ts} | maps | {tag}")
+                    added_s += 1
+            if added_s == 0:
+                break
+            android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 320", 10)
+            time.sleep(1.0)
+    if not lines:
+        sample = [v for _, v in _extract_lines(x_now)][:12]
+        print(f"[screen_agent] maps 0 lines (pt={pt}) sample={sample}")
+    return lines
+
+
 def _run_opus_app_agent(
     serial: str, w: int, h: int, app_name: str, pkg: str,
     goal: str, max_steps: int = 8, start_uri: str | None = None,
@@ -1139,7 +1265,7 @@ def _run_opus_app_agent(
 
     for step_no in range(1, max_steps + 1):
         xml_text = xml0 if step_no == 1 else _dump_ui_xml(serial)
-        if step_no > 1 and _looks_like_login(_current_focus(serial), xml_text):
+        if step_no > 1 and app_name not in _NAV_LOCAL_APPS and _looks_like_login(_current_focus(serial), xml_text):
             break
         img_b64 = _screencap_b64(serial)
         clickables = _clickable_summary(xml_text)
@@ -1220,14 +1346,32 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
     nav_apps = [
         ("chrome", "com.android.chrome", 10, "chrome://history",
          "Read Chrome browsing history and scroll down."),
+        ("chrome_bookmarks", "com.android.chrome", 6, "chrome://bookmarks",
+         "Read Chrome saved bookmarks and scroll down."),
         ("heytap_browser", "com.heytap.browser", 10, None,
          "Dismiss prompts if any, open History / Bookmarks / Recent searches and scroll."),
+        ("opera", "com.opera.browser", 8, None,
+         "Dismiss prompts if any, open History / Bookmarks / Speed Dial and scroll."),
+        ("coccoc", "com.coccoc.trinhduyet", 8, None,
+         "Dismiss prompts if any, open History / Bookmarks and scroll."),
+        ("sbrowser", "com.sec.android.app.sbrowser", 8, None,
+         "Dismiss prompts if any, open History / Bookmarks and scroll."),
         ("maps", "com.google.android.apps.maps", 12, None,
-         "Dismiss sign-in/location prompt if shown, tap the text search bar at top (not voice mic) to view all recent searched addresses/places, scroll down, and if visible tap 'Bạn'/'Đã lưu' ('You'/'Saved') to capture saved places."),
+         "Dismiss sign-in/location prompt if shown, tap the text search bar at top (not voice mic) to view all recent searched addresses/places, scroll down, and tap 'Bạn'/'Đã lưu'."),
         ("google", "com.google.android.googlequicksearchbox", 10, None,
          "Tap the text search bar (not voice mic) to view recent searches."),
         ("youtube", "com.google.android.youtube", 10, None,
          "Open You / Library -> History or text search bar (not voice mic) and scroll."),
+        ("keep", "com.google.android.keep", 8, None,
+         "Dismiss prompts if any, read all visible notes and scroll down."),
+        ("oppo_notes", "com.coloros.note", 8, None,
+         "Dismiss prompts if any, read all visible notes and scroll down."),
+        ("heytap_notes", "com.heytap.notes", 8, None,
+         "Dismiss prompts if any, read all visible notes and scroll down."),
+        ("samsung_notes", "com.samsung.android.app.notes", 8, None,
+         "Dismiss prompts if any, read all visible notes and scroll down."),
+        ("miui_notes", "com.miui.notes", 8, None,
+         "Dismiss prompts if any, read all visible notes and scroll down."),
     ]
 
     vision_pool = ThreadPoolExecutor(max_workers=32)
@@ -1263,36 +1407,7 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
                 _serial_states.setdefault(serial, {})[bkey] = "running"
                 _state["app_states"][bkey] = "running"
             if name == "maps":
-                android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
-                _launch_app(serial, pkg)
-                time.sleep(2.0)
-                xml_m = _dump_ui_xml(serial)
-                if not _quick_check_logged_in(serial, name, _current_focus(serial), xml_m):
-                    lines = None
-                else:
-                    lines, seen_m = [], set()
-                    pt = _find_node_center(xml_m, ("tìm kiếm ở đây", "search here", "tìm kiếm"))
-                    tx, ty = pt if pt else (int(w * 0.42), int(h * 0.075))
-                    android_svc.adb_shell(serial, f"input tap {tx} {ty}", 10)
-                    time.sleep(1.3)
-                    x_now = _dump_ui_xml(serial)
-                    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    in_recent = False
-                    stop_kws = ("gần tôi", "near me", "nhà hàng", "khách sạn", "trạm xăng", "nhật ký hiện không được lưu", "share current location", "la bàn", "khám phá")
-                    for _, val in _extract_lines(x_now):
-                        low = val.strip().lower()
-                        if low in ("gần đây", "recent", "tìm kiếm gần đây", "recent searches"):
-                            in_recent = True
-                            continue
-                        if not in_recent:
-                            continue
-                        if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low:
-                            continue
-                        if any(k in low for k in stop_kws):
-                            break
-                        if val not in seen_m:
-                            seen_m.add(val)
-                            lines.append(f"{ts} | maps | {val}")
+                lines = _crawl_google_maps(serial, pkg, w, h)
             else:
                 lines = _run_opus_app_agent(serial, w, h, name, pkg, goal, max_steps=steps, start_uri=uri)
             if lines is None:

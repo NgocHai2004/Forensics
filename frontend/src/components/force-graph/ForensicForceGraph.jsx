@@ -2,7 +2,6 @@ import './force-graph.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Graph2D from './graph/Graph2D.jsx';
 import DetailPanel, { Avatar, RelationPanel } from './components/DetailPanel.jsx';
-import Timeline from './components/Timeline.jsx';
 import LineSample from './components/LineSample.jsx';
 import {
   assignHierarchy, buildAdjacency, CLUSTER_TYPES, detectCrossLinks, endId, findCoAppearClusters, generateDemo, KINDS,
@@ -31,11 +30,12 @@ async function fetchLabGraph(days = 30) {
 }
 
 /** Nguồn dữ liệu: ?lab (lab tra SĐT) | ?demo=2000 (giả lập) | ?data=<url API/JSON> | mặc định data/forensic.json (mẫu điều tra thiết bị) */
-async function fetchForensicCase(caseName, lang = 'vi') {
-  const res = await fetch(`/api/graph/forensic?case=${encodeURIComponent(caseName)}&lang=${encodeURIComponent(lang)}`);
+async function fetchForensicCase(caseName, lang = 'vi', deviceName = '') {
+  const dq = deviceName ? `&device=${encodeURIComponent(deviceName)}` : '';
+  const res = await fetch(`/api/graph/forensic?case=${encodeURIComponent(caseName)}&lang=${encodeURIComponent(lang)}${dq}`);
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.detail ?? `Lỗi tải đồ thị (${res.status})`);
-  return { raw: body, name: `Hồ sơ ${caseName}` };
+  return { raw: body, name: caseName === '__all__' ? (lang === 'en' ? 'All system' : 'Toàn hệ thống') : `Hồ sơ ${caseName}` };
 }
 
 const KIND_COLOR = { direct: '#3d8bff', correlated: '#c084fc', inferred: '#ff5c8a' };
@@ -57,7 +57,7 @@ const dayKey = (t) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, theme = 'normal' }) {
+export default function ForensicForceGraph({ caseName, deviceName = '', lang = 'vi', onClose, theme = 'normal' }) {
   const en = lang === 'en';
   const L = (vi, enStr) => (en ? enStr : vi);
   const [dataset, setDataset] = useState(null);
@@ -71,15 +71,12 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
   const [query, setQuery] = useState('');
   const [showLeft, setShowLeft] = useState(false);
   const [showRight, setShowRight] = useState(false);
-  const [showTimeline, setShowTimeline] = useState(false);
   const [now, setNow] = useState(() => new Date());
-  const [showWarnings, setShowWarnings] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [labLoading, setLabLoading] = useState(false);
   const [leftTab, setLeftTab] = useState('filter');
   const [rightTab, setRightTab] = useState('entity');
   const [entityTab, setEntityTab] = useState('info');
-  const [tlMode, setTlMode] = useState('hist');
   const [open, setOpen] = useState({ time: true, conf: true, relDetail: false });
   const graphRef = useRef();
   const fileRef = useRef();
@@ -132,10 +129,10 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
 
   const reloadCase = useCallback(() => {
     if (!caseName) return;
-    fetchForensicCase(caseName, lang)
+    fetchForensicCase(caseName, lang, deviceName)
       .then(({ raw, name }) => applyRaw(raw, name))
       .catch((e) => setError(e.message));
-  }, [caseName, lang, applyRaw]);
+  }, [caseName, deviceName, lang, applyRaw]);
 
   useEffect(() => {
     reloadCase();
@@ -302,22 +299,16 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
     setFilter(EMPTY_FILTER);
   };
 
-  // chọn 1 ngày trên dòng thời gian → lọc ngay theo ngày đó (null = bỏ lọc ngày)
-  const pickDay = (day) => {
-    const next = { ...filter, from: day ?? '', to: day ?? '' };
-    setDraft(next);
-    setFilter(next);
+  // chọn ngày bắt đầu/kết thúc → lọc ngay, không cần bấm Áp dụng
+  const pickDate = (key, value) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    setFilter((f) => ({ ...f, [key]: value }));
   };
 
   const typeEntries = dataset ? Object.entries(dataset.entityTypes).filter(([k]) => counts.types[k]) : [];
   const allTypesOn = draft.types.size === 0;
   const kindEntries = Object.entries(KINDS).filter(([k]) => counts.kinds[k]);
   const allKindsOn = draft.kinds.size === 0;
-
-  const openLeft = (tab) => {
-    setShowLeft(!(showLeft && leftTab === tab));
-    setLeftTab(tab);
-  };
 
   return (
     <div className="fg-root">
@@ -369,14 +360,8 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
             <button className="icon-btn" title={L("Tìm", "Search")}><Icon name="send" size={16} /></button>
           </form>
           <div className="vright">
-            <button className="icon-btn" title={dataset?.warnings.length ? `${dataset.warnings.length} cảnh báo dữ liệu` : 'Không có cảnh báo'} onClick={() => setShowWarnings((v) => !v)}>
-              <Icon name="bell" size={18} />
-              {dataset?.warnings.length > 0 && <i className="badge-dot">{dataset.warnings.length}</i>}
-            </button>
-            <button className={!showLeft && !showTimeline ? 'icon-btn on' : 'icon-btn'} title={L("Toàn cảnh", "Fit graph")} onClick={() => { setShowLeft(false); setShowTimeline(false); graphRef.current?.zoomToFit(); }}><Icon name="graph" size={17} /></button>
-            <button className={showLeft && leftTab === 'filter' ? 'icon-btn on' : 'icon-btn'} title={L("Bộ lọc", "Filters")} onClick={() => openLeft('filter')}><Icon name="filter" size={17} /></button>
-            <button className={showLeft && leftTab === 'cluster' ? 'icon-btn on' : 'icon-btn'} title={L("Phân cụm & liên kết chéo", "Clusters & Cross-Links")} onClick={() => openLeft('cluster')}><Icon name="share" size={17} /></button>
-            <button className={showTimeline ? 'icon-btn on' : 'icon-btn'} title={L("Dòng thời gian", "Timeline")} onClick={() => setShowTimeline((v) => !v)}><Icon name="clock" size={17} /></button>
+            <button className={!showLeft ? 'icon-btn on' : 'icon-btn'} title={L("Toàn cảnh", "Fit graph")} onClick={() => { setShowLeft(false); graphRef.current?.zoomToFit(); }}><Icon name="graph" size={17} /></button>
+            <button className={showLeft ? 'icon-btn on' : 'icon-btn'} title={L("Bộ lọc · Phân cụm", "Filters · Clusters")} onClick={() => setShowLeft((v) => !v)}><Icon name="filter" size={17} /></button>
             <button className={showRight ? 'icon-btn on' : 'icon-btn'} title={L("Chi tiết", "Details")} onClick={() => setShowRight((v) => !v)}><Icon name="user" size={17} /></button>
             <button className="icon-btn" title={L("Nạp lại đồ thị vụ án", "Reload case graph")} onClick={reloadCase}><Icon name="refresh" size={17} /></button>
             <input
@@ -415,22 +400,22 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
           {showLeft && (
             <aside className="panel left">
               <div className="seg-tabs">
-                <button className={leftTab === 'filter' ? 'on' : ''} onClick={() => setLeftTab('filter')}><Icon name="filter" size={16} /> Bộ lọc</button>
-                <button className={leftTab === 'cluster' ? 'on' : ''} onClick={() => setLeftTab('cluster')}><Icon name="share" size={16} /> Phân cụm</button>
+                <button className={leftTab === 'filter' ? 'on' : ''} onClick={() => setLeftTab('filter')}><Icon name="filter" size={16} /> {L("Bộ lọc", "Filters")}</button>
+                <button className={leftTab === 'cluster' ? 'on' : ''} onClick={() => setLeftTab('cluster')}><Icon name="share" size={16} /> {L("Phân cụm", "Clusters")}</button>
                 <button className="close" title={L("Đóng", "Close")} onClick={() => setShowLeft(false)}>×</button>
               </div>
           {dataset && leftTab === 'filter' && (
             <>
               <div className="side-body">
                 <section className="fgroup">
-                  <h3>Loại thực thể ({typeEntries.length})</h3>
+                  <h3>{lang === 'en' ? 'Entity types' : 'Loại thực thể'} ({typeEntries.length})</h3>
                   <label className="check-row">
                     <input
                       type="checkbox"
                       checked={allTypesOn}
                       onChange={() => setDraft((d) => ({ ...d, types: allTypesOn ? new Set(typeEntries.map(([k]) => k)) : new Set() }))}
                     />
-                    <span className="grow">Tất cả</span>
+                    <span className="grow">{lang === 'en' ? 'All' : 'Tất cả'}</span>
                     <span className="count">{dataset.nodes.length}</span>
                   </label>
                   {typeEntries.map(([k, t]) => (
@@ -451,7 +436,7 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
                       checked={allKindsOn}
                       onChange={() => setDraft((d) => ({ ...d, kinds: allKindsOn ? new Set(kindEntries.map(([k]) => k)) : new Set() }))}
                     />
-                    <span className="grow">Tất cả</span>
+                    <span className="grow">{lang === 'en' ? 'All' : 'Tất cả'}</span>
                     <span className="count">{dataset.links.length}</span>
                   </label>
                   {kindEntries.map(([k, t]) => (
@@ -463,7 +448,7 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
                     </label>
                   ))}
                   <button className="collapse" onClick={() => setOpen((o) => ({ ...o, relDetail: !o.relDetail }))}>
-                    <Icon name={open.relDetail ? 'chevronDown' : 'chevronRight'} size={14} /> Chi tiết theo loại ({Object.keys(counts.rels).length})
+                    <Icon name={open.relDetail ? 'chevronDown' : 'chevronRight'} size={14} /> {lang === 'en' ? 'Details by type' : 'Chi tiết theo loại'} ({Object.keys(counts.rels).length})
                   </button>
                   {open.relDetail &&
                     Object.entries(dataset.relationTypes)
@@ -480,20 +465,19 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
 
                 <section className="fgroup">
                   <button className="collapse head" onClick={() => setOpen((o) => ({ ...o, time: !o.time }))}>
-                    <Icon name={open.time ? 'chevronDown' : 'chevronRight'} size={14} /> Thời gian
+                    <Icon name={open.time ? 'chevronDown' : 'chevronRight'} size={14} /> {L("Thời gian", "Time range")}
                   </button>
                   {open.time && (
                     <div className="date-range">
-                      <input type="date" value={draft.from} min={dataset.range?.[0]} max={draft.to || dataset.range?.[1]} onChange={(e) => setDraft((d) => ({ ...d, from: e.target.value }))} />
-                      <span>–</span>
-                      <input type="date" value={draft.to} min={draft.from || dataset.range?.[0]} max={dataset.range?.[1]} onChange={(e) => setDraft((d) => ({ ...d, to: e.target.value }))} />
+                      <label>{L("Từ ngày", "From")}<input type="date" value={draft.from} min={dataset.range?.[0]} max={draft.to || dataset.range?.[1]} onChange={(e) => pickDate('from', e.target.value)} /></label>
+                      <label>{L("Đến ngày", "To")}<input type="date" value={draft.to} min={draft.from || dataset.range?.[0]} max={dataset.range?.[1]} onChange={(e) => pickDate('to', e.target.value)} /></label>
                     </div>
                   )}
                 </section>
 
                 <section className="fgroup">
                   <button className="collapse head" onClick={() => setOpen((o) => ({ ...o, conf: !o.conf }))}>
-                    <Icon name={open.conf ? 'chevronDown' : 'chevronRight'} size={14} /> Độ tin cậy
+                    <Icon name={open.conf ? 'chevronDown' : 'chevronRight'} size={14} /> {lang === 'en' ? 'Confidence' : 'Độ tin cậy'}
                     <span className="hint" title="Ẩn các quan hệ có độ tin cậy thấp hơn ngưỡng (quan hệ không ghi độ tin cậy được coi là chắc chắn)"><Icon name="info" size={14} /></span>
                   </button>
                   {open.conf && (
@@ -526,7 +510,7 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
                       <Avatar node={n} size={26} />
                       <span className="grow two">
                         {n.name}
-                        <small className="muted">{n.subtitle ?? `${n.degree} liên kết`}</small>
+                        <small className="muted">{n.subtitle ?? `${n.degree} ${lang === 'en' ? 'links' : 'liên kết'}`}</small>
                       </span>
                     </li>
                   ))}
@@ -581,7 +565,6 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
                   setFocusDepth((d) => Math.min(3, d + 1));
                   setTimeout(() => graphRef.current?.zoomToFit(), 600);
                 }}
-                onTimeline={() => { setTlMode('detail'); setShowTimeline(true); }}
               />
             ) : (
               <p className="muted pad">{L("Chọn một đối tượng trên đồ thị để xem chi tiết.", "Select a node on the graph to view details.")}</p>
@@ -599,39 +582,6 @@ export default function ForensicForceGraph({ caseName, lang = 'vi', onClose, the
             </aside>
           )}
 
-          {showTimeline && dataset && (
-            <div className="tl-drawer">
-              <Timeline
-              lang={lang}
-              links={graphData.links}
-              allLinks={dataset.links}
-              relationTypes={dataset.relationTypes}
-              nodesById={dataset.nodesById}
-              selectedId={selectedId}
-              onSelect={selectAndFocus}
-              mode={tlMode}
-              onMode={setTlMode}
-              day={filter.from && filter.from === filter.to ? filter.from : null}
-              range={dataset.range}
-              onPickDay={pickDay}
-              />
-            </div>
-          )}
-
-            {showWarnings && (
-              <div className="pop warn-pop">
-                <div className="pop-title">{L("Cảnh báo dữ liệu", "Data Warnings")}</div>
-                {dataset?.warnings.length ? (
-                  <ul>
-                    {dataset.warnings.slice(0, 50).map((w, i) => (
-                      <li key={i}>{w}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted small">{L("Không có cảnh báo.", "No warnings.")}</p>
-                )}
-              </div>
-            )}
             {error && (
               <div className="pop error-pop">
                 {error}

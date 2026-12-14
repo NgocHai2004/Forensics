@@ -63,7 +63,7 @@ export default function Settings() {
       </form>
       {!!users?.length && (
         <>
-          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-muted">Tài khoản đã đăng ký ({users.length})</h3>
+          <h3 className="mb-2 mt-5 text-xs font-semibold text-muted">Tài khoản đã đăng ký ({users.length})</h3>
           <ul className="divide-y divide-line text-sm">
             {users.map(u => (
               <li key={u.username} className="flex items-center justify-between py-2">

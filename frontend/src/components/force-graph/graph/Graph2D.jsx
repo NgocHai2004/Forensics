@@ -192,7 +192,7 @@ const Graph2D = forwardRef(function Graph2D(
 
   const maxDegree = useMemo(() => Math.max(1, ...graphData.nodes.map((n) => n.degree ?? 0)), [graphData.nodes]);
   // bán kính lõi: nhiều quan hệ → cầu to; căn bậc hai để node trung tâm không quá khổng lồ
-  const radius = useCallback((n) => (n.isHead ? 36 : n.type === 'device' && n.level === 1 ? 24 : (n.level ?? 2) <= 2 ? 11 + 4 * Math.sqrt((n.degree ?? 0) / maxDegree) : 6 + 3 * Math.sqrt((n.degree ?? 0) / maxDegree)), [maxDegree]);
+  const radius = useCallback((n) => (n.isHead ? 36 : n.type === 'subject' ? 26 : n.type === 'device' ? 22 : (n.level ?? 2) <= 3 ? 11 + 4 * Math.sqrt((n.degree ?? 0) / maxDegree) : 6 + 3 * Math.sqrt((n.degree ?? 0) / maxDegree)), [maxDegree]);
 
   // ---------- lực mô phỏng: chủ thể ghim ở giữa, các node toả ra xung quanh ----------
   useEffect(() => {

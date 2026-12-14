@@ -508,10 +508,12 @@ def _export_locations(dest: Path, out: Path) -> int:
     seen_locs: set[str] = set()
     for loc_src in (dest / "_aqf/location.txt", dest / "_aqf/dumpsys.txt"):
         if loc_src.is_file():
-            for m in re.finditer(r"Location\[(\w+)\s+([-+]?\d+\.\d+),([-+]?\d+\.\d+)\b", loc_src.read_text(errors="replace")):
-                line = f"Gần nhất | {m[2]}, {m[3]} | Android ({m[1]}) | {loc_src.name}"
-                if f"{m[2]},{m[3]}" not in seen_locs:
-                    seen_locs.add(f"{m[2]},{m[3]}")
+            # máy để ngôn ngữ Việt ghi "Location[network 20,984011,105,741490 ..." (dấu phẩy thập phân)
+            for m in re.finditer(r"Location\[(\w+)\s+([-+]?\d+[.,]\d+),([-+]?\d+[.,]\d+)\b", loc_src.read_text(errors="replace")):
+                lat, lon = m[2].replace(",", "."), m[3].replace(",", ".")
+                line = f"Gần nhất | {lat}, {lon} | Android ({m[1]}) | {loc_src.name}"
+                if f"{lat},{lon}" not in seen_locs:
+                    seen_locs.add(f"{lat},{lon}")
                     locs.append(line)
     mi = dest / "_aqf/media_images.txt"
     if mi.is_file():

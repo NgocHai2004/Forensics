@@ -116,7 +116,7 @@ def _src(path: str) -> str:
 def _scan_files(collection, device, store, cloud, q, date_from, date_to, src=None, gps=False):
     if store and store not in STORE_KEYS:
         raise HTTPException(400, "store không hợp lệ")
-    w, a = ["collection = %s"], [collection]
+    w, a = (["1=1"], []) if collection == "__all__" else (["collection = %s"], [collection])
     for cond, v in (
         ("device = %s", device),
         ("substr(COALESCE(taken_at, mtime), 1, 10) >= %s", date_from),
@@ -162,11 +162,24 @@ def files(
     q: str | None = None,
     collection: str | None = None,
     device: str | None = None,
+    path: str | None = None,
+    app: str | None = None,
     page: int = Query(1, ge=1),
     limit: int = Query(60, ge=1, le=200),
 ):
+    if app:
+        from .devices import APP_SQL
+        if app not in APP_SQL or not collection:
+            raise HTTPException(400, "app/collection không hợp lệ")
+        where = ("1=1" if collection == "__all__" else "collection=%s") + (" AND device=%s" if device else "") + f" AND ({APP_SQL[app]})"
+        args = ([collection] if collection != "__all__" else []) + ([device] if device else [])
+        with get_conn() as c:
+            total = c.execute(f"SELECT COUNT(*) AS n FROM files WHERE {where}", args).fetchone()["n"]
+            rows = c.execute(f"SELECT * FROM files WHERE {where} ORDER BY COALESCE(taken_at, mtime) DESC LIMIT %s OFFSET %s",
+                             [*args, limit, (page - 1) * limit]).fetchall()
+        return {"items": [with_urls(dict(x)) for x in rows], "total": total, "page": page, "limit": limit}
     with get_conn() as c:
-        r = indexer.list_files(c, kind, q, page, limit, collection, device)
+        r = indexer.list_files(c, kind, q, page, limit, None if collection == "__all__" else collection, device, path)
     r["items"] = [with_urls(f) for f in r["items"]]
     return r
 
@@ -175,10 +188,17 @@ def files(
 def files_stats(collection: str, device: str | None = None, cloud: bool = False):
     by = {k: {"n": 0, "size": 0} for k in STORE_KEYS}
     with get_conn() as c:
-        rows = c.execute(
-            _STORE_SQL.format(dev="AND device = %s" if device else "", cloud=_CLOUD_SQL if cloud else ""),
-            [collection] + ([device] if device else []),
-        ).fetchall()
+        if collection == "__all__":
+            q_sql = _STORE_SQL.replace("WHERE collection = %s", "WHERE 1=1")
+            rows = c.execute(
+                q_sql.format(dev="AND device = %s" if device else "", cloud=_CLOUD_SQL if cloud else ""),
+                [device] if device else [],
+            ).fetchall()
+        else:
+            rows = c.execute(
+                _STORE_SQL.format(dev="AND device = %s" if device else "", cloud=_CLOUD_SQL if cloud else ""),
+                [collection] + ([device] if device else []),
+            ).fetchall()
     for r in rows:
         k = r["k"]
         by[k if k in by else "other"] = {"n": r["n"], "size": r["size"]}
@@ -204,8 +224,8 @@ def files_objects(
 def api_locations(collection: str, device: str = ""):
     pts = []
     with get_conn() as c:
-        sql = "SELECT path, name, lat, lon, mtime, taken_at, device FROM files WHERE collection = %s AND lat IS NOT NULL AND lon IS NOT NULL"
-        args: list = [collection]
+        sql = "SELECT path, name, lat, lon, mtime, taken_at, device FROM files WHERE " + ("1=1" if collection == "__all__" else "collection = %s") + " AND lat IS NOT NULL AND lon IS NOT NULL"
+        args: list = [] if collection == "__all__" else [collection]
         if device:
             sql += " AND device = %s"
             args.append(device)
@@ -221,8 +241,11 @@ def api_locations(collection: str, device: str = ""):
                 "path": row["path"],
             })
     exif_paths = {p["path"] for p in pts}
-    base = UPLOADS / collection
-    dev_dirs = [base / device] if device else [d for d in base.iterdir() if d.is_dir()] if base.is_dir() else []
+    if collection == "__all__":
+        dev_dirs = [p for cdir in (UPLOADS.iterdir() if UPLOADS.is_dir() else []) if cdir.is_dir() for p in cdir.iterdir() if p.is_dir() and (not device or p.name == device)]
+    else:
+        base = UPLOADS / collection
+        dev_dirs = [base / device] if device else [d for d in base.iterdir() if d.is_dir()] if base.is_dir() else []
     for dd in dev_dirs:
         rec = dd / "_records"
         if rec.is_dir():
@@ -266,13 +289,32 @@ def api_locations(collection: str, device: str = ""):
                             "detail": f"{parts[1]} -> {parts[2]}" if len(parts) >= 3 else cf.name,
                             "path": str(cf),
                         })
+        for mdir in (dd / "_records", dd / "_aqf/screen"):
+            if not mdir.is_dir():
+                continue
+            for mf in sorted(mdir.glob("man_hinh_maps*.txt")):
+                for ts, place in _maps_search_entries(mf.read_text(encoding="utf-8", errors="replace")):
+                    coords = _forward_geocode(place)
+                    if coords:
+                        pts.append({
+                            "time": ts,
+                            "lat": coords[0],
+                            "lon": coords[1],
+                            "source": "Google Maps",
+                            "detail": place,
+                            "path": str(mf),
+                        })
+                break
+            else:
+                continue
+            break
     pts.sort(key=lambda x: x["time"], reverse=True)
     return {"points": pts[:8000]}
 
 
 @router.get("/api/files/apps")
 def files_apps(collection: str, device: str | None = None, cloud: bool = False):
-    w, a = "collection = %s", [collection]
+    w, a = ("1=1", []) if collection == "__all__" else ("collection = %s", [collection])
     if device:
         w, a = w + " AND device = %s", a + [device]
     out: dict[str, dict] = {}
@@ -527,6 +569,59 @@ def _fetch_nominatim(lat: float, lon: float) -> tuple[str, str]:
     return str(loc1).strip(), str(loc2).strip()
 
 
+def _forward_geocode(query: str) -> tuple[float, float] | None:
+    import urllib.request
+    key = "fwd:" + query.strip().lower()
+    cache = _load_geo_cache()
+    if key in cache:
+        val = cache[key]
+        return (float(val[0]), float(val[1])) if isinstance(val, list) and len(val) >= 2 else None
+    res: tuple[float, float] | None = None
+    try:
+        url = (
+            "https://nominatim.openstreetmap.org/search?q="
+            + quote(query.strip())
+            + "&format=jsonv2&limit=1&countrycodes=vn&accept-language=vi"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "MobileForensic/1.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            arr = json.loads(resp.read().decode("utf-8"))
+        if arr and isinstance(arr, list):
+            lat, lon = float(arr[0]["lat"]), float(arr[0]["lon"])
+            if -90 <= lat <= 90 and -180 <= lon <= 180:
+                res = (lat, lon)
+    except Exception:
+        res = None
+    try:
+        with _geo_lock:
+            cache[key] = [res[0], res[1]] if res else []
+            _GEO_CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+    time.sleep(1.0)
+    return res
+
+
+def _maps_search_entries(text: str) -> list[tuple[str, str]]:
+    """Tách (time, place) từ man_hinh_maps*.txt; bỏ tên ngắn trùng nếu ngay sau có dòng 'tên ngắn, ...'."""
+    raw: list[tuple[str, str]] = []
+    for line in (text or "").splitlines()[1:]:
+        parts = [x.strip() for x in line.split("|", 2)]
+        if len(parts) >= 3 and parts[2]:
+            raw.append((parts[0], parts[2]))
+    out: list[tuple[str, str]] = []
+    seen_q: set[str] = set()
+    for i, (ts, place) in enumerate(raw):
+        low = place.lower()
+        if i + 1 < len(raw) and raw[i + 1][1].lower().startswith(low + ","):
+            continue
+        if low in seen_q:
+            continue
+        seen_q.add(low)
+        out.append((ts, place))
+    return out
+
+
 def _warm_geo_cells(cells: list[tuple[str, float, float]]) -> None:
     cache = _load_geo_cache()
     changed = False
@@ -562,9 +657,25 @@ def _ios_photo_thumb(col: str, device: str | None, rel: str) -> str:
     return ""
 
 
+_maploc_cache: dict[tuple, tuple] = {}  # (vụ, thiết bị) -> (chữ ký tệp, kết quả)
+
+
 @router.get("/api/map/locations")
 def list_locations(case: str, device: str | None = None):
     col = clean_name(case)
+    # Quét toàn bộ chat (Zalo ~200k dòng) mất ~2 phút: chỉ tính lại khi tệp của vụ thay đổi.
+    with get_conn() as c:
+        sg = c.execute("SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx, MAX(indexed_at) AS ix FROM files" + ("" if col == "__all__" else " WHERE collection=%s"), () if col == "__all__" else (col,)).fetchone()
+    sig = (sg["n"], sg["mx"], str(sg["ix"]))
+    hit = _maploc_cache.get((col, device))
+    if hit and hit[0] == sig:
+        return hit[1]
+    out = _list_locations(col, device)
+    _maploc_cache[(col, device)] = (sig, out)
+    return out
+
+
+def _list_locations(col: str, device: str | None) -> dict:
     items: list[dict] = []
     seen: set[tuple] = set()
     devs: set[str] = set()
@@ -573,9 +684,9 @@ def list_locations(case: str, device: str | None = None):
     with get_conn() as c:
         sql_media = (
             "SELECT id, device, name, kind, mtime, lat, lon, thumb FROM files "
-            "WHERE collection = %s AND lat IS NOT NULL AND lon IS NOT NULL"
+            "WHERE " + ("1=1" if col == "__all__" else "collection = %s") + " AND lat IS NOT NULL AND lon IS NOT NULL"
         )
-        params: list = [col]
+        params: list = [] if col == "__all__" else [col]
         if device:
             sql_media += " AND device = %s"
             params.append(device)
@@ -646,6 +757,39 @@ def list_locations(case: str, device: str | None = None):
                     "thumb": _ios_photo_thumb(col, dev, pts[-1]) if name.startswith("vi_tri_anh_ios") else None,
                     # điểm GPS của ảnh: mở đúng tệp ảnh (tệp gốc, không có thì ảnh thu nhỏ iCloud), không mở bảng vị trí
                     "url": (t.replace("/api/fileref?p=", "/api/fileref?p=").replace("&thumb=1", "") if (t := _ios_photo_thumb(col, dev, pts[-1])) else f"/file/{fid}") if name.startswith("vi_tri_anh_ios") else f"/file/{fid}",
+                })
+
+        sql_maps = (
+            "SELECT id, device, name, path, text_content FROM files "
+            "WHERE " + ("1=1" if col == "__all__" else "collection = %s") + " AND name LIKE 'man_hinh_maps%%' AND text_content IS NOT NULL"
+        )
+        m_params: list = [] if col == "__all__" else [col]
+        if device:
+            sql_maps += " AND device = %s"
+            m_params.append(device)
+        for r in c.execute(sql_maps, m_params):
+            fid, dev, fname, fpath, txt = r["id"], r["device"], r["name"], r["path"], r["text_content"]
+            d_lbl = dev or "Chưa phân thiết bị"
+            for ts, place in _maps_search_entries(txt):
+                coords = _forward_geocode(place)
+                if not coords:
+                    continue
+                lat, lon = coords
+                k = (d_lbl, round(lat, 4), round(lon, 4), place.lower())
+                if k in seen:
+                    continue
+                seen.add(k)
+                devs.add(d_lbl)
+                items.append({
+                    "id": fid,
+                    "device": d_lbl,
+                    "lat": lat,
+                    "lon": lon,
+                    "time": ts,
+                    "source": "Google Maps",
+                    "detail": place[:140],
+                    "thumb": None,
+                    "url": f"/file/{fid}",
                 })
 
     cache = _load_geo_cache()

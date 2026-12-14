@@ -814,7 +814,7 @@ def search(conn, keywords, limit=40):
     return [dict(r) for r in rows]
 
 
-def list_files(conn, kind, q, page, limit, collection=None, device=None):
+def list_files(conn, kind, q, page, limit, collection=None, device=None, path=None):
     if q:
         items = [
             r for r in search(conn, [q], 1000)
@@ -824,7 +824,8 @@ def list_files(conn, kind, q, page, limit, collection=None, device=None):
         ]
         total, items = len(items), items[(page - 1) * limit:page * limit]
     else:
-        conds = [(c, v) for c, v in (("kind=%s", kind), ("collection=%s", collection), ("device=%s", device)) if v]
+        conds = [(c, v) for c, v in (("kind=%s", kind), ("collection=%s", collection), ("device=%s", device),
+                                     ("path LIKE %s", path and f"%{path}%")) if v]
         where = "WHERE " + " AND ".join(c for c, _ in conds) if conds else ""
         args = [v for _, v in conds]
         total = conn.execute(f"SELECT COUNT(*) AS n FROM files {where}", args).fetchone()["n"]

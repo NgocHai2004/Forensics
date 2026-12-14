@@ -34,7 +34,7 @@ const COLORS: Record<string, string> = {
   apk: '#6366F1',
 }
 
-export function AppCountGrid({ counts, theme = 'dark', lang = 'vi', layout = 'grid', onlyActive = false }: { counts?: Record<string, number>; theme?: string; lang?: string; layout?: 'grid' | 'row'; onlyActive?: boolean }) {
+export function AppCountGrid({ counts, lang = 'vi', layout = 'grid', onlyActive = false, onPick, picked, tiles = false, hide = [] }: { counts?: Record<string, number>; theme?: string; lang?: string; layout?: 'grid' | 'row'; onlyActive?: boolean; onPick?: (key: string, label: string) => void; picked?: string; tiles?: boolean; hide?: string[] }) {
   const uid = useId().replace(/:/g, '')
   const [hov, setHov] = useState<string | null>(null)
   const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
@@ -394,9 +394,36 @@ export function AppCountGrid({ counts, theme = 'dark', lang = 'vi', layout = 'gr
     },
   ]
   // onlyActive: Ä‘Ãºng 3 hÃ ng cao cá»‘ Ä‘á»‹nh (nhiá»u app thÃ¬ hiá»‡n 18 + "+N", khÃ´ng app thÃ¬ dÃ²ng chá»¯) -> tháº» khÃ´ng Ä‘á»•i chiá»u cao
+  if (tiles) {
+    // dòng gọn cùng kiểu cột Danh mục: icon app 16px, tên, số đếm mono bên phải
+    const shown = items.filter(p => (counts?.[p.key] ?? 0) > 0 && !hide.includes(p.key))
+    return (
+      <>
+        {shown.length > 0 && <div className="px-2 pb-1 pt-4 text-xs font-medium text-slate-500">{L('Ứng dụng', 'Apps')}</div>}
+        {shown.map(p => {
+          const cnt = counts?.[p.key] ?? 0
+          const on = picked === p.key
+          return (
+            <button
+              key={p.key}
+              type="button"
+              title={`${p.label}: ${cnt.toLocaleString('vi')}`}
+              onClick={() => onPick?.(p.key, p.label)}
+              aria-current={on ? 'true' : undefined}
+              className={`flex h-8 w-full items-center gap-2.5 rounded-lg px-2 text-left text-sm transition-colors cursor-pointer ${on ? 'bg-[#eceff4] font-medium text-[#111827] shadow-[inset_0_0_0_1px_rgb(17_24_39/0.08)]' : 'text-slate-700 hover:bg-slate-50'}`}
+            >
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{p.icon}</span>
+              <span className="min-w-0 flex-1 truncate">{p.label}</span>
+              <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{cnt.toLocaleString('vi')}</span>
+            </button>
+          )
+        })}
+      </>
+    )
+  }
   const MAX = 18
   const active = onlyActive ? items.filter(p => (counts?.[p.key] ?? 0) > 0) : items
-  const visible = onlyActive ? active.slice(0, MAX) : items
+  const visible = onlyActive ? (onPick ? active : active.slice(0, MAX)) : items
   const more = active.length - visible.length
   const total = active.reduce((n, p) => n + (counts?.[p.key] ?? 0), 0)
   const pct = (c: number) => (total ? (c * 100) / total : 0)
@@ -425,7 +452,7 @@ export function AppCountGrid({ counts, theme = 'dark', lang = 'vi', layout = 'gr
       </div>
       {h && (
         <div
-          className="pointer-events-none absolute bottom-full z-50 mb-1.5 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] font-medium text-white shadow-lg"
+          className="pointer-events-none absolute bottom-full z-50 mb-1.5 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-black/90 px-2 py-1 text-xs font-medium text-white shadow-lg"
           style={{ left: `${Math.min(80, Math.max(20, h.start + h.w / 2))}%` }}
         >
           <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: COLORS[h.p.key] ?? '#94a3b8' }} />
@@ -439,7 +466,7 @@ export function AppCountGrid({ counts, theme = 'dark', lang = 'vi', layout = 'gr
     return (
       <div className="flex flex-col gap-1.5">
         {bar}
-      <div className="flex h-7 items-center border-t border-current/10 pt-2 text-[10.5px] opacity-45">
+      <div className="flex h-7 items-center border-t border-current/10 pt-2 text-xs opacity-45">
         {L('Chưa có dữ liệu ứng dụng', 'No app data')}
       </div>
       </div>
@@ -449,7 +476,7 @@ export function AppCountGrid({ counts, theme = 'dark', lang = 'vi', layout = 'gr
     <div
       className={
         onlyActive || layout === 'row'
-          ? `flex items-center gap-2 border-t border-current/10 pt-2 ${onlyActive ? 'h-7 flex-nowrap overflow-hidden' : 'flex-wrap'}`
+          ? `flex items-center gap-2 border-t border-current/10 pt-2 ${onlyActive && !onPick ? 'flex-wrap gap-y-1.5' : 'flex-wrap gap-y-2.5'}`
           : 'grid gap-x-1 gap-y-1.5 justify-items-center border-t border-current/10 pt-2'
       }
       style={onlyActive || layout === 'row' ? undefined : { gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}
@@ -461,22 +488,19 @@ export function AppCountGrid({ counts, theme = 'dark', lang = 'vi', layout = 'gr
           <span
             key={p.key}
             title={`${p.label}: ${cnt.toLocaleString('vi')}${onlyActive ? ` (${pct(cnt).toFixed(1)}%)` : ''}`}
-            className={`relative inline-flex h-4 w-4 items-center justify-center rounded transition-transform duration-150 hover:scale-125 ${
+            {...(onPick ? { role: 'button', tabIndex: 0, onClick: () => onPick(p.key, p.label), onKeyDown: (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(p.key, p.label) } } } : {})}
+            className={`inline-flex shrink-0 items-center gap-1 rounded ${onPick ? 'cursor-pointer' : ''} ${picked === p.key ? 'ring-2 ring-[#0284c7] ring-offset-1' : ''} ${
               cnt === 0 ? 'opacity-40 grayscale-[40%]' : ''
             }`}
           >
             <span className="flex h-4 w-4 items-center justify-center [&>svg]:h-4 [&>svg]:w-4">{p.icon}</span>
-            {cnt > 0 && (
-              <span className={`absolute -top-1 -right-1.5 min-w-[12px] h-[12px] px-0.5 rounded-full bg-[#ef4444] text-white text-[7.5px] font-bold leading-[12px] text-center shadow-xs ring-1 tabular-nums ${theme === 'dark' ? 'ring-[#061836]' : 'ring-white'}`}>
-                {fmt}
-              </span>
-            )}
+            {cnt > 0 && <span className="font-mono text-xs tabular-nums text-slate-500">{fmt}</span>}
           </span>
         )
       })}
       {more > 0 && (
         <span title={active.slice(MAX).map(p => `${p.label}: ${(counts?.[p.key] ?? 0).toLocaleString('vi')}`).join(', ')}
-          className="shrink-0 rounded px-1 text-[10px] font-semibold opacity-70">+{more}</span>
+          className="shrink-0 rounded px-1 text-xs font-semibold opacity-70">+{more}</span>
       )}
     </div>
   )

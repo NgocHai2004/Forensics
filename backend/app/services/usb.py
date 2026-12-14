@@ -65,6 +65,30 @@ def blk_size(b: Path) -> int:
         return 0
 
 
+
+_disk_used_cache: dict[tuple[str, int], int] = {}
+_disk_used_busy: set[tuple[str, int]] = set()
+
+
+def _cached_disk_used(block_name: str | None, size: int) -> int | None:
+    if not block_name or not size:
+        return None
+    key = (block_name, size)
+    if key in _disk_used_cache:
+        return _disk_used_cache[key]
+    if key not in _disk_used_busy:
+        _disk_used_busy.add(key)
+        def _run():
+            try:
+                _disk_used_cache[key] = disk_used(f"/dev/{block_name}", size)
+            except Exception:
+                pass
+            finally:
+                _disk_used_busy.discard(key)
+        threading.Thread(target=_run, daemon=True).start()
+    return None
+
+
 def usb_disk_items(d: Path, name: str, serial: str, usb_id: str) -> list:
     """Ổ khối của thiết bị USB lưu trữ: USB/ổ cứng 1 mục; đầu đọc thẻ mỗi khe có thẻ 1 mục (khe trống bỏ qua)."""
     real = str(d.resolve()) + "/"
@@ -85,7 +109,7 @@ def usb_disk_items(d: Path, name: str, serial: str, usb_id: str) -> list:
         label = (f"Thẻ nhớ {gb}" if size else "Đầu đọc thẻ (trống)") + slot if card else f"{name} {gb}".strip()
         out.append({"type": "hdd", "name": label[:60], "model": name[:60] or None,
                     "serial": f"{serial or usb_id}:L{lun}" + (f":{sig}" if sig else ""), "usb_id": usb_id,
-                    "ios": False, "adb": None, "block": b.name if b else None, "size": size})
+                    "ios": False, "adb": None, "block": b.name if b else None, "size": size, "used": _cached_disk_used(b.name if b else None, size)})
     return out
 
 
@@ -99,7 +123,7 @@ def mmc_items() -> list:
         cid = usb_field(b / "device", "serial") or b.name
         out.append({"type": "hdd", "name": f"Thẻ nhớ {usb_field(b / 'device', 'name')} {size / 1e9:.0f} GB".replace("  ", " ")[:60],
                     "model": usb_field(b / "device", "name") or None, "serial": f"mmc:{cid}", "usb_id": None,
-                    "ios": False, "adb": None, "block": b.name, "size": size})
+                    "ios": False, "adb": None, "block": b.name, "size": size, "used": _cached_disk_used(b.name, size)})
     return out
 
 

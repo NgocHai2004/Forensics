@@ -51,6 +51,18 @@ def start_scan(folder, collection, busy_msg: str = "đang index, thử lại sau
     return {"status": "started", "folder": str(folder)}
 
 
+def _event(action: str, case: str, device: str, detail: str = "") -> None:
+    """Sự kiện cho chuông thông báo (giao diện đọc audit_log, nên mọi trang/mọi máy đều thấy)."""
+    try:
+        with get_conn() as c:
+            c.execute(
+                "INSERT INTO audit_log(created_at, action, target, detail) VALUES (%s, %s, %s, %s)",
+                (indexer.now(), action, f"{case}/{device}", detail or ""),
+            )
+    except Exception as e:  # noqa: BLE001
+        print(f"audit {action} lỗi: {e}")
+
+
 def acquire_worker(serial: str, case: str, device: str, dest: Path) -> None:
     """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar + manifest SHA256."""
     st = dev_common.dev_state(case, device)
@@ -111,6 +123,8 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path) -> None:
             error=msg,
             log=f"Thu dở ({msg[:120]}) — đang lập chỉ mục dữ liệu đã kéo…" if has_data else f"Lỗi: {msg[:200]}",
         )
+        if not has_data:  # có dữ liệu thì trích xuất phần đã kéo sẽ báo "thu dở"
+            _event("acq.error", case, device, msg[:200])
         if sess_id is not None:
             with get_conn() as c:
                 c.execute(
@@ -166,11 +180,17 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
                 stage="partial", phase=None, running=False, done=False, error=partial_err,
                 log="Thu dở — đã lập chỉ mục dữ liệu hiện có, có thể xem ngay và tiếp tục thu thập",
             )
+            _event("acq.partial", case, device, (partial_err or "")[:200])
         else:
             st.update(stage="done", phase=None, running=False, done=True, pct=100, log="Đã trích xuất xong; AI phân tích chạy nền")
+            _event("acq.done", case, device)
             ai_wake.set()
+            from . import cds_sync  # trích xuất xong -> tự đồng bộ sang CDS
+            cds_sync.reconcile_now.set()
+            cds_sync.sync_wake.set()
     except Exception as e:  # noqa: BLE001
         st.update(running=False, phase=None, stage="error", error=str(e)[:300], log=f"Lỗi trích xuất: {str(e)[:200]}")
+        _event("acq.error", case, device, str(e)[:200])
 
 
 def acquire_then_extract(serial: str, case: str, device: str, dest: Path) -> None:
