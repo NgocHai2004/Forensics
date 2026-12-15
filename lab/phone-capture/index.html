@@ -139,6 +139,9 @@
   .chat-act { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
   .chat-act .hint { margin: 0; text-align: left; flex: 1; }
   #chatSend { background: var(--accent); border-color: var(--accent); }
+  .tapdot { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; pointer-events: none;
+            background: rgba(59, 130, 246, .55); border: 2px solid #fff; animation: tapdot .7s ease-out forwards; }
+  @keyframes tapdot { to { transform: scale(1.8); opacity: 0; } }
 </style>
 </head>
 <body>
@@ -646,6 +649,13 @@ $('screen').onmouseup = e => {
   const [x, y] = down.p, [x2, y2] = toPx(e, e.target), ms = Math.min(Math.max(Date.now() - down.t, 100), 2000);
   down = null;
   const moved = Math.hypot(x2 - x, y2 - y) > 15;
+  if (!moved) {  // chấm hiện ngay chỗ bấm: máy cần ~0,6 s mới chạm xong, chấm cho biết đã nhận
+    const dot = el('span', {className: 'tapdot'});
+    dot.style.left = e.target.offsetLeft + e.offsetX + 'px';
+    dot.style.top = e.target.offsetTop + e.offsetY + 'px';
+    e.target.parentNode.append(dot);
+    setTimeout(() => dot.remove(), 700);
+  }
   post(moved ? '/api/drag' : '/api/tap', moved ? {x, y, x2, y2, ms} : {x, y}).then(refreshLog);
 };
 $('screen').onmouseleave = () => { down = null; };
@@ -710,13 +720,31 @@ async function chatLoop() {
     if (!$('chat').hidden) {
       const j = await fetch('/api/chat/events?since=' + chatSince).then(r => r.ok ? r.json() : null).catch(() => null);
       if (j) {
-        for (const e of j.events) { chatShow(e); chatSince = e.id; }
-        chatBusy(j.busy);
+        for (const e of j.events) { showQ.push({...e}); chatSince = e.id; }
+        chatBusy(j.busy || showQ.length > 0);
       }
     }
     await new Promise(res => setTimeout(res, 300));
   }
 }
+// Chữ về theo từng cụm mỗi lần hỏi (300 ms): xếp hàng rồi hiện dần mỗi khung hình. Tồn nhiều thì hiện nhanh hơn,
+// mở trang có sẵn lịch sử dài thì hiện ngay
+const showQ = [];
+function showTick() {
+  const backlog = showQ.reduce((n, e) => n + (e.kind === 'text' ? e.text.length : 0), 0);
+  let budget = showQ.length > 60 ? Infinity : Math.max(2, Math.ceil(backlog / 30));
+  while (showQ.length && budget > 0) {
+    const e = showQ[0];
+    if (e.kind !== 'text') { chatShow(showQ.shift()); continue; }
+    const part = e.text.slice(0, budget);
+    e.text = e.text.slice(part.length);
+    budget -= part.length;
+    chatShow({...e, text: part});
+    if (!e.text) showQ.shift();
+  }
+  requestAnimationFrame(showTick);
+}
+requestAnimationFrame(showTick);
 let chatOpen = false;
 try { chatOpen = localStorage.getItem('chatOpen') === '1'; } catch {}
 chatToggle(chatOpen);

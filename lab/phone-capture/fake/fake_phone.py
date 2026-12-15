@@ -429,6 +429,9 @@ class WDA(BaseHTTPRequestHandler):
                 home(s)
         elif p.endswith("/wda/tap"):
             tap(s, body["x"] * SCALE, body["y"] * SCALE)
+        elif p.endswith("/actions"):  # W3C actions: chỉ giả lập chạm một ngón (di tới điểm rồi nhấn, nhả)
+            move = body["actions"][0]["actions"][0]
+            tap(s, move["x"] * SCALE, move["y"] * SCALE)
         elif p.endswith("/wda/dragfromtoforduration"):
             swipe(s, *(body[k] * SCALE for k in ("fromX", "fromY", "toX", "toY")))
         else:

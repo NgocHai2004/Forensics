@@ -306,7 +306,11 @@ class IOS:
         return self._size
 
     def tap(self, x, y):
-        self.act("/wda/tap", {"x": x, "y": y})
+        # W3C actions thay /wda/tap: ~0,63 s so với ~1 s mỗi lần bấm (đo 15/12/2026, iPhone XS Max iOS 18.7).
+        # Nhấn 50 ms: đủ ngắn để không thành nhấn giữ
+        self.act("/actions", {"actions": [{"type": "pointer", "id": "f1", "parameters": {"pointerType": "touch"}, "actions": [
+            {"type": "pointerMove", "duration": 0, "x": x, "y": y}, {"type": "pointerDown"},
+            {"type": "pause", "duration": 50}, {"type": "pointerUp"}]}]})
 
     def px(self) -> float:
         """Số pixel ảnh chụp trên mỗi point: ảnh tính bằng pixel, WDA bấm theo point."""
