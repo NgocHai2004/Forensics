@@ -32,6 +32,7 @@ class Chat:
         self.on_tool, self.on_saved = on_tool, on_saved
         self.events: list[dict] = []
         self.busy = False
+        self.turn = 0  # số lượt đã gửi: đồng hồ chờ của lần Dừng chỉ áp cho đúng lượt đó
         self.proc: subprocess.Popen | None = None
         self.ctx: tuple[str, Path] | None = None  # (máy, thư mục phiên) của lần gửi gần nhất
         self.saves: dict[str, str] = {}  # id tool_use -> đường dẫn ảnh đang lưu
@@ -51,6 +52,7 @@ class Chat:
             if self.busy:
                 raise RuntimeError("Claude đang thao tác")
             self.busy = True
+            self.turn += 1
         self.add("user", text=text)
         alive = self.proc is not None and self.proc.poll() is None
         msg = text
@@ -70,11 +72,11 @@ class Chat:
         if not self.busy or self.proc is None:
             return
         self._write({"type": "control_request", "request_id": str(uuid.uuid4()), "request": {"subtype": "interrupt"}})
-        proc = self.proc
+        proc, turn = self.proc, self.turn
 
         def watchdog():
             time.sleep(STOP_WAIT)
-            if self.busy and self.proc is proc:
+            if self.busy and self.proc is proc and self.turn == turn:
                 self._kill()
                 self.add("error", text="Claude không dừng kịp, đã tắt — câu sau bắt đầu cuộc trò chuyện mới")
                 self.busy = False

@@ -381,6 +381,22 @@ def chat():
         time.sleep(0.05)
     else:
         raise AssertionError("stop không kết thúc lượt")
+    # đồng hồ chờ của lần Dừng trước không được tắt lượt kế tiếp
+    import chat as chat_mod
+    wait0, chat_mod.STOP_WAIT = chat_mod.STOP_WAIT, 0.5
+    ok(c.post("/api/chat", json={"dev": dev, "text": "CHẬM"}))
+    ok(c.post("/api/chat/stop", json={"dev": dev}))
+    while c.get("/api/chat/events?since=0").json()["busy"]:
+        time.sleep(0.02)
+    n = len(c.get("/api/chat/events?since=0").json()["events"])
+    ok(c.post("/api/chat", json={"dev": dev, "text": "CHẬM"}))
+    time.sleep(1.0)
+    j = c.get(f"/api/chat/events?since={n}").json()
+    assert j["busy"] and not any(e["kind"] == "error" for e in j["events"]), j
+    ok(c.post("/api/chat/stop", json={"dev": dev}))
+    while c.get("/api/chat/events?since=0").json()["busy"]:
+        time.sleep(0.02)
+    chat_mod.STOP_WAIT = wait0
     # tiến trình chết -> error, câu sau chạy lại được
     ev = turn("CHẾT")
     assert any(e["kind"] == "error" for e in ev)
