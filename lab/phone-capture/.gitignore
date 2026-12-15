@@ -1,0 +1,8 @@
+# Ảnh, video và nhật ký chụp từ điện thoại: không đưa lên git
+runs/
+a1/shots/
+# log và số cổng của run.py, scrcpy + adb tải về (xem README), trạng thái của điện thoại giả
+.ports
+.*.log
+tools/
+fake/state_*.json
