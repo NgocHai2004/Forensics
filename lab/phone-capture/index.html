@@ -185,8 +185,12 @@
 
   <section class="card chat" id="chat" hidden>
     <div class="card-h"><h2>Claude</h2>
+      <label class="switch" title="Bật: Claude dùng được mọi tool, không hỏi quyền. Đổi công tắc sẽ bắt đầu cuộc trò chuyện mới">
+        <input type="checkbox" id="chatFull"> Không giới hạn</label>
       <button class="ghost" onclick="post('/api/chat/new')" title="Tắt Claude hiện tại, bắt đầu cuộc trò chuyện mới">＋ Cuộc mới</button></div>
     <p class="chat-warn">Ảnh và chữ trên màn hình được gửi lên Claude — chỉ dùng máy thử.</p>
+    <p class="chat-warn" id="chatFullWarn">Không giới hạn: Claude tự chạy lệnh, sửa file trên máy tính và gõ chữ, nhấn giữ,
+      xoá trên điện thoại mà không hỏi.</p>
     <div id="chatList" class="chat-list" aria-live="polite"></div>
     <textarea id="chatIn" rows="3" placeholder="Hỏi Claude… (Enter gửi, Shift+Enter xuống dòng)"></textarea>
     <div class="chat-act"><span id="chatStatus" class="hint"></span>
@@ -698,6 +702,8 @@ function chatShow(e) {
     $('chatStatus').textContent = `xong · ${e.secs} s · tổng cuộc trò chuyện $${(e.cost || 0).toFixed(2)}`;
     refreshLog();
   } else if (e.kind === 'error') chatLine('err', e.text);
+  else if (e.kind === 'mode') chatLine('warn', e.full ? '— Chuyển sang không giới hạn: cuộc trò chuyện mới —'
+                                                     : '— Chuyển sang giới hạn (chỉ thao tác điện thoại): cuộc trò chuyện mới —');
   else if (e.kind === 'new') { $('chatList').replaceChildren(); $('chatStatus').textContent = 'Cuộc trò chuyện mới'; }
 }
 function chatBusy(b) {
@@ -710,7 +716,7 @@ async function chatSend() {
   if (!text) return;
   if (!dev()) { $('chatStatus').textContent = 'Chưa chọn máy'; return; }
   const r = await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                                      body: JSON.stringify({dev: dev(), text})}).catch(() => null);
+                                      body: JSON.stringify({dev: dev(), text, full: $('chatFull').checked})}).catch(() => null);
   if (r && r.ok) { $('chatIn').value = ''; chatBusy(true); }
   else $('chatStatus').textContent = r ? ((await r.json().catch(() => ({}))).detail || r.statusText) : 'mất kết nối';
 }
@@ -747,6 +753,13 @@ function showTick() {
   requestAnimationFrame(showTick);
 }
 requestAnimationFrame(showTick);
+// Công tắc "Không giới hạn": mặc định bật (người dùng yêu cầu 15/12/2026), nhớ lựa chọn trong trình duyệt
+try { $('chatFull').checked = localStorage.getItem('chatFull') !== '0'; } catch { $('chatFull').checked = true; }
+$('chatFullWarn').hidden = !$('chatFull').checked;
+$('chatFull').onchange = () => {
+  $('chatFullWarn').hidden = !$('chatFull').checked;
+  try { localStorage.setItem('chatFull', $('chatFull').checked ? '1' : '0'); } catch {}
+};
 let chatOpen = false;
 try { chatOpen = localStorage.getItem('chatOpen') === '1'; } catch {}
 chatToggle(chatOpen);

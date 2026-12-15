@@ -849,6 +849,7 @@ class Act(BaseModel):
     ms: int = Field(800, ge=50, le=5000)
     key: str = ""
     text: str = Field("", max_length=20000)  # câu hỏi gửi Claude
+    full: bool = False  # Claude không giới hạn tool
     dir: str = "older"
     mode: str = "chat"
     max_pages: int = Field(50, ge=1, le=1000)
@@ -935,7 +936,7 @@ def chat_send(a: Act):
     if JOB["running"]:
         raise HTTPException(409, "đang chụp tự động")
     try:
-        CHAT.send(a.text, a.dev, sess_dir(a.dev))
+        CHAT.send(a.text, a.dev, sess_dir(a.dev), a.full)
     except RuntimeError as e:
         raise HTTPException(409, str(e)) from e
     return {"ok": True}

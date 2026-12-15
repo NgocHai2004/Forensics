@@ -401,6 +401,23 @@ def chat():
     ev = turn("CHẾT")
     assert any(e["kind"] == "error" for e in ev)
     assert turn("lại")[-1]["kind"] == "done"
+    # công tắc không giới hạn: đổi chế độ thì mở lại tiến trình với cờ khác
+    def turn_full(text, full):
+        since = c.get("/api/chat/events?since=0").json()["events"][-1]["id"]
+        ok(c.post("/api/chat", json={"dev": dev, "text": text, "full": full}))
+        while c.get("/api/chat/events?since=0").json()["busy"]:
+            time.sleep(0.05)
+        return c.get(f"/api/chat/events?since={since}").json()["events"]
+
+    ev = turn_full("toàn quyền", True)
+    args = json.loads((FAKE / "state_claude_args.json").read_text(encoding="utf-8"))
+    assert any(e["kind"] == "mode" and e["full"] for e in ev), ev
+    assert "bypassPermissions" in args and "--tools" not in args and "--allowedTools" not in args, args
+    assert args[args.index("--setting-sources") + 1] == "local", args
+    ev = turn_full("khoá lại", False)
+    args = json.loads((FAKE / "state_claude_args.json").read_text(encoding="utf-8"))
+    assert any(e["kind"] == "mode" and not e["full"] for e in ev), ev
+    assert "--allowedTools" in args and "bypassPermissions" not in args, args
     # chụp tự động đang chạy -> chat 409
     ok(c.post("/api/auto/start", json={"dev": dev, "mode": "list"}))
     ok(c.post("/api/chat", json={"dev": dev, "text": "x"}), 409)
