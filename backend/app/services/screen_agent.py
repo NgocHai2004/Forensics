@@ -913,7 +913,7 @@ def _crawl_social_contacts(serial: str, dest: Path, w: int, h: int, app_name: st
         if pt:
             android_svc.adb_shell(serial, f"input tap {pt[0]} {pt[1]}", 10)
             time.sleep(0.7)
-            names = _collect_list_names(serial, w, h, pages=10)
+            names = _collect_list_names(serial, w, h, pages=40)
     elif app_name == "telegram":
         android_svc.adb_shell(serial, f"input tap {int(w * 0.08)} {int(h * 0.07)}", 10)
         time.sleep(0.5)
@@ -922,12 +922,59 @@ def _crawl_social_contacts(serial: str, dest: Path, w: int, h: int, app_name: st
         if pt:
             android_svc.adb_shell(serial, f"input tap {pt[0]} {pt[1]}", 10)
             time.sleep(0.7)
-            names = _collect_list_names(serial, w, h, pages=10)
+            names = _collect_list_names(serial, w, h, pages=40)
         android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
         time.sleep(0.4)
     if names:
         rows = [f"{n.replace('|', '/')} | - | Bạn bè {app_name.capitalize()}" for n in names]
         write_parts(rec_dir / f"danh_ba_{app_name}", "Tên | Số điện thoại | Nguồn", rows)
+
+
+def _crawl_chat_peers(
+    serial: str, dest: Path, w: int, h: int, app_name: str, xml0: str, max_pages: int = 40,
+) -> list[str]:
+    """Ưu tiên 2: quét hết danh sách người/nhóm đã từng nhắn tin trước khi vào đọc nội dung chi tiết."""
+    x_mid, y_top, y_bot = w // 2, int(h * 0.22), int(h * 0.84)
+    peers: list[str] = []
+    seen: set[str] = set()
+    no_new = 0
+    for page_i in range(max_pages):
+        cur_xml = xml0 if page_i == 0 else _dump_ui_xml(serial)
+        rows = _find_chat_rows_with_titles(cur_xml, w, h, limit=25)
+        if not rows:
+            b64 = _screencap_b64(serial)
+            v0 = _vision_chat_read_b64(b64, w, h, app_name, "List ALL visible chat rows with their center y coordinate.") if b64 else None
+            if not v0 or v0.get("logged_in") is False:
+                break
+            for c_item in (v0.get("chats") or []):
+                title = str(c_item.get("title") or "").strip()
+                cy = int(c_item.get("y") or 0)
+                if title and int(h * 0.16) <= cy <= int(h * 0.88):
+                    rows.append((title[:60], w // 2, cy))
+        added = 0
+        for row_title, _, _ in rows:
+            t = row_title.strip()
+            if not t or _is_ad_or_bot_chat(t) or t in seen:
+                continue
+            seen.add(t)
+            peers.append(t)
+            added += 1
+        if added == 0:
+            no_new += 1
+            if no_new >= 2:
+                break
+        else:
+            no_new = 0
+        android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 320", 10)
+        time.sleep(0.4)
+    if peers:
+        rec_dir = dest / "_records"
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        out_rows = [f"{ts} | {app_name.capitalize()} | {p.replace('|', '/')}" for p in peers]
+        write_parts(rec_dir / f"da_nhan_tin_{app_name}", "Thời gian | Ứng dụng | Đối tượng / Nhóm", out_rows)
+        print(f"[screen_agent] {app_name} peers: {len(peers)}")
+    return peers
 
 
 def _run_full_chat_agent(
@@ -946,7 +993,7 @@ def _run_full_chat_agent(
     if not _quick_check_logged_in(serial, app_name, focus, xml0):
         return None
 
-    # Bước 1: Lấy danh bạ bạn bè trước rồi quay lại danh sách chat
+    # Bước 1: Lấy hết danh bạ bạn bè trước rồi quay lại danh sách chat
     _crawl_social_contacts(serial, dest, w, h, app_name)
     _launch_app(serial, pkg)
     time.sleep(1.2)
@@ -955,6 +1002,12 @@ def _run_full_chat_agent(
     xml0 = _dump_ui_xml(serial)
     if not _quick_check_logged_in(serial, app_name, _current_focus(serial), xml0):
         return None
+    # Bước 2 (Ưu tiên): Quét hết danh sách đã từng nhắn với ai trước khi vào từng hội thoại
+    _crawl_chat_peers(serial, dest, w, h, app_name, xml0)
+    android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
+    _launch_app(serial, pkg)
+    time.sleep(1.4)
+    xml0 = _dump_ui_xml(serial)
 
     x_mid, y_top, y_bot = w // 2, int(h * 0.20), int(h * 0.85)
     chat_dir = dest / "_chat" / app_name
@@ -1080,8 +1133,8 @@ def _run_full_chat_agent(
                         (t_dir / f"page_{p_idx:03d}.jpg").write_bytes(jpg)
                     prev_img_sig = img_sig
 
-                android_svc.adb_shell(serial, f"input swipe {x_mid} {y_top} {x_mid} {y_bot} 180", 10)
-                time.sleep(0.18)
+                android_svc.adb_shell(serial, f"input swipe {x_mid} {y_top} {x_mid} {y_bot} 340", 10)
+                time.sleep(0.32)
 
             if pages_msgs:
                 canvas_streak = 0
@@ -1092,7 +1145,7 @@ def _run_full_chat_agent(
                         group_link_rows.append(f"- | {app_name.capitalize()} | {thread_title.replace('|', '/')} | {u.replace('|', '/')}")
             elif t_dir is not None:
                 canvas_streak += 1
-                if canvas_streak >= 2:
+                if canvas_streak >= 999:
                     app_canvas = True
                 if vision_pool is not None and vision_futures is not None:
                     vision_futures.append(
