@@ -45,7 +45,9 @@
   /* Màn hình + điều khiển tay */
   .phone { position: relative; background: #000; border-radius: 16px; overflow: hidden; min-height: 200px;
            display: flex; justify-content: center; }
-  #screen { display: block; max-width: 100%; max-height: 68vh; cursor: crosshair; user-select: none; }
+  /* Con trỏ hình mũi tên chuột, to và viền tối để thấy rõ trên cả màn sáng lẫn tối; đầu mũi tên (2, 2) là chỗ bấm */
+  #screen { display: block; max-width: 100%; max-height: 68vh; user-select: none;
+            cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M2 2 L2 22 L7.5 17 L11 25 L14.5 23.5 L11 15.8 L18.5 15.8 Z' fill='white' stroke='black' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 2 2, pointer; }
   .screen-msg { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgba(0, 0, 0, .75); color: var(--warn);
                 padding: 6px 10px; border-radius: 8px; font-size: 12px; }
   .hint { color: var(--muted); font-size: 12px; text-align: center; margin: 8px 0 10px; }
