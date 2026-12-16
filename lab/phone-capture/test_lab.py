@@ -18,6 +18,7 @@ import fake_phone  # noqa: E402
 import app  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+app.LAUNCH_POLL = 0.02  # fake WDA báo màn hình chính 2 lần sau mỗi lần mở app, như máy thật
 app.WAIT_TAP = app.WAIT_SWIPE = app.WAIT_BACK = app.WAIT_LAUNCH = 0  # máy giả không có hiệu ứng chuyển màn
 threading.Thread(target=fake_phone.serve_wda, args=(18101,), daemon=True).start()
 c = TestClient(app.app)
@@ -272,6 +273,21 @@ def scenario_people(dev: str, kind: str):
           f"{len(pngs)} ảnh, Excel 7 sheet, {time.time() - t0:.1f}s")
 
 
+def contacts_from_top():
+    """iPhone: Danh bạ mở lại đúng chỗ đã cuộn dở (terminate báo False với app hệ thống). Lượt chụp sau lượt đã cuộn tới
+    cuối vẫn phải bắt đầu từ đầu danh sách, đủ mọi người."""
+    dev = "ios:wda"
+    fake_phone.reset()
+    run = {"dev": dev, "mode": "people", "apps": ["danh_ba"], "members": False, "airplane": False}
+    for lan in (1, 2):  # lượt 1 cuộn tới cuối; lượt 2 mở lại ở cuối nếu không về đầu
+        ok(c.post("/api/auto/start", json=run))
+        assert wait_job()["status"] == "xong"
+        t = ok(c.get(f"/api/table?dir={app.SESS[dev].name}"))
+        got = [r[3] for r in t["rows"] if r[0] == "Danh bạ"]
+        assert got == fake_phone.PHONEBOOK, (lan, got)
+    print("  iPhone: danh bạ mở lại ở cuối vẫn chụp từ đầu: OK")
+
+
 def errors_and_k7():
     dev = "android:FAKE01"
     # Xem ảnh: danh sách phiên mới nhất trước, ảnh kèm SHA-256 / tin đầu-cuối, chặn tên thư mục lạ
@@ -322,6 +338,41 @@ def stream():
     srv.server_close()
     ok(c.get("/api/stream?dev=ios:wda"), 404)
     print("  luồng MJPEG iPhone, 404 khi không có luồng: OK")
+
+
+def stream_stall():
+    """WDA im vài giây giữa hai khung (đang đọc cây giao diện lớn, vd. Gần đây hàng nghìn dòng): luồng không được bị cắt.
+    Hạn đọc cũ chỉ 5 s nên luồng chết, trang hiện khung đen. Ở đây hạn đọc 2 s = hành vi cũ (bị cắt), 30 s = hành vi mới."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    body = b"--BoundaryString\r\nContent-type: image/jpeg\r\nContent-Length: 3\r\n\r\nabc\r\n"
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=--BoundaryString")
+            self.end_headers()
+            self.wfile.write(body)
+            self.wfile.flush()
+            time.sleep(3)
+            self.wfile.write(body)
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    app.WDA_MJPEG = f"http://127.0.0.1:{srv.server_port}"
+    idle0 = app.STREAM_IDLE
+    try:
+        app.STREAM_IDLE = 2
+        assert ok(c.get("/api/stream?dev=ios:wda")).content == body, "hạn đọc ngắn phải cắt luồng (mô phỏng lỗi cũ)"
+        app.STREAM_IDLE = 30
+        assert ok(c.get("/api/stream?dev=ios:wda")).content == body * 2, "WDA im 3 s không được làm đứt luồng"
+    finally:
+        app.STREAM_IDLE = idle0
+        srv.shutdown()
+        srv.server_close()
+    print("  luồng MJPEG sống qua lúc WDA im vài giây: OK")
 
 
 def chat():
@@ -446,6 +497,8 @@ if __name__ == "__main__":
     scenario_people("android:FAKE01", "android")
     scenario_people("ios:wda", "ios")
     errors_and_k7()
+    contacts_from_top()
     stream()
+    stream_stall()
     chat()
     print("TẤT CẢ OK")

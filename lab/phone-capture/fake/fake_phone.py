@@ -226,10 +226,11 @@ def home(s):
     s["screen"] = "home"
 
 
-def launch(s, pkg, start=None):
+def launch(s, pkg, start=None, resume=False):
     first = pkg == POPUP_APP and not s["popup_seen"]
     start = {BOOK_PKG: "book", DIALER_PKG: start or "keypad"}.get(pkg, "list")  # app Điện thoại mở ở tab dùng lần cuối
-    s.update(app=pkg, screen="popup" if first else start, list_off=0, msg_off=0, sub_off=0)
+    sub_off = s["sub_off"] if resume and pkg in (BOOK_PKG, DIALER_PKG) else 0  # iPhone thật: terminate báo False với app hệ thống, mở lại đúng chỗ cuộn dở
+    s.update(app=pkg, screen="popup" if first else start, list_off=0, msg_off=0, sub_off=sub_off)
 
 
 def key(s, code):
@@ -402,6 +403,10 @@ class WDA(BaseHTTPRequestHandler):
 
     def do_GET(self):
         s = load("ios")
+        if self.path.startswith("/wda/activeAppInfo") and s.get("settling"):  # máy thật: mở app xong vẫn báo màn hình chính một lúc
+            s["settling"] -= 1
+            save("ios", s)
+            return self.reply({"bundleId": "com.apple.springboard"})
         out = {"/status": lambda: {"ready": True},
                "/screenshot": lambda: base64.b64encode(png(s)).decode(),
                "/source": lambda: ios_xml(s),
@@ -424,7 +429,8 @@ class WDA(BaseHTTPRequestHandler):
             if not pkg:
                 return self.send_error(500, "app not installed")  # dòng trạng thái HTTP chỉ nhận ASCII
             if p.endswith("launch"):
-                launch(s, pkg)
+                launch(s, pkg, resume=True)
+                s["settling"] = 2
             else:
                 home(s)
         elif p.endswith("/wda/tap"):

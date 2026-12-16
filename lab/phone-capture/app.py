@@ -5,6 +5,7 @@ Chạy trên máy đang cắm điện thoại, không qua Docker:  python app.py
 import base64
 import csv
 import hashlib
+import http.client
 import io
 import json
 import os
@@ -17,6 +18,7 @@ import threading
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter
@@ -46,6 +48,8 @@ SCRCPY = tool("SCRCPY", "scrcpy")
 PMD3 = os.environ.get("PMD3", "pymobiledevice3")
 WDA = os.environ.get("WDA_URL", "http://127.0.0.1:8100")
 WDA_MJPEG = os.environ.get("WDA_MJPEG_URL", "http://127.0.0.1:9100")  # luồng video của WDA, start-iphone.ps1 chuyển tiếp cổng
+LAUNCH_SETTLE, LAUNCH_POLL = 6, 0.5  # giây: chờ iPhone báo app vừa mở đã ở phía trước; khoảng cách giữa hai lần hỏi
+STREAM_CONNECT, STREAM_IDLE = 5, 120  # giây: chờ mở luồng; chờ khung hình kế tiếp (WDA đứng 10-20 s khi đọc cây giao diện lớn)
 # Chờ màn hình đứng yên sau mỗi thao tác (giây)
 WAIT_TAP, WAIT_SWIPE, WAIT_BACK, WAIT_LAUNCH = 1.5, 1.0, 1.2, 3.0
 IOS_SCROLL = {"XCUIElementTypeTable", "XCUIElementTypeCollectionView", "XCUIElementTypeScrollView"}
@@ -347,9 +351,12 @@ class IOS:
         bundle = (APPS.get(key) or SYSTEM[key])[2]
         self.act("/wda/apps/terminate", {"bundleId": bundle})  # mở lại từ đầu để vào màn danh sách chat
         self.act("/wda/apps/launch", {"bundleId": bundle})
-        front = self.wda("GET", "/wda/activeAppInfo")["value"].get("bundleId")
-        if front != bundle:  # đã từng vuốt nhầm vào Spotlight và app khác: app đang mở không đúng thì không thao tác
-            raise RuntimeError(f"app đang mở là {front}, không phải {bundle}")
+        end = time.time() + LAUNCH_SETTLE
+        while (front := self.wda("GET", "/wda/activeAppInfo")["value"].get("bundleId")) != bundle:
+            # app đang chạy nền (Danh bạ, Điện thoại: terminate không đóng được) mở lại xong vẫn báo màn hình chính một lúc
+            if time.time() > end:  # đã từng vuốt nhầm vào Spotlight và app khác: app đang mở không đúng thì không thao tác
+                raise RuntimeError(f"app đang mở là {front}, không phải {bundle}")
+            time.sleep(LAUNCH_POLL)
 
     def ui(self):
         return ios_ui(self.xml())
@@ -468,6 +475,25 @@ def scroll(dev, way: str):
     else:
         y1, y2 = (h * a, h * b) if way == "older" else (h * b, h * a)
         dev.swipe(w / 2, y1, w / 2, y2)
+
+
+def to_top(dev_id: str, max_swipes: int = 60):
+    """Vuốt xuống tới khi ảnh màn hình không đổi nữa = đã ở đầu danh sách. iPhone: WDA không đóng được app hệ thống
+    (terminate báo False), Danh bạ / Điện thoại mở lại đúng chỗ đã cuộn dở lần trước, thường là cuối danh sách."""
+    dev = get_dev(dev_id)
+    prev = dev.shot()
+    for n in range(max_swipes):
+        if JOB["stop"]:
+            return
+        scroll(dev, "older")
+        wait(WAIT_SWIPE)
+        cur = dev.shot()
+        if cur == prev:
+            if n:
+                log(dev_id, "cuộn về đầu danh sách", so_lan_vuot=n)
+            return
+        prev = cur
+    log(dev_id, "vuốt về đầu danh sách nhưng chưa tới đầu, chụp từ chỗ đang đứng", so_lan_vuot=max_swipes)
 
 
 def find_text(dev, match, y0: float, y1: float):
@@ -698,6 +724,8 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
                 capture_list(dev_id, max_entries, max_pages, prefix=f"{key}_")
                 continue
             rows = []
+            if key in SYSTEM and not android:
+                to_top(dev_id)
             try:  # dừng giữa chừng hay lỗi vẫn ghi bảng phần đã đọc
                 scan(dev_id, f"{key}_DS", rows, max_pages)
                 if members and key in APPS and not JOB["stop"]:
@@ -906,9 +934,15 @@ def stream(dev: str):
     d = get_dev(dev)
     if not isinstance(d, IOS):
         raise HTTPException(404, "chỉ iPhone có luồng video")
+    u = urllib.parse.urlsplit(WDA_MJPEG)
+    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=STREAM_CONNECT)
     try:
-        up = urllib.request.urlopen(WDA_MJPEG, timeout=5)
+        conn.request("GET", u.path or "/")
+        sock = conn.sock  # getresponse() bỏ conn.sock với luồng không có Content-Length, nên giữ lại trước
+        up = conn.getresponse()
+        sock.settimeout(STREAM_IDLE)  # hạn mở luồng không được áp cho từng lần đọc: WDA im quá 5 s là luồng bị cắt, trang đen
     except OSError as e:
+        conn.close()
         raise HTTPException(404, f"không mở được luồng WDA ({e}), chạy lại start-iphone.ps1") from e
     try:  # 100%: khung hình cùng cỡ ảnh chụp, toạ độ bấm trên trang giữ nguyên
         d.act("/appium/settings", {"settings": {"mjpegScalingFactor": 100, "mjpegServerFramerate": 30}})
@@ -916,11 +950,15 @@ def stream(dev: str):
         pass  # vẫn xem được, chỉ là theo cài đặt cũ của WDA
 
     def chunks():
-        with up:
+        try:
             while b := up.read1(65536):
                 yield b
+        except OSError:
+            pass  # WDA đóng luồng hoặc im quá STREAM_IDLE: kết thúc êm, trang tự nối lại
+        finally:
+            conn.close()
 
-    return StreamingResponse(chunks(), media_type=up.headers["Content-Type"])
+    return StreamingResponse(chunks(), media_type=up.getheader("Content-Type"))
 
 
 # --- Khung chat Claude (chat.py): một bên điều khiển máy, chụp tự động và Claude không chạy cùng lúc ---

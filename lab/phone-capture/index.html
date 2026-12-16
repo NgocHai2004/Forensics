@@ -609,9 +609,9 @@ document.addEventListener('keydown', e => {
 // ảnh cũ về xong mới tải ảnh mới (~1 khung/giây)
 let url, streamDev = '';
 const noStream = {};  // máy -> lúc được thử lại luồng
-$('screen').onerror = () => {  // luồng không mở được hoặc bị ngắt: tải từng ảnh, 30 giây sau thử lại
+$('screen').onerror = () => {  // luồng không mở được hoặc bị ngắt: tải từng ảnh, 5 giây sau nối lại luồng
   if (!streamDev) return;
-  noStream[streamDev] = Date.now() + 30000;
+  noStream[streamDev] = Date.now() + 5000;
   streamDev = '';
 };
 async function still(d) {
@@ -649,7 +649,8 @@ async function liveLoop() {
 let down = null;
 const toPx = (e, img) => [Math.round(e.offsetX * img.naturalWidth / img.clientWidth),
                           Math.round(e.offsetY * img.naturalHeight / img.clientHeight)];
-$('screen').onmousedown = e => { down = {p: toPx(e, e.target), t: Date.now()}; e.preventDefault(); };
+// ảnh chưa tải (naturalWidth 0): toPx ra (0, 0), lệnh bấm sẽ trúng góc trên trái của máy: bỏ qua
+$('screen').onmousedown = e => { e.preventDefault(); if (e.target.naturalWidth) down = {p: toPx(e, e.target), t: Date.now()}; };
 $('screen').onmouseup = e => {
   if (!down) return;
   const [x, y] = down.p, [x2, y2] = toPx(e, e.target), ms = Math.min(Math.max(Date.now() - down.t, 100), 2000);
