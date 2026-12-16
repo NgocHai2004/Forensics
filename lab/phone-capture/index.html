@@ -89,8 +89,10 @@
 
   /* Kết quả */
   #sess { flex: 2; min-width: 0; }
-  .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
-  .tab { border-radius: 99px; padding: 5px 14px; min-height: 30px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  .tab { display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; padding: 5px 14px; min-height: 30px; white-space: nowrap; }
+  .tab svg { width: 14px; height: 14px; flex: none; }
+  .tab .count { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .75; }
   .tab.on { background: var(--accent); border-color: var(--accent); }
   .tab.xl { margin-left: auto; }
   .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; max-height: 72vh; overflow: auto; }
@@ -100,16 +102,6 @@
                         padding: 1px 6px; border-radius: 99px; }
   .empty { color: var(--muted); padding: 20px 0; text-align: center; grid-column: 1 / -1; }
   /* Danh sách: tab phụ theo nguồn (Gần đây, Danh bạ, Zalo...), ô lọc, bảng cuộn riêng nên tab và ô lọc luôn thấy */
-  .src-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
-  .src-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; margin-bottom: -1px;
-             background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted);
-             white-space: nowrap; transition: color .15s, border-color .15s; }
-  .src-tab:hover { background: none; color: var(--text); }
-  .src-tab[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
-  .src-tab svg { width: 16px; height: 16px; flex: none; }
-  .count { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted);
-           font-variant-numeric: tabular-nums; }
-  .src-tab[aria-selected=true] .count { background: rgba(59, 130, 246, .2); color: #a9c9ff; }
   .tools { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
   .tools input { flex: 1; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
                  padding: 7px 10px; min-height: 36px; }
@@ -135,7 +127,6 @@
   .snap { display: inline-block; padding: 1px 9px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line);
           text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .snap:hover { border-color: var(--accent); }
-  @media (prefers-reduced-motion: reduce) { .src-tab { transition: none; } }
   .log { list-style: none; margin: 0; padding: 0; max-height: 72vh; overflow: auto; font-size: 13px; }
   .log li { display: grid; grid-template-columns: 62px 22px 1fr; gap: 4px; padding: 5px 2px; border-bottom: 1px solid #20242d; }
   .log time { color: var(--muted); font: 12px ui-monospace, monospace; padding-top: 1px; }
@@ -295,14 +286,13 @@
       <button class="ghost" onclick="manualSess = false; loadSessions()" title="Quay lại theo dõi phiên đang chụp">● Hiện tại</button>
     </div>
     <div class="tabs">
-      <button class="tab on" data-tab="gallery" onclick="tab('gallery')">Ảnh (<span id="nShots">0</span>)</button>
-      <button class="tab" data-tab="table" onclick="tab('table')">Danh sách (<span id="nRows">0</span>)</button>
+      <button class="tab on" data-tab="gallery" onclick="tab('gallery')">Ảnh <span class="count" id="nShots">0</span></button>
+      <span id="srcTabs" style="display: contents"></span>
       <button class="tab" data-tab="log" onclick="tab('log')">Nhật ký</button>
       <button class="tab xl" onclick="exportXlsx()" title="Tổng kết phiên đang xem ra file Excel">⬇ Excel</button>
     </div>
     <div id="gallery" class="gallery"></div>
     <div id="table" class="table" hidden>
-      <div id="srcTabs" class="src-tabs" role="tablist" aria-label="Nguồn danh sách"></div>
       <div class="tools"><input id="listQ" type="search" placeholder="Lọc theo tên, số, giờ…" aria-label="Lọc danh sách" autocomplete="off">
         <span id="listN" class="dim" aria-live="polite"></span></div>
       <div id="tblScroll" class="tbl-scroll"></div>
@@ -482,8 +472,10 @@ setInterval(async () => {
 }, 1500);
 
 // --- Kết quả: ảnh + nhật ký ---
+let curTab = 'gallery';
 function tab(name) {
-  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+  curTab = name;
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === name && (name !== 'table' || b.dataset.src === listSrc)));
   for (const id of ['gallery', 'table', 'log']) $(id).hidden = name !== id;
 }
 
@@ -568,37 +560,27 @@ async function loadTable() {
   tableKey = dir + ':' + t.rows.length;
   tableData = t;
   tableDir = dir;
-  $('nRows').textContent = t.rows.length;
   renderTabs();
 }
 
-function renderTabs() {
-  const t = tableData, bar = $('srcTabs');
-  $('listQ').parentNode.hidden = bar.hidden = !t.rows.length;
+const SRC_ORDER = ['Danh bạ', 'Cuộc gọi gần đây'];  // hai nguồn của máy đứng trước, nguồn chat theo thứ tự đã chạy
+function renderTabs() {  // mỗi nguồn một tab ngang hàng với Ảnh và Nhật ký
+  const t = tableData, found = [...new Set(t.rows.map(r => r[0]))];
+  const srcs = [...SRC_ORDER.filter(x => found.includes(x)), ...found.filter(x => !SRC_ORDER.includes(x))];
+  if (!srcs.includes(listSrc)) listSrc = srcs[0] || '';
+  $('listQ').parentNode.hidden = !t.rows.length;
+  $('srcTabs').replaceChildren(...(srcs.length ? srcs : ['']).map(src => {  // chưa có bảng: một tab "Danh sách" trống
+    const b = el('button', {className: 'tab', type: 'button'});
+    b.dataset.tab = 'table';
+    b.dataset.src = src;
+    b.append(...(src ? [srcIcon(src)] : []), el('span', {textContent: SRC_LABEL[src] || src || 'Danh sách'}),  // tên nguồn do app / máy đặt: chỉ gán dạng chữ
+             el('span', {className: 'count', textContent: t.rows.filter(r => r[0] === src && !r[2]).length}));
+    b.onclick = () => { listSrc = src; renderRows(); tab('table'); };
+    return b;
+  }));
+  tab(curTab);
   if (!t.rows.length) return $('tblScroll').replaceChildren(el('div', {className: 'empty',
     textContent: 'Phiên này chưa có bảng — chạy chế độ "Danh bạ · người đã nhắn"'}));
-  const srcs = [...new Set(t.rows.map(r => r[0]))];
-  if (!srcs.includes(listSrc)) listSrc = srcs[0];
-  const tabs = srcs.map(src => {
-    const b = el('button', {className: 'src-tab', type: 'button'});
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', src === listSrc);
-    b.tabIndex = src === listSrc ? 0 : -1;
-    b.append(srcIcon(src), el('span', {textContent: SRC_LABEL[src] || src}),  // tên nguồn do app / máy đặt: chỉ gán dạng chữ
-             el('span', {className: 'count', textContent: t.rows.filter(r => r[0] === src && !r[2]).length}));
-    b.title = `${src} · ${t.rows.filter(r => r[0] === src).length} dòng`;
-    b.onclick = () => { listSrc = src; renderTabs(); };
-    b.onkeydown = e => {  // mũi tên trái / phải chuyển tab
-      const k = {ArrowRight: 1, ArrowLeft: -1}[e.key];
-      if (!k) return;
-      e.preventDefault();
-      listSrc = srcs[(srcs.indexOf(src) + k + srcs.length) % srcs.length];
-      renderTabs();
-      bar.querySelector('[aria-selected=true]').focus();
-    };
-    return b;
-  });
-  bar.replaceChildren(...tabs);
   renderRows();
 }
 
