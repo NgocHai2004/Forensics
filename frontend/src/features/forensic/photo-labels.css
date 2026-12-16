@@ -1,0 +1,45 @@
+/* Nhãn ảnh (Task 9c): khung chi tiết + hàng chip lọc ở tab Hình ảnh. Tách riêng để không đụng forensic.css; chỉ dùng token sẵn có. Tím = AI. */
+.veronica-os .fx-lbl { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.veronica-os .fx-lbl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.veronica-os .fx-lbl-head .fx-h4 { margin: 0; }
+.veronica-os .fx-lbl-pick { width: 100%; }
+.veronica-os .fx-lbl-err, .veronica-os .fx-lbl-loading { margin: 0; font-size: 12.5px; }
+.veronica-os .fx-lbl-group { display: flex; flex-direction: column; gap: 2px; }
+.veronica-os .fx-lbl-gname { font-size: 11.5px; font-weight: 600; color: var(--text3, #9a9ab6); text-transform: none; }
+.veronica-os .fx-lbl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.veronica-os .fx-lbl-row { display: flex; align-items: center; gap: 6px; min-height: 28px; font-size: 13px; border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-lbl-row:last-child { border-bottom: 0; }
+.veronica-os .fx-lbl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-lbl-row.is-rejected .fx-lbl-name { text-decoration: line-through; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-lbl-row .fx-badge { height: 20px; font-size: 11px; flex: none; }
+.veronica-os .fx-lbl-lv--suggested { border-style: dashed; font-weight: 500; }
+.veronica-os .fx-lbl-lv--certain { color: var(--fx-ok); border-color: color-mix(in srgb, var(--fx-ok) 45%, transparent); }
+.veronica-os .fx-lbl-acts { display: inline-flex; gap: 2px; flex: none; }
+.veronica-os .fx-lbl-tip { flex: none; }
+.veronica-os .fx-lbl-basis { margin-top: 4px; }
+.veronica-os .fx-lbl-ev { display: block; font-size: 11.5px; color: var(--text3, #9a9ab6); overflow-wrap: anywhere; }
+
+.veronica-os .fx-lbl-row-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.veronica-os .fx-lbl-chips { margin: 0; }
+.veronica-os .fx-lbl-chip { gap: 5px; }
+.veronica-os .fx-lbl-chip.is-ai:not(.is-on) { border-style: dashed; border-color: color-mix(in srgb, var(--fx-ai) 55%, transparent); }
+.veronica-os .fx-lbl-n { font-variant-numeric: tabular-nums; font-size: 11.5px; opacity: 0.75; }
+.veronica-os .fx-lbl-more { cursor: pointer; }
+.veronica-os .fx-lbl-owner { margin-left: auto; }
+.veronica-os .fx-lbl-none { font-size: 12.5px; }
+.veronica-os .fx-lbl-msg { margin: 0; font-size: 12.5px; }
+.veronica-os .fx-lbl-all { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--fx-line); border-radius: 10px; }
+.veronica-os .fx-lbl-allrow { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: start; }
+.veronica-os .fx-lbl-allrow .fx-lbl-gname { padding-top: 8px; }
+.veronica-os .fx-lbl-allrow .fx-chips { margin: 0; }
+@media (max-width: 640px) {
+  .veronica-os .fx-lbl-allrow { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .veronica-os .fx-lbl-allrow .fx-lbl-gname { padding-top: 0; }
+}
+.veronica-os .fx-photo-stk { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; }
+.veronica-os .fx-spin { animation: fx-lbl-spin 0.9s linear infinite; }
+@keyframes fx-lbl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .veronica-os .fx-spin { animation: none; } }
+/* Review đợt 2 m6: tên ứng dụng dài (src.app:<package> tới 120 ký tự) không đẩy tràn ngang ở 390px */
+.veronica-os .fx-lbl-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.veronica-os .fx-lbl-chips > li { max-width: 100%; min-width: 0; }

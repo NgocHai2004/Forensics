@@ -34,7 +34,7 @@ const COLORS: Record<string, string> = {
   apk: '#6366F1',
 }
 
-export function AppCountGrid({ counts, lang = 'vi', layout = 'grid', onlyActive = false, onPick, picked, tiles = false, hide = [] }: { counts?: Record<string, number>; theme?: string; lang?: string; layout?: 'grid' | 'row'; onlyActive?: boolean; onPick?: (key: string, label: string) => void; picked?: string; tiles?: boolean; hide?: string[] }) {
+export function AppCountGrid({ counts, lang = 'vi', layout = 'grid', onlyActive = false, onPick, picked, tiles = false, hide = [], phone = false }: { counts?: Record<string, number>; theme?: string; lang?: string; layout?: 'grid' | 'row'; onlyActive?: boolean; onPick?: (key: string, label: string) => void; picked?: string; tiles?: boolean; hide?: string[]; phone?: boolean }) {
   const uid = useId().replace(/:/g, '')
   const [hov, setHov] = useState<string | null>(null)
   const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
@@ -421,7 +421,7 @@ export function AppCountGrid({ counts, lang = 'vi', layout = 'grid', onlyActive 
       </>
     )
   }
-  const MAX = 18
+  const MAX = phone ? 20 : 18
   const active = onlyActive ? items.filter(p => (counts?.[p.key] ?? 0) > 0) : items
   const visible = onlyActive ? (onPick ? active : active.slice(0, MAX)) : items
   const more = active.length - visible.length
@@ -462,6 +462,52 @@ export function AppCountGrid({ counts, lang = 'vi', layout = 'grid', onlyActive 
       )}
     </div>
   )
+  if (phone) {
+    const hasMore = active.length > MAX
+    const shown = hasMore ? active.slice(0, MAX - 1) : active.slice(0, MAX)
+    const phoneMore = hasMore ? active.length - shown.length : 0
+    const emptyCount = Math.max(0, MAX - shown.length - (phoneMore > 0 ? 1 : 0))
+    return (
+      <div className="flex flex-col gap-1">
+        {bar}
+        <div className="grid grid-cols-4 grid-rows-5 gap-x-1 gap-y-1.5 pt-0.5 justify-items-center">
+          {shown.map(p => {
+            const cnt = counts?.[p.key] ?? 0
+            const fmt = cnt >= 1000 ? `${(cnt / 1000).toFixed(cnt >= 10000 ? 0 : 1)}k` : String(cnt)
+            return (
+              <div
+                key={p.key}
+                title={`${p.label}: ${cnt.toLocaleString('vi')} (${pct(cnt).toFixed(1)}%)`}
+                className="relative flex h-6 w-6 items-center justify-center rounded-[6px] shadow-xs [&>svg]:h-6 [&>svg]:w-6"
+              >
+                {p.icon}
+                {cnt > 0 && (
+                  <span className="absolute -right-1 -top-1 rounded-full bg-slate-900/90 px-1 text-[8px] font-bold leading-[11px] text-white ring-1 ring-white/80 tabular-nums">
+                    {fmt}
+                  </span>
+                )}
+              </div>
+            )
+          })}
+          {phoneMore > 0 && (
+            <div
+              title={active.slice(MAX - 1).map(p => `${p.label}: ${(counts?.[p.key] ?? 0).toLocaleString('vi')}`).join(', ')}
+              className="flex h-6 w-6 items-center justify-center rounded-[6px] bg-current/10 text-[9px] font-bold opacity-80"
+            >
+              +{phoneMore}
+            </div>
+          )}
+          {Array.from({ length: emptyCount }).map((_, idx) => (
+            <div
+              key={`empty-${idx}`}
+              aria-hidden="true"
+              className="h-6 w-6 rounded-[6px] border border-slate-200/70 bg-white/80 dark:border-white/10 dark:bg-white/10"
+            />
+          ))}
+        </div>
+      </div>
+    )
+  }
   if (onlyActive && visible.length === 0) {
     return (
       <div className="flex flex-col gap-1.5">

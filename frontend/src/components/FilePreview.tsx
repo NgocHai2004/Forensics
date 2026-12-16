@@ -45,7 +45,13 @@ export function FilePreview({ file, lang, onClose }: { file: FileItem; lang: str
     setBusy(true)
     fetch(file.file_url, { signal: ac.signal })
       .then(r => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-      .then(t => setText(t.slice(0, 200000)))
+      .then(t => {
+        if (t.startsWith('SQLite format 3') || t.startsWith('bplist00') || /\x00/.test(t.slice(0, 512))) {
+          setErr(lang === 'en' ? 'Binary / encrypted file — use "Download" to inspect.' : 'Tệp nhị phân / CSDL chưa giải mã được — dùng nút "Tải về" để mở.')
+        } else {
+          setText(t.slice(0, 200000))
+        }
+      })
       .catch(e => { if (e?.name !== 'AbortError') setErr(lang === 'en' ? 'Could not read file content.' : 'Không đọc được nội dung tệp.') })
       .finally(() => setBusy(false))
     return () => ac.abort()

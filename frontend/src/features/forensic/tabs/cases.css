@@ -1,0 +1,98 @@
+/* Hồ sơ phân tích: vừa khít vùng nội dung, trang không cuộn. Danh sách hồ sơ và từng khối chi tiết tự cuộn bên trong nếu quá dài. */
+.veronica-os .cview.fx .fx-center:has(> .fx-cases) { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 16px; }
+.veronica-os .cview.fx .fx-cases { flex: 1 1 auto; min-height: 0; gap: 12px; }
+.veronica-os .cview.fx .fx-cases > .fx-table-wrap { flex: 0 1 auto; min-height: 0; max-height: 32%; overflow: auto; }
+.veronica-os .cview.fx .fx-cases > .fx-table-wrap:last-child { max-height: none; }
+.veronica-os .cview.fx .fx-cases > .fx-split { flex: 1 1 0; min-height: 0; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: stretch; gap: 12px; }
+.veronica-os .cview.fx .fx-cases > .fx-split > .fx-panel { min-height: 0; overflow: auto; padding: 12px 16px; gap: 10px; scrollbar-width: thin; }
+
+/* Biểu mẫu gọn: 3 cột, mô tả + ghi chú cạnh nhau */
+.veronica-os .cview.fx .fx-cases .fx-fieldset { gap: 8px; }
+.veronica-os .cview.fx .fx-cases .fx-cases-form { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.veronica-os .cview.fx .fx-cases .fx-cases-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.veronica-os .cview.fx .fx-cases .fx-field { gap: 3px; }
+.veronica-os .cview.fx .fx-cases .fx-textarea { min-height: 52px; height: 52px; resize: none; }
+.veronica-os .cview.fx .fx-cases .fx-subsection { margin-top: 2px; padding-top: 10px; gap: 6px; }
+.veronica-os .cview.fx .fx-cases .fx-members li { padding: 6px 0; }
+
+/* Màn hình hẹp: không ép vừa, cuộn trang như bình thường */
+@media (max-width: 1100px), (max-height: 640px) {
+  .veronica-os .cview.fx .fx-center:has(> .fx-cases) { overflow: auto; display: block; }
+  .veronica-os .cview.fx .fx-cases > .fx-table-wrap { max-height: none; }
+  .veronica-os .cview.fx .fx-cases > .fx-split { grid-template-columns: minmax(0, 1fr); }
+  .veronica-os .cview.fx .fx-cases > .fx-split > .fx-panel { overflow: visible; }
+  .veronica-os .cview.fx .fx-cases .fx-cases-form { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .veronica-os .cview.fx .fx-cases .fx-cases-notes { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Thông tin hồ sơ: không cuộn; Nội dung mô tả + Ghi chú giãn hết phần cao còn lại */
+.veronica-os .cview.fx .fx-cases > .fx-split > .fx-panel:has(#fx-case-info) { overflow: hidden; }
+.veronica-os .cview.fx .fx-cases .fx-panel:has(#fx-case-info) > .fx-fieldset { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.veronica-os .cview.fx .fx-cases .fx-cases-notes { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.veronica-os .cview.fx .fx-cases .fx-cases-notes > .fx-field { display: flex; flex-direction: column; min-height: 0; }
+.veronica-os .cview.fx .fx-cases .fx-cases-notes .fx-textarea { flex: 1 1 auto; height: auto; min-height: 120px; resize: none; }
+@media (max-width: 1100px), (max-height: 640px) {
+  .veronica-os .cview.fx .fx-cases > .fx-split > .fx-panel:has(#fx-case-info) { overflow: visible; }
+  .veronica-os .cview.fx .fx-cases .fx-cases-notes .fx-textarea { min-height: 140px; resize: vertical; }
+}
+.veronica-os .cview.fx .fx-cases .fx-panel:has(#fx-members) { gap: 8px; }
+.veronica-os .cview.fx .fx-cases .fx-panel:has(#fx-members) .fx-subsection { margin-top: 0; padding-top: 8px; }
+
+/* Hồ sơ phân tích: thanh điều hướng danh sách ↔ dashboard vụ án (14/12/2026) */
+.veronica-os .cview.fx .fx-cases-nav { display: flex; align-items: center; gap: 10px; min-width: 0; margin-bottom: 4px; }
+.veronica-os .cview.fx .fx-cases-nav .setting-btn { height: 34px; display: inline-flex; align-items: center; gap: 8px; }
+.veronica-os .cview.fx .fx-cases-root.is-on { color: #22d3ee; border-color: rgba(34, 211, 238, 0.55); background: rgba(34, 211, 238, 0.1); }
+.veronica-os .cview.fx .fx-cases-crumb { min-width: 0; font-size: 15px; font-weight: 700; color: var(--text, #f3f3fb); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.veronica-os .cview.fx .fx-cases-back { flex: none; }
+/* dashboard vụ án lồng trong trang: bỏ khoảng đệm trùng của .fx-page bên trong */
+.veronica-os .cview.fx .fx-cases--view > .fx-page { padding: 0; }
+/* nút "Thêm thông tin hồ sơ" ở góc phải thanh điều hướng dashboard vụ án */
+.veronica-os .cview.fx .fx-cases-info { margin-left: auto; flex: none; }
+
+/* đầu trang Hồ sơ phân tích: 1 hàng — điều hướng trái, công cụ phải (14/12/2026) */
+.veronica-os .cview.fx .fx-cases-nav { flex-wrap: wrap; row-gap: 8px; }
+.veronica-os .cview.fx .fx-cases-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.veronica-os .cview.fx .fx-cases-tools > .fx-casebar { margin: 0; padding: 0; border: 0; background: none; gap: 8px; flex-wrap: nowrap; }
+.veronica-os .cview.fx .fx-cases-tools .fx-source-pick { width: 210px; }
+.veronica-os .cview.fx .fx-cases-tools .fx-search { flex: 0 1 300px; min-width: 180px; height: 34px; }
+.veronica-os .cview.fx .fx-cases-info { margin-left: 0; }
+@media (max-width: 1100px) { .veronica-os .cview.fx .fx-cases-tools { margin-left: 0; width: 100%; } .veronica-os .cview.fx .fx-cases-tools .fx-search { flex: 1 1 auto; } }
+/* tên vụ án trong đường dẫn bấm được (về dashboard vụ án) */
+.veronica-os .cview.fx .fx-cases-crumb-link { padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; color: var(--text, #f3f3fb); cursor: pointer; max-width: 40vw; }
+.veronica-os .cview.fx .fx-cases-crumb-link:hover { color: #22d3ee; text-decoration: underline; text-underline-offset: 3px; }
+
+
+/* Nút thao tác ở cuối mỗi hàng vụ án + Modal quản lý (16/12/2026) */
+.veronica-os .cview.fx .fx-col-act { width: 1%; white-space: nowrap; text-align: right; }
+.veronica-os .cview.fx .fx-row-acts { display: inline-flex; align-items: center; gap: 4px; }
+.veronica-os .cview.fx .fx-row-acts .fx-icon-btn { width: 28px; height: 28px; padding: 0; display: inline-grid; place-items: center; }
+.veronica-os .cview.fx .fx-btn-danger:hover:not(:disabled) { color: #f87171; border-color: rgba(248, 113, 113, 0.55); background: rgba(248, 113, 113, 0.12); }
+
+.veronica-os .cview.fx .fx-modal-back {
+  position: fixed; inset: 0; z-index: 90;
+  display: grid; place-items: center; padding: 20px;
+  background: rgba(3, 8, 18, 0.72); backdrop-filter: blur(4px);
+}
+.veronica-os .cview.fx .fx-modal {
+  width: min(980px, 100%); max-height: 85vh;
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 14px; background: var(--fx-panel, #0f1620);
+  border: 1px solid var(--accent-line, rgba(56, 210, 255, 0.36));
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), var(--mf-panel-glow, none);
+}
+.veronica-os .cview.fx .fx-modal-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; background: var(--bg2, #061229);
+  border-bottom: 1px solid var(--fx-line);
+}
+.veronica-os .cview.fx .fx-modal-head .fx-h3 { margin: 0 0 10px; font-size: 15px; color: var(--text-hi, #fff); }
+.veronica-os .cview.fx .fx-modal-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.veronica-os .cview.fx .fx-modal-body { padding: 16px 18px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.veronica-os .cview.fx .fx-modal-form { display: flex; flex-direction: column; gap: 12px; max-width: 520px; }
+.veronica-os .cview.fx .fx-modal-sec { display: flex; flex-direction: column; gap: 12px; }
+.veronica-os .cview.fx .fx-modal-add { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.veronica-os .cview.fx .fx-modal-add .setting-input { flex: 1 1 130px; min-width: 110px; height: 32px; font-size: 13px; }
+.veronica-os .cview.fx .fx-modal-table-wrap { overflow: auto; border: 1px solid var(--fx-line); border-radius: 10px; max-height: 48vh; }
+.veronica-os .cview.fx .fx-modal-table td { padding: 6px 8px; }
+.veronica-os .cview.fx .fx-in-sm { width: 100%; min-width: 90px; height: 30px; padding: 0 8px; font-size: 12.5px; }
+.veronica-os .cview.fx .fx-ok-msg { margin: 0; font-size: 13px; color: var(--fx-ok, #34d36b); }

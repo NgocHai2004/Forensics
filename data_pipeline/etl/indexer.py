@@ -35,14 +35,14 @@ KINDS = {
     "image": "jpg jpeg png gif webp bmp tif tiff heic heif",
     "video": "mp4 mov mkv avi webm 3gp m4v",
     "audio": "mp3 m4a wav aac ogg opus amr flac",
-    "document": "txt md csv json log xml pdf doc docx xls xlsx ppt pptx rtf odt ods odp zip apk jar sqlite jwt",
+    "document": "txt md csv json log xml plist pdf doc docx xls xlsx ppt pptx rtf odt ods odp zip apk jar sqlite jwt",
 }
 EXT_KIND = {e: k for k, exts in KINDS.items() for e in exts.split()}
 TEXT_EXTS = {"txt", "md", "csv", "json", "log", "xml"}
 ARCHIVE_EXTS = {"zip", "apk", "jar"}
-SNIFF_EXTS = {"db", "sqlite", "sqlite3", "log"}  # đuôi hay không khớp nội dung (btsnoop .log là nhị phân): xem byte đầu
+SNIFF_EXTS = {"db", "sqlite", "sqlite3", "sqlitedb", "storedata", "db3", "plist", "log"}  # đuôi hay không khớp nội dung (btsnoop .log là nhị phân): xem byte đầu
 SNIFF = [(b"\xff\xd8\xff", "jpg"), (b"\x89PNG", "png"), (b"GIF8", "gif"), (b"BM", "bmp"), (b"%PDF", "pdf"),
-         (b"SQLite format 3\x00", "sqlite"), (b"PK\x03\x04", "zip"), (b"ID3", "mp3"), (b"OggS", "ogg"),
+         (b"SQLite format 3\x00", "sqlite"), (b"bplist00", "plist"), (b"PK\x03\x04", "zip"), (b"ID3", "mp3"), (b"OggS", "ogg"),
          (b"fLaC", "flac"), (b"#!AMR", "amr")]
 CONVERT_EXTS = {"doc", "rtf", "odt", "xls", "ods", "ppt", "odp"}  # -> docx/xlsx/pptx qua dịch vụ convert
 MAX_TEXT = 50000  # ký tự lưu vào files.text_content
@@ -88,6 +88,19 @@ def is_cache_path(path):
     if any(a in parts for a in KEEP_CACHE_APPS):
         return False
     return any(p in CACHE_DIRS or p.endswith("cache") for p in parts)
+
+
+TRASH_DIRS = {".trash", ".trashes", ".thumbnails", "recycle", "$recycle.bin", "recently deleted"}
+
+
+def is_trash_path(path):
+    """True nếu là tệp thùng rác / đã xóa gần đây trên Android (.trashed-*, .Trash*, .thumbnails)."""
+    norm = path.replace("\\", "/").lower()
+    parts = norm.split("/")
+    name = parts[-1] if parts else ""
+    if name.startswith(".trashed-") or name.startswith(".trash"):
+        return True
+    return any(p in TRASH_DIRS or p.startswith(".trash") for p in parts[:-1])
 
 
 def app_of(path):
@@ -333,13 +346,34 @@ def sqlite_units(path):
     with tempfile.TemporaryDirectory() as tmp:
         db = os.path.join(tmp, "db")
         shutil.copyfile(path, db)
-        if os.path.isfile(path + "-wal"):
-            shutil.copyfile(path + "-wal", db + "-wal")
+        for suf in ("-wal", "-shm"):
+            if os.path.isfile(path + suf):
+                shutil.copyfile(path + suf, db + suf)
         conn = sqlite3.connect(db)
         conn.text_factory = lambda b: b.decode("utf-8", "replace")
         try:
             tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' "
                                                   "AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'android_metadata'")]
+            # Apple NoteStore.sqlite: giải mã nội dung ghi chú (ZICNOTEDATA.ZDATA nén gzip) lên đầu để đọc được ngay
+            if os.path.basename(path).lower() == "notestore.sqlite" and {"ZICCLOUDSYNCINGOBJECT", "ZICNOTEDATA"}.issubset(tables):
+                import gzip
+                for pk, title, snip, mod, data in conn.execute(
+                    "SELECT o.Z_PK, o.ZTITLE1, o.ZSNIPPET, o.ZMODIFICATIONDATE1, d.ZDATA "
+                    "FROM ZICCLOUDSYNCINGOBJECT o JOIN ZICNOTEDATA d ON d.ZNOTE = o.Z_PK "
+                    "WHERE d.ZDATA IS NOT NULL AND COALESCE(o.ZISPASSWORDPROTECTED, 0) = 0 "
+                    "ORDER BY o.ZMODIFICATIONDATE1 DESC"
+                ):
+                    try:
+                        raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+                    except OSError:
+                        continue
+                    txt = max(re.findall(rb"[^\x00-\x08\x0e-\x1f]{2,}", raw), key=len, default=b"").decode("utf-8", "replace").strip()
+                    body = txt or str(snip or "").strip()
+                    if title or body:
+                        ts = (datetime(2001, 1, 1) + timedelta(seconds=float(mod or 0) + 7 * 3600)).strftime("%Y-%m-%d %H:%M:%S") if mod else "-"
+                        loc = f"Ghi chú #{pk}"
+                        units.append((loc, f"{loc} ({ts}): {title or 'Không tiêu đề'} — {body[:1000]}"))
+                        total += len(units[-1][1])
             for t in tables:
                 cur = conn.execute(f'SELECT * FROM "{t.replace(chr(34), chr(34) * 2)}"')
                 cols = [d[0] for d in cur.description]
@@ -353,9 +387,139 @@ def sqlite_units(path):
                         total += len(units[-1][1])
                     if total >= MAX_EXTRACT:
                         return units
+            if not units and tables:
+                units.append((None, f"CSDL SQLite ({len(tables)} bảng, không có dòng dữ liệu): " + ", ".join(tables[:50])))
+        except sqlite3.DatabaseError:
+            units.append((None, "[CSDL SQLite được mã hóa (SQLCipher) hoặc không đọc được cấu trúc bảng]"))
         finally:
             conn.close()
+        if total < MAX_EXTRACT:
+            carved = _sqlite_carve_deleted(db, max_chars=min(40000, MAX_EXTRACT - total))
+            units.extend(carved)
     return units
+
+
+_CARVE_STR_RE = re.compile(rb"[\x20-\x7e\xc2-\xf4][\x20-\x7e\x80-\xbf]{5,}")
+
+
+def _carve_strings(buf: bytes, seen: set[str]) -> list[str]:
+    out = []
+    for m in _CARVE_STR_RE.finditer(buf):
+        txt = m.group(0).decode("utf-8", "ignore").strip()
+        if len(txt) < 6 or not any(ch.isalnum() for ch in txt):
+            continue
+        if sum(1 for ch in txt if ch.isalnum() or ch in " .,:;/-_@") < len(txt) * 0.65:
+            continue
+        txt = txt[:300]
+        if txt not in seen:
+            seen.add(txt)
+            out.append(txt)
+            if len(out) >= 40:
+                break
+    return out
+
+
+def _sqlite_carve_deleted(db_path: str, max_chars: int = 30000) -> list[tuple[str, str]]:
+    """Quét trang freelist và vùng trống (unallocated) trong trang B-tree của SQLite để vớt bản ghi đã xóa."""
+    if max_chars <= 0 or not os.path.isfile(db_path):
+        return []
+    try:
+        with open(db_path, "rb") as f:
+            hdr = f.read(100)
+            if len(hdr) < 100 or not hdr.startswith(b"SQLite format 3\x00"):
+                return []
+            psz = int.from_bytes(hdr[16:18], "big")
+            if psz == 1:
+                psz = 65536
+            if psz < 512 or psz > 65536:
+                return []
+            f.seek(0, os.SEEK_END)
+            fsize = f.tell()
+            n_pages = fsize // psz
+            if n_pages <= 1:
+                return []
+
+            units: list[tuple[str, str]] = []
+            seen: set[str] = set()
+            total = 0
+
+            def read_page(pno: int) -> bytes:
+                if pno < 1 or pno > n_pages:
+                    return b""
+                f.seek((pno - 1) * psz)
+                return f.read(psz)
+
+            # 1) Quét freelist pages
+            trunk = int.from_bytes(hdr[32:36], "big")
+            visited: set[int] = set()
+            free_pages: list[int] = []
+            while trunk and trunk not in visited and len(visited) < 500:
+                visited.add(trunk)
+                pg = read_page(trunk)
+                if len(pg) < 8:
+                    break
+                free_pages.append(trunk)
+                nxt = int.from_bytes(pg[0:4], "big")
+                cnt = min(int.from_bytes(pg[4:8], "big"), (psz - 8) // 4)
+                for i in range(cnt):
+                    lp = int.from_bytes(pg[8 + i * 4 : 12 + i * 4], "big")
+                    if lp and lp not in visited and len(free_pages) < 1500:
+                        free_pages.append(lp)
+                        visited.add(lp)
+                trunk = nxt
+
+            for pno in free_pages:
+                pg = read_page(pno)
+                strs = _carve_strings(pg[8:] if len(pg) > 8 else pg, seen)
+                if strs:
+                    loc = f"SQLite freelist trang {pno}"
+                    line = f"[Đã xóa trong SQLite · freelist trang {pno}] " + " | ".join(strs)
+                    units.append((loc, line))
+                    total += len(line)
+                    if total >= max_chars:
+                        return units
+
+            # 2) Quét vùng trống (freeblocks + unallocated gap) trên các trang B-tree lá bảng (0x0D)
+            for pno in range(2, min(n_pages + 1, 2001)):
+                if pno in visited:
+                    continue
+                pg = read_page(pno)
+                if len(pg) < 12 or pg[0] != 0x0D:
+                    continue
+                first_fb = int.from_bytes(pg[1:3], "big")
+                ncells = int.from_bytes(pg[3:5], "big")
+                cell_start = int.from_bytes(pg[5:7], "big") or 65536
+                ptr_end = 8 + ncells * 2
+                strs: list[str] = []
+                if ptr_end < cell_start <= psz:
+                    strs.extend(_carve_strings(pg[ptr_end:cell_start], seen))
+                fb = first_fb
+                fb_seen: set[int] = set()
+                while 8 <= fb < psz - 4 and fb not in fb_seen and len(fb_seen) < 64:
+                    fb_seen.add(fb)
+                    nxt_fb = int.from_bytes(pg[fb : fb + 2], "big")
+                    fb_sz = int.from_bytes(pg[fb + 2 : fb + 4], "big")
+                    if fb_sz > 4 and fb + fb_sz <= psz:
+                        strs.extend(_carve_strings(pg[fb + 4 : fb + fb_sz], seen))
+                    fb = nxt_fb
+                if strs:
+                    loc = f"SQLite vùng trống trang {pno}"
+                    line = f"[Đã xóa trong SQLite · trang {pno}] " + " | ".join(strs)
+                    units.append((loc, line))
+                    total += len(line)
+                    if total >= max_chars:
+                        return units
+            return units
+    except OSError:
+        return []
+
+
+def plist_text(path):
+    """Giải mã Apple Property List (bplist00 nhị phân hoặc XML plist) sang JSON đọc được."""
+    import plistlib
+    with open(path, "rb") as f:
+        data = plistlib.load(f)
+    return json.dumps(data, ensure_ascii=False, indent=2, default=str)[:MAX_EXTRACT]
 
 
 def archive_units(path):
@@ -668,7 +832,8 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
     conn.commit()
     chunks, thumb, fails = [], f"thumbs/{fid}.jpg", []
     pending = False
-    no_ai = AI_SKIP_CACHE and kind in ("image", "audio", "video") and is_cache_path(path)
+    trashed = is_trash_path(path)
+    no_ai = AI_SKIP_CACHE and not trashed and kind in ("image", "audio", "video") and is_cache_path(path)
     try:
         if kind == "image":
             row["width"], row["height"], row["taken_at"], row["lat"], row["lon"], jpeg = image_meta(
@@ -718,6 +883,8 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
             chunks = group(archive_units(path), "text", merge=False)
         elif ext == "jwt":
             chunks = group([(None, jwt_text(path))], "text", merge=False)
+        elif ext == "plist":
+            chunks = group([(None, plist_text(path))], "text", merge=False)
         elif ext in TEXT_EXTS:
             chunks = group([(None, read_text(path))], "text", merge=False)
         elif ext == "pdf":
@@ -731,6 +898,14 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
     except Exception as e:
         row["error"] = f"{type(e).__name__}: {e}"[:500]
         chunks = []
+    if trashed:
+        try:
+            cur_tags = json.loads(row["tags"] or "[]")
+        except Exception:
+            cur_tags = []
+        if "trashed" not in cur_tags:
+            cur_tags.append("trashed")
+        row["tags"] = json.dumps(cur_tags, ensure_ascii=False)
     if chunks and (app := app_of(path)):
         chunks = [(loc, src_, f"[Nguồn: {app}] {t}") for loc, src_, t in chunks]
     if fails:

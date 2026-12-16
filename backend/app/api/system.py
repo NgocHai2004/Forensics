@@ -101,7 +101,7 @@ def sync_queue(req: SyncReq):
     with get_conn() as c:
         for device in dict.fromkeys(clean_name(d) for d in req.devices):
             pkg = c.execute(
-                "SELECT id, name, sha256, size FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
+                "SELECT id, name, sha256, size FROM packages WHERE source=%s AND status IN ('done','verified') ORDER BY id DESC LIMIT 1",
                 (str(UPLOADS / case / device),),
             ).fetchone()
             fids = (req.files or {}).get(device)

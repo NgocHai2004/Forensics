@@ -1,0 +1,30 @@
+/* Dòng thời gian — biểu đồ làn theo kênh + trục dọc danh sách. Tách riêng để không đụng forensic.css. */
+.veronica-os .fx-tlc { display: grid; grid-template-columns: 150px minmax(0, 1fr); border: 1px solid var(--fx-line); border-radius: 10px; background-color: #0e1019; background-image: radial-gradient(rgba(148, 163, 184, 0.1) 1px, transparent 1px); background-size: 22px 22px; overflow: hidden; }
+.veronica-os .fx-tlc-lanes { list-style: none; margin: 0; padding: 0 0 6px; border-right: 1px solid var(--fx-line); background: rgba(17, 19, 29, 0.85); }
+.veronica-os .fx-tlc-lanes li { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; font-size: 12.5px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-tlc-lanes li:nth-child(even) { background: rgba(255, 255, 255, 0.022); }
+.veronica-os .fx-tlc-ico { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 7px; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 14%, #11131d); }
+.veronica-os .fx-tlc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-tlc-lanes b { font-size: 11.5px; font-weight: 650; color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-tlc-plot { position: relative; min-width: 0; }
+.veronica-os .fx-tlc-plot canvas { display: block; cursor: crosshair; touch-action: pan-y; }
+.veronica-os .fx-tlc-tip { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 3px; width: max-content; max-width: 260px; padding: 8px 11px; border-radius: 9px; font-size: 12px; line-height: 1.45; color: var(--text2, #c0c0da); background: rgba(17, 19, 29, 0.96); border: 1px solid var(--border, #36364c); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.veronica-os .fx-tlc-tip b { font-size: 12.5px; font-weight: 650; color: var(--text, #f3f3fb); text-transform: capitalize; }
+.veronica-os .fx-tlc-tip span { display: flex; align-items: center; gap: 6px; }
+.veronica-os .fx-tlc-tip i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.veronica-os .fx-tlc-tip small { font-size: 11.5px; color: var(--text3, #9a9ab6); }
+/* cột mật độ cũ thu thành dải tổng quan dưới biểu đồ làn */
+.veronica-os .fx-hist.fx-hist--mini { height: 34px; margin-left: 151px; }
+@media (max-width: 720px) {
+  .veronica-os .fx-tlc { grid-template-columns: 44px minmax(0, 1fr); }
+  .veronica-os .fx-tlc-name, .veronica-os .fx-tlc-lanes b { display: none; }
+  .veronica-os .fx-tlc-lanes li { padding: 0 9px; }
+  .veronica-os .fx-hist.fx-hist--mini { margin-left: 45px; }
+}
+
+/* danh sách: trục dọc nối các biểu tượng, dòng được chọn từ biểu đồ sáng cam */
+.veronica-os .fx-tl-list { position: relative; }
+.veronica-os .fx-tl-list::before { content: ""; position: absolute; top: 4px; bottom: 12px; left: 111px; width: 1px; background: linear-gradient(var(--fx-line), rgba(148, 163, 184, 0.28) 12%, rgba(148, 163, 184, 0.28) 88%, var(--fx-line)); pointer-events: none; }
+.veronica-os .fx-tl-item .fx-tl-ico { position: relative; z-index: 1; background: color-mix(in srgb, currentColor 14%, #14161f); }
+.veronica-os .fx-tl-item.is-hot { background: var(--accent-wash, rgba(255, 101, 45, 0.08)); box-shadow: inset 0 0 0 1px var(--accent-line, rgba(255, 130, 67, 0.35)); }
+.veronica-os .fx-tl li { scroll-margin-top: 48px; }

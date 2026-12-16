@@ -1,0 +1,319 @@
+/* ===== Trợ lý AI (.fx-as-*) — tím = AI · cam = chọn/đang trỏ · xanh = có trích dẫn · vàng = chưa kiểm chứng. Không viền sọc bên, không kính mờ. ===== */
+.veronica-os .fx-as { container: fxas / inline-size; display: flex; flex-direction: column; gap: 14px; min-height: 100%; }
+.veronica-os .fx-as-body { display: grid; gap: 18px; align-items: start; }
+@container fxas (min-width: 1080px) {
+  .veronica-os .fx-as-body.has-outline { grid-template-columns: minmax(0, 1fr) 232px; }
+}
+.veronica-os .fx-as-thread { display: grid; gap: 16px; min-width: 0; }
+
+/* mục lục câu đã hỏi */
+.veronica-os .fx-as-outline { display: none; position: sticky; top: 0; min-width: 0; }
+@container fxas (min-width: 1080px) { .veronica-os .fx-as-outline { display: block; } }
+.veronica-os .fx-as-outline h3 { margin: 4px 8px 8px; font-size: 11px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-outline ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: calc(100vh - 260px); overflow: auto; }
+.veronica-os .fx-as-outline button {
+  all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; align-items: start;
+  padding: 6px 8px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; color: var(--text2, #c0c0da); transition: background 0.12s, color 0.12s;
+}
+.veronica-os .fx-as-outline button:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-outline button:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: -2px; }
+.veronica-os .fx-as-outline-n { font-size: 11px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.veronica-os .fx-as-outline-q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+/* thẻ một lượt hỏi đáp */
+.veronica-os .fx-as-turn {
+  display: grid; gap: 12px; min-width: 0; padding: 16px 18px; scroll-margin-top: 8px;
+  border: 1px solid var(--fx-line); border-radius: 12px; background: var(--surface-1, rgba(255, 255, 255, 0.025));
+}
+.veronica-os .fx-as-turn.is-ungrounded { border-color: color-mix(in srgb, var(--fx-warn) 45%, var(--fx-line)); }
+.veronica-os .fx-as-turn-h { display: flex; align-items: flex-start; gap: 12px; }
+.veronica-os .fx-as-q { flex: 1; min-width: 0; margin: 0; font-size: 16px; font-weight: 650; line-height: 1.45; color: var(--text, #f3f3fb); overflow-wrap: anywhere; white-space: pre-wrap; }
+.veronica-os .fx-as-acts { display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity 0.15s; }
+.veronica-os .fx-as-turn:hover .fx-as-acts, .veronica-os .fx-as-turn:focus-within .fx-as-acts { opacity: 1; }
+@media (hover: none) { .veronica-os .fx-as-acts { opacity: 1; } }
+.veronica-os .fx-as-acts button {
+  all: unset; box-sizing: border-box; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; color: var(--text3, #9a9ab6);
+}
+.veronica-os .fx-as-acts button:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-acts button:last-child:hover { color: var(--fx-bad); }
+.veronica-os .fx-as-acts button:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: -2px; }
+
+.veronica-os .fx-as-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
+.veronica-os .fx-as-who { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: var(--fx-ai-ink, #d5b5ff); }
+.veronica-os .fx-as-badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.veronica-os .fx-as-badge.is-ok { color: var(--fx-ok); background: color-mix(in srgb, var(--fx-ok) 12%, transparent); }
+.veronica-os .fx-as-badge.is-warn { color: var(--fx-warn); background: color-mix(in srgb, var(--fx-warn) 14%, transparent); }
+.veronica-os .fx-as-dim { display: inline-flex; align-items: center; gap: 4px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; }
+
+.veronica-os .fx-as-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12px; }
+.veronica-os .fx-as-sub-l { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--fx-ai-ink, #d5b5ff); margin-right: 2px; }
+.veronica-os .fx-as-sub-q { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--fx-line); color: var(--text2, #c0c0da); max-width: 100%; overflow-wrap: anywhere; }
+
+/* câu trả lời */
+.veronica-os .fx-as-text { max-width: 80ch; font-size: 14px; line-height: 1.7; color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-text p { margin: 0 0 8px; overflow-wrap: anywhere; }
+.veronica-os .fx-as-text p:last-child { margin-bottom: 0; }
+.veronica-os .fx-as-text strong { font-weight: 650; }
+.veronica-os .fx-as-h { margin-top: 12px !important; font-weight: 650; }
+.veronica-os .fx-as-li { position: relative; padding-left: 20px; margin-bottom: 4px !important; }
+.veronica-os .fx-as-li::before { content: ""; position: absolute; left: 6px; top: 0.75em; width: 5px; height: 5px; border-radius: 50%; background: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-li--n::before { content: attr(data-n); top: 0; left: 0; width: auto; height: auto; background: none; font-size: 12.5px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-as-note { font-size: 12.5px; color: var(--text2, #c0c0da); font-style: italic; }
+.veronica-os .fx-as .fx-cite {
+  min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums; vertical-align: 2px;
+  color: var(--fx-ai-ink, #d5b5ff); background: var(--accent2-wash, rgba(159, 104, 255, 0.12)); box-shadow: inset 0 0 0 1px var(--accent2-line, rgba(124, 58, 237, 0.4));
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+}
+.veronica-os .fx-as button.fx-cite:hover, .veronica-os .fx-as .fx-cite.is-hot { background: var(--accent, #ff7a3c); color: #1a0f08; box-shadow: none; }
+.veronica-os .fx-as button.fx-cite:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+.veronica-os .fx-as .fx-cite--t { color: var(--text2, #c0c0da); background: var(--surface-2, rgba(255, 255, 255, 0.06)); box-shadow: inset 0 0 0 1px var(--fx-line); }
+.veronica-os .fx-as .fx-cite--bad { color: #fff; background: var(--fx-bad); box-shadow: none; }
+.veronica-os .fx-as-warn { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12.5px; color: var(--fx-warn); }
+.veronica-os .fx-as-warn svg { flex: none; margin-top: 3px; }
+
+/* nguồn được trích */
+.veronica-os .fx-as-srcs { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--fx-line); }
+.veronica-os .fx-as-srch { margin: 0; font-size: 11px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-src-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); }
+.veronica-os .fx-as-src-grid > li { display: flex; min-width: 0; }
+.veronica-os .fx-as-src {
+  all: unset; box-sizing: border-box; flex: 1; min-width: 0; cursor: pointer; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--fx-line); background: color-mix(in srgb, var(--bg, #0e0e16) 40%, transparent);
+  transition: border-color 0.12s, background 0.12s;
+}
+.veronica-os .fx-as-src:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); border-color: color-mix(in srgb, var(--text3, #9a9ab6) 45%, transparent); }
+.veronica-os .fx-as-src.is-hot { border-color: var(--accent, #ff7a3c); background: var(--accent-wash, rgba(255, 101, 45, 0.07)); }
+.veronica-os .fx-as-src:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+.veronica-os .fx-as-src-n {
+  display: inline-grid; place-items: center; height: 20px; border-radius: 6px; font-size: 11px; font-weight: 650; font-variant-numeric: tabular-nums;
+  color: var(--fx-ai-ink, #d5b5ff); background: var(--accent2-wash, rgba(159, 104, 255, 0.12)); transition: background 0.12s, color 0.12s;
+}
+.veronica-os .fx-as-src.is-hot .fx-as-src-n { background: var(--accent, #ff7a3c); color: #1a0f08; }
+.veronica-os .fx-as-src-body { display: grid; gap: 4px; min-width: 0; }
+.veronica-os .fx-as-src-top { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.45; color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-src-top svg { flex: none; margin-top: 3px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-src-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.veronica-os .fx-as-src-text {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+  font-size: 12px; line-height: 1.5; color: var(--text3, #9a9ab6);
+}
+.veronica-os .fx-as-more { all: unset; justify-self: start; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--accent-ink, #ffb088); border-radius: 6px; padding: 2px 4px; margin-left: -4px; }
+.veronica-os .fx-as-more:hover { text-decoration: underline; }
+.veronica-os .fx-as-more:focus-visible { outline: 2px solid var(--accent, #ff7a3c); }
+
+.veronica-os .fx-as-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.veronica-os .fx-as-rest { min-width: 0; font-size: 12px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-rest summary { cursor: pointer; border-radius: 6px; padding: 2px 0; }
+.veronica-os .fx-as-rest summary:hover { color: var(--text2, #c0c0da); }
+.veronica-os .fx-as-rest summary:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 2px; }
+.veronica-os .fx-as-rest ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
+.veronica-os .fx-as-rest button {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 6px; margin-left: -6px; border-radius: 6px; cursor: pointer; color: var(--text2, #c0c0da);
+}
+.veronica-os .fx-as-rest button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-as-rest button:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-rest button:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: -2px; }
+
+/* đang soạn / tải */
+.veronica-os .fx-as-busy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--fx-ai-ink, #d5b5ff); }
+.veronica-os .fx-as-slow { margin: 0; font-size: 12px; }
+.veronica-os .fx-as-skel { display: grid; gap: 10px; }
+.veronica-os .fx-as-skel i { display: block; height: 11px; border-radius: 6px; background: var(--surface-2, rgba(255, 255, 255, 0.06)); animation: fx-as-pulse 1.4s ease-in-out infinite; }
+.veronica-os .fx-as-skel i:nth-child(1) { width: 92%; }
+.veronica-os .fx-as-skel i:nth-child(2) { width: 78%; animation-delay: 0.15s; }
+.veronica-os .fx-as-skel i:nth-child(3) { width: 54%; animation-delay: 0.3s; }
+@keyframes fx-as-pulse { 50% { opacity: 0.45; } }
+
+/* chưa có lượt nào */
+.veronica-os .fx-as-empty { display: grid; justify-items: center; gap: 10px; padding: 40px 16px 24px; text-align: center; }
+.veronica-os .fx-as-empty-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--fx-ai-ink, #d5b5ff); background: var(--accent2-wash, rgba(159, 104, 255, 0.12)); }
+.veronica-os .fx-as-empty h2 { margin: 4px 0 0; font-size: 18px; font-weight: 650; color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-empty > p { margin: 0; max-width: 56ch; font-size: 13.5px; line-height: 1.6; color: var(--text2, #c0c0da); }
+.veronica-os .fx-as-sugg { list-style: none; margin: 14px 0 0; padding: 0; width: 100%; max-width: 780px; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); text-align: left; }
+.veronica-os .fx-as-sugg li { display: flex; }
+.veronica-os .fx-as-sugg button {
+  all: unset; box-sizing: border-box; flex: 1; cursor: pointer; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start;
+  padding: 12px 14px; border-radius: 10px; border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.025));
+  font-size: 13px; line-height: 1.5; color: var(--text, #f3f3fb); transition: border-color 0.12s, background 0.12s;
+}
+.veronica-os .fx-as-sugg button > svg { margin-top: 2px; color: var(--fx-ai-ink, #d5b5ff); }
+.veronica-os .fx-as-sugg b { display: block; margin-bottom: 2px; font-size: 11.5px; font-weight: 650; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-sugg button:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-as-sugg button:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+
+/* ô hỏi dính đáy */
+.veronica-os .fx-as-dock {
+  position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: grid; gap: 8px; padding: 16px 0 4px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--bg, #0e0e16) 0%, transparent), var(--bg, #0e0e16) 16px);
+  /* Khung giữa có padding-bottom — bóng đặc phủ phần đệm đó để nội dung cuộn không lộ dưới ô hỏi. */
+  box-shadow: 0 40px 0 var(--bg, #0e0e16);
+}
+.veronica-os .fx-as-end { height: 0; }
+.veronica-os .fx-as-err {
+  display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; color: var(--text, #f3f3fb);
+  border: 1px solid color-mix(in srgb, var(--fx-bad) 45%, transparent); background: color-mix(in srgb, var(--fx-bad) 10%, transparent);
+}
+.veronica-os .fx-as-err > svg { flex: none; color: var(--fx-bad); }
+.veronica-os .fx-as-err span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.veronica-os .fx-as-err button {
+  all: unset; flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 7px; cursor: pointer; font-weight: 600; color: var(--text, #f3f3fb);
+  border: 1px solid var(--fx-line);
+}
+.veronica-os .fx-as-err .fx-as-err-x { border: 0; padding: 4px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-err button:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-as-err button:focus-visible { outline: 2px solid var(--accent, #ff7a3c); }
+.veronica-os .fx-as-composer {
+  display: grid; gap: 8px; padding: 10px 10px 8px 14px; border-radius: 14px; border: 1px solid var(--fx-line);
+  background: color-mix(in srgb, var(--bg2, #181822) 85%, var(--bg, #0e0e16)); transition: border-color 0.15s, box-shadow 0.15s;
+}
+.veronica-os .fx-as-composer:focus-within { border-color: var(--accent-line, rgba(255, 130, 67, 0.45)); box-shadow: 0 0 0 3px var(--accent-wash, rgba(255, 101, 45, 0.07)); }
+.veronica-os .fx-as-composer textarea {
+  all: unset; box-sizing: border-box; display: block; width: 100%; min-height: 24px; max-height: 200px; overflow-y: auto; padding: 4px 2px 0;
+  font: inherit; font-size: 14px; line-height: 1.55; color: var(--text, #f3f3fb); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+/* Khung soạn đã có vòng focus (:focus-within) — bỏ viền focus chung của .cview.fx cho ô nhập bên trong. */
+.veronica-os .cview.fx .fx-as-composer textarea:focus, .veronica-os .cview.fx .fx-as-composer textarea:focus-visible { outline: none; box-shadow: none; }
+.veronica-os .fx-as-composer textarea::placeholder { color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-ctrl { display: flex; align-items: center; gap: 10px; }
+.veronica-os .fx-as-deep {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; cursor: pointer; user-select: none;
+  border: 1px solid var(--fx-line); font-size: 12px; color: var(--text2, #c0c0da); transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.veronica-os .fx-as-deep input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.veronica-os .fx-as-deep:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-as-deep.is-on { color: var(--fx-ai-ink, #d5b5ff); border-color: var(--accent2-line, rgba(124, 58, 237, 0.4)); background: var(--accent2-wash, rgba(159, 104, 255, 0.12)); }
+.veronica-os .fx-as-deep:has(input:focus-visible) { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+.veronica-os .fx-as-hint { margin-left: auto; font-size: 11.5px; color: var(--text3, #9a9ab6); white-space: nowrap; }
+.veronica-os .fx-as-hint kbd {
+  display: inline-block; padding: 0 5px; border-radius: 4px; border: 1px solid var(--fx-line); font: inherit; font-size: 10.5px; line-height: 16px; color: var(--text2, #c0c0da);
+}
+.veronica-os .fx-as-count { color: var(--fx-warn); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-as-send {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border: 0; border-radius: 10px; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 650; color: #1a0f08; background: var(--accent, #ff7a3c); transition: filter 0.12s, opacity 0.12s;
+}
+.veronica-os .fx-as-send:hover:not(:disabled) { filter: brightness(1.08); }
+.veronica-os .fx-as-send:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 2px; }
+.veronica-os .fx-as-send:disabled { opacity: 0.4; cursor: not-allowed; }
+.veronica-os .fx-as-trust { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 0; font-size: 11px; color: var(--text3, #9a9ab6); text-align: center; }
+.veronica-os .fx-as-trust svg { flex: none; color: var(--fx-ok); }
+
+/* hẹp */
+@container fxas (max-width: 640px) {
+  .veronica-os .fx-as-turn { padding: 14px; }
+  .veronica-os .fx-as-q { font-size: 15px; }
+  .veronica-os .fx-as-acts { opacity: 1; }
+  .veronica-os .fx-as-hint { display: none; }
+  .veronica-os .fx-as-deep + .fx-as-hint + .fx-as-send, .veronica-os .fx-as-send { margin-left: auto; }
+  .veronica-os .fx-as-src-grid, .veronica-os .fx-as-sugg { grid-template-columns: minmax(0, 1fr); }
+  .veronica-os .fx-as-trust { display: none; }
+  .veronica-os .fx-as-dock { padding-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .veronica-os .fx-as-skel i { animation: none; }
+  .veronica-os .fx-as-acts, .veronica-os .fx-as-src, .veronica-os .fx-as .fx-cite { transition: none; }
+}
+
+/* ---- Lịch sử trò chuyện (thanh trái kiểu ChatGPT / Gemini) ---- */
+.veronica-os .fx-as-shell { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; min-height: 100%; }
+.veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: 44px minmax(0, 1fr); }
+.veronica-os .fx-as-hist {
+  position: sticky; top: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0;
+  max-height: calc(100vh - 120px); padding: 10px; border-radius: 12px;
+  background: var(--surface-1, rgba(255, 255, 255, 0.025)); border: 1px solid var(--fx-line);
+}
+.veronica-os .is-hist-closed .fx-as-hist { padding: 6px; align-items: center; }
+.veronica-os .fx-as-hist-top { display: flex; align-items: center; gap: 6px; }
+.veronica-os .is-hist-closed .fx-as-hist-top { flex-direction: column; }
+.veronica-os .fx-as-hist-toggle {
+  display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; border: 0;
+  background: transparent; color: var(--text3, #9a9ab6); cursor: pointer;
+}
+.veronica-os .fx-as-hist-toggle:hover:not(:disabled) { background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-as-new {
+  flex: 1; display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border-radius: 9px; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--text, #f3f3fb);
+  background: var(--bg3, #22222e); border: 1px solid var(--border, #36364c);
+}
+.veronica-os .fx-as-new:hover:not(:disabled) { border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-as-new:disabled, .veronica-os .fx-as-hist-toggle:disabled { opacity: 0.5; cursor: not-allowed; }
+.veronica-os .fx-as-hist-search {
+  display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border-radius: 8px;
+  background: var(--field-bg, rgba(20, 20, 30, 0.8)); border: 1px solid var(--fx-line); color: var(--text3, #9a9ab6);
+}
+.veronica-os .fx-as-hist-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text, #f3f3fb); font: inherit; font-size: 12.5px; }
+.veronica-os .fx-as-hist-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: 0 -4px; padding: 0 4px; }
+.veronica-os .fx-as-hist-note { padding: 6px 4px; }
+.veronica-os .fx-as-hist-group h4 { margin: 0 0 4px; padding: 0 6px; font-size: 11px; font-weight: 650; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-hist-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.veronica-os .fx-as-hist-group li { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.veronica-os .fx-as-hist-group li:hover, .veronica-os .fx-as-hist-group li:focus-within { background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+.veronica-os .fx-as-hist-group li.is-on { background: var(--accent-wash-2, rgba(255, 122, 60, 0.12)); }
+.veronica-os .fx-as-hist-item {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border: 0; background: transparent;
+  color: var(--text2, #c0c0da); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer;
+}
+.veronica-os .fx-as-hist-group li.is-on .fx-as-hist-item { color: var(--text, #f3f3fb); font-weight: 600; }
+.veronica-os .fx-as-hist-item svg { flex: none; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-as-hist-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-as-hist-n { flex: none; font-size: 11px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-as-hist-del {
+  display: none; place-items: center; width: 26px; height: 26px; margin-right: 3px; flex: none; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text3, #9a9ab6); cursor: pointer;
+}
+.veronica-os .fx-as-hist-group li:hover .fx-as-hist-del, .veronica-os .fx-as-hist-del:focus-visible { display: inline-grid; }
+.veronica-os .fx-as-hist-group li:hover .fx-as-hist-n { display: none; }
+.veronica-os .fx-as-hist-del:hover { color: var(--fx-bad, #f4565a); background: var(--danger-wash, rgba(210, 70, 70, 0.14)); }
+@media (max-width: 900px) {
+  .veronica-os .fx-as-shell { grid-template-columns: minmax(0, 1fr); }
+  .veronica-os .fx-as-hist { position: static; max-height: 260px; }
+}
+
+/* ---- Trợ lý AI toàn chiều cao: lịch sử là cột phẳng sát trái, khung chat tự cuộn, ô hỏi dính đáy; không hộp nổi ---- */
+.veronica-os .cview.fx .fx-keep:has(> .fx-as-shell) { height: 100%; }
+.veronica-os .cview.fx .fx-center:has(> .fx-keep:not([hidden]) > .fx-as-shell) { padding: 0; overflow: hidden; }
+.veronica-os .fx-as-shell { height: 100%; min-height: 0; gap: 0; align-items: stretch; grid-template-columns: 272px minmax(0, 1fr); }
+.veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: 52px minmax(0, 1fr); }
+.veronica-os .fx-as-hist {
+  position: static; height: 100%; max-height: none; min-height: 0; padding: 14px 12px; border-radius: 0;
+  border: 0; border-right: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.02));
+}
+.veronica-os .fx-as-shell > .fx-as { height: 100%; min-height: 0; overflow-y: auto; padding: 20px 28px 0; }
+.veronica-os .fx-as-shell > .fx-as > .fx-as-body { flex: 1 0 auto; }
+.veronica-os .fx-as-shell .fx-as-dock { box-shadow: none; padding-bottom: 16px; }
+.veronica-os .fx-as-outline, .veronica-os .fx-as-body.has-outline .fx-as-outline { display: none !important; }
+@container fxas (min-width: 1080px) { .veronica-os .fx-as-body.has-outline { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .veronica-os .fx-as-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .veronica-os .fx-as-hist { height: auto; max-height: 220px; border-right: 0; border-bottom: 1px solid var(--fx-line); }
+  .veronica-os .fx-as-shell > .fx-as { padding: 14px 16px 0; }
+}
+
+/* ---- Cột phải "Các câu đã hỏi": cột phẳng toàn chiều cao trong bố cục (không nổi) ---- */
+.veronica-os .fx-as-shell { grid-template-columns: 272px minmax(0, 1fr) 264px; }
+.veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: 52px minmax(0, 1fr) 264px; }
+.veronica-os .fx-as-shell > .fx-as-outline, .veronica-os .fx-as-body.has-outline .fx-as-outline {
+  display: flex !important; flex-direction: column; position: static; height: 100%; min-height: 0; padding: 14px 10px;
+  border-left: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.02));
+}
+.veronica-os .fx-as-shell > .fx-as-outline h3 { display: flex; align-items: center; gap: 6px; margin: 4px 8px 10px; }
+.veronica-os .fx-as-outline-c { font-size: 11px; font-weight: 600; letter-spacing: 0; color: var(--text2, #c0c0da); padding: 0 6px; border-radius: 999px; background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+.veronica-os .fx-as-shell > .fx-as-outline ol { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; align-content: start; grid-auto-rows: max-content; }
+@media (max-width: 1280px) {
+  .veronica-os .fx-as-shell, .veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: 240px minmax(0, 1fr) 220px; }
+  .veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: 52px minmax(0, 1fr) 220px; }
+}
+@media (max-width: 1080px) { .veronica-os .fx-as-shell > .fx-as-outline { display: none !important; } .veronica-os .fx-as-shell, .veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: 240px minmax(0, 1fr); } }
+@media (max-width: 900px) { .veronica-os .fx-as-shell, .veronica-os .fx-as-shell.is-hist-closed { grid-template-columns: minmax(0, 1fr); } }
+
+/* Ô hỏi CỐ ĐỊNH ở đáy: chỉ khung tin nhắn cuộn, ô hỏi là chân trang không dính/không nhảy */
+.veronica-os .fx-as-shell > .fx-as { overflow: hidden; padding: 0; gap: 0; }
+.veronica-os .fx-as-shell > .fx-as > :first-child { flex: none; padding: 18px 28px 12px; border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-as-shell > .fx-as > .fx-as-body { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 18px 28px 24px; align-content: start; scrollbar-width: thin; }
+.veronica-os .fx-as-shell > .fx-as > .fx-as-dock {
+  flex: none; position: static; margin: 0; padding: 12px 28px 14px; background: var(--bg, #0e0e16); box-shadow: none;
+  border-top: 1px solid var(--fx-line);
+}
+@media (max-width: 900px) {
+  .veronica-os .fx-as-shell > .fx-as > :first-child, .veronica-os .fx-as-shell > .fx-as > .fx-as-body, .veronica-os .fx-as-shell > .fx-as > .fx-as-dock { padding-left: 16px; padding-right: 16px; }
+}

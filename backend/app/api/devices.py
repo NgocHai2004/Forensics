@@ -342,7 +342,7 @@ def list_devices(case: str):
         for d in r["items"]:
             src = UPLOADS / case / d["name"]
             pkg = c.execute(
-                "SELECT id, sha256, name FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
+                "SELECT id, sha256, name FROM packages WHERE source=%s AND status IN ('done','verified') ORDER BY id DESC LIMIT 1",
                 (str(src),),
             ).fetchone() or {}
             run = c.execute(

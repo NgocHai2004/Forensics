@@ -139,7 +139,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
             </button>
             <button
               type="button"
-              onClick={() => window.open('https://forensic.vibotics.vn', '_blank', 'noopener')}
+              onClick={() => navigate('/forensic')}
               className="inline-flex items-center gap-1.5 rounded bg-slate-100 hover:bg-slate-200 text-[#111827] px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer"
             >
               <ChartNoAxesColumn size={13} />

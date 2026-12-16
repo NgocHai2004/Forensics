@@ -1,0 +1,175 @@
+/* Bản đồ vị trí (tab Vị trí) — dùng widget bản đồ đường phố CDS (.stmap-*), phần còn lại theo token Forensic/Veronica.
+   Tách riêng để không đụng forensic.css. */
+/* Tab Vị trí tràn hết vùng nội dung: bỏ padding của .fx-center và bo góc/viền của panel (chỉ tab này — :has). */
+.veronica-os .cview.fx .fx-center:has(> .fx-loc) { padding: 0; overflow: hidden; }
+.veronica-os .fx-loc { height: 100%; gap: 0; }
+.veronica-os .cview.fx .fx-panel.fx-loc-panel { display: flex; flex-direction: column; gap: 0; flex: 1 1 auto; height: 100%; min-height: 540px; padding: 0; border: 0; border-radius: 0; }
+
+/* Thanh công cụ: MỘT hàng gọn — tiêu đề · chế độ · thiết bị · địa bàn · ngày · nút biểu tượng */
+.veronica-os .fx-loc-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-loc-title { display: inline-flex; align-items: center; gap: 7px; margin: 0 4px 0 0; font-size: 14px; white-space: nowrap; }
+.veronica-os .fx-loc-title .fx-badge { height: 18px; font-size: 11px; }
+.veronica-os .fx-loc-sep { width: 1px; height: 20px; background: var(--fx-line); }
+.veronica-os .fx-loc-seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--surface-1, rgba(255, 255, 255, 0.03)); border: 1px solid var(--border, #36364c); }
+.veronica-os .fx-loc-seg button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--text3, #9a9ab6); cursor: pointer; white-space: nowrap; }
+.veronica-os .fx-loc-seg button:hover { color: var(--text, #f3f3fb); }
+.veronica-os .fx-loc-seg button.is-on { background: var(--accent-wash-2, rgba(56, 189, 248, 0.16)); color: var(--accent-ink, var(--accent, #38bdf8)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent, #38bdf8) 45%, transparent); }
+.veronica-os .fx-loc-bar .setting-input { height: 30px; min-width: 0; width: auto; padding: 0 8px; font-size: 12px; }
+.veronica-os .fx-loc-bar select.setting-input { max-width: 180px; }
+.veronica-os .fx-loc-dates { display: inline-flex; align-items: center; gap: 4px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-loc-dates .setting-input { width: 128px; }
+.veronica-os .fx-loc-bar-end { display: inline-flex; gap: 4px; margin-left: auto; }
+.veronica-os .fx-loc-ibtn { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 7px; border: 1px solid var(--border, #36364c); background: transparent; color: var(--text3, #9a9ab6); cursor: pointer; }
+.veronica-os .fx-loc-ibtn:hover { color: var(--text, #f3f3fb); background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-loc-ibtn.is-on { color: var(--accent, #38bdf8); border-color: color-mix(in srgb, var(--accent, #38bdf8) 50%, transparent); background: var(--accent-wash-2, rgba(56, 189, 248, 0.12)); }
+.veronica-os .fx-loc-ibtn:focus-visible, .veronica-os .fx-loc-seg button:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: 1px; }
+.veronica-os .fx-loc-nodata { margin: 0; padding: 8px 12px; font-size: 12px; border-bottom: 1px solid var(--fx-line); }
+
+.veronica-os .fx-chip.is-btn { cursor: pointer; transition: border-color 0.12s, background 0.12s, color 0.12s; }
+.veronica-os .fx-chip.is-btn:hover { border-color: color-mix(in srgb, var(--accent, #38bdf8) 45%, transparent); color: var(--text, #f3f3fb); }
+.veronica-os .fx-chip.is-btn:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: 2px; }
+.veronica-os .fx-loc-side-h .fx-chip { height: 22px; font-size: 11px; text-transform: none; letter-spacing: 0; }
+
+/* Chọn thiết bị (dropdown) */
+.veronica-os .fx-loc-dd { position: relative; }
+.veronica-os .fx-loc-dd-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 230px; cursor: pointer; color: var(--text, #f3f3fb); }
+.veronica-os .fx-loc-dd-dots { display: inline-flex; }
+.veronica-os .fx-loc-dd-dots .fx-dot + .fx-dot { margin-left: -3px; }
+.veronica-os .fx-loc-dd-dots .fx-dot { box-shadow: 0 0 0 1.5px var(--surface-0, #11131d); }
+.veronica-os .fx-loc-dd-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; min-width: 240px; max-width: 320px; max-height: 320px; overflow-y: auto; padding: 4px; border-radius: 10px; background: var(--surface-0, #11131d); border: 1px solid var(--border, #36364c); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); }
+.veronica-os .fx-loc-dd-all { display: block; width: 100%; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--fx-line); background: none; font: inherit; font-size: 12px; font-weight: 600; text-align: left; color: var(--accent, #38bdf8); cursor: pointer; }
+.veronica-os .fx-loc-dd-all:disabled { color: var(--text3, #9a9ab6); cursor: default; }
+.veronica-os .fx-loc-dd-row { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 6px; font-size: 12px; color: var(--text2, #c0c0da); cursor: pointer; }
+.veronica-os .fx-loc-dd-row:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-loc-dd-row input { accent-color: var(--accent, #38bdf8); margin: 0; }
+.veronica-os .fx-loc-dd-row .fx-ellipsis { flex: 1 1 auto; min-width: 0; }
+
+/* Chú giải nổi trên bản đồ — góc trên-trái, chừa chỗ nút zoom (+/−) của MapLibre ở cùng góc */
+.veronica-os .fx-loc-legend { position: absolute; top: 10px; left: 50px; max-width: calc(100% - 60px); z-index: 3; display: flex; flex-wrap: wrap; gap: 10px; padding: 5px 9px; border-radius: 8px; font-size: 11px; color: var(--text2, #c0c0da); background: color-mix(in srgb, var(--surface-0, #11131d) 85%, transparent); border: 1px solid var(--border, #36364c); backdrop-filter: blur(6px); pointer-events: none; }
+.veronica-os .fx-loc-leg { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Thân: [cột trái (chỉ đa thiết bị)] | bản đồ | cột phải */
+.veronica-os .fx-loc-body { flex: 1 1 auto; min-height: 0; display: grid; gap: 0; }
+.veronica-os .fx-loc-body.is-move { grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); }
+.veronica-os .fx-loc-body.is-multi { grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) minmax(220px, 280px); }
+.veronica-os .fx-loc-stage { border-radius: 0; border: 0; min-height: 0; }
+.veronica-os .fx-loc-stage .stmap-note { max-width: 70%; text-align: center; }
+
+.veronica-os .fx-loc-side { display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--surface-1, rgba(255, 255, 255, 0.02)); border-right: 1px solid var(--fx-line); }
+.veronica-os .fx-loc-side.is-right { border-right: 0; border-left: 1px solid var(--fx-line); }
+.veronica-os .fx-loc-side-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 6px 12px; border-bottom: 1px solid var(--fx-line); font-size: 11.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text2, #c0c0da); }
+.veronica-os .fx-loc-side-h.is-cross { color: var(--fx-bad, #f4565a); }
+.veronica-os .fx-loc-scroll, .veronica-os .fx-loc-tree { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.veronica-os .fx-loc-tree { padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.veronica-os .fx-loc-cross { max-height: 190px; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-loc-empty, .veronica-os .fx-loc-cross > .fx-muted, .veronica-os .fx-loc-tree > .fx-muted { padding: 16px 12px; margin: 0; text-align: center; }
+
+.veronica-os .fx-loc-item { display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; padding: 7px 10px; text-align: left; font: inherit; font-size: 12px; color: var(--text2, #c0c0da); background: transparent; border: 0; border-bottom: 1px solid var(--fx-line); cursor: pointer; transition: background 0.12s; }
+.veronica-os .fx-loc-item:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-loc-item:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; }
+.veronica-os .fx-loc-item b { color: var(--text, #f3f3fb); font-weight: 650; }
+.veronica-os .fx-loc-item .fx-ellipsis { max-width: 100%; }
+.veronica-os .fx-loc-item-h { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.veronica-os .fx-loc-item-h .fx-badge { margin-left: auto; height: 18px; font-size: 11px; }
+.veronica-os .fx-loc-item.is-cross { border: 1px solid color-mix(in srgb, var(--fx-bad, #f4565a) 40%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--fx-bad, #f4565a) 7%, transparent); }
+.veronica-os .fx-loc-item.is-cross b { color: var(--fx-bad, #f4565a); }
+
+.veronica-os .fx-loc-node { border: 1px solid var(--fx-line); border-radius: 8px; overflow: hidden; }
+.veronica-os .fx-loc-node-h { display: flex; align-items: center; gap: 6px; width: 100%; padding: 7px 9px; font: inherit; font-size: 12px; font-weight: 650; color: var(--text, #f3f3fb); background: transparent; border: 0; cursor: pointer; text-align: left; }
+.veronica-os .fx-loc-node-h:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-loc-node-h .fx-badge { margin-left: auto; height: 18px; font-size: 11px; }
+.veronica-os .fx-loc-node-h.is-sub { padding-left: 20px; font-weight: 600; color: var(--text2, #c0c0da); border-top: 1px solid var(--fx-line); }
+.veronica-os .fx-loc-cat .fx-loc-item { padding-left: 26px; }
+
+/* Danh sách "Mốc tọa độ" */
+.veronica-os .fx-mv-list { display: flex; flex-direction: column; }
+.veronica-os .fx-mv-row { display: flex; align-items: center; min-width: 0; border-bottom: 1px solid var(--fx-line); box-shadow: inset 2px 0 0 transparent; }
+.veronica-os .fx-mv-row:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-mv-row.is-sel { background: var(--accent-wash-2, rgba(56, 189, 248, 0.1)); box-shadow: inset 2px 0 0 var(--accent, #38bdf8); }
+.veronica-os .fx-mv-row-main { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 auto; min-width: 0; padding: 7px 4px 7px 10px; border: 0; background: none; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.veronica-os .fx-mv-row-main:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; }
+.veronica-os .fx-mv-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 12px; }
+.veronica-os .fx-mv-txt b { font-weight: 650; color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-mv-txt .fx-muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.veronica-os .fx-mv-no { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-top: 1px; padding: 0 4px; border-radius: 999px; font-size: 10px; font-weight: 700; color: #fff; flex: none; }
+.veronica-os .fx-mv-gmap { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin-right: 6px; border-radius: 6px; color: var(--text3, #9a9ab6); opacity: 0; transition: opacity 0.12s; }
+.veronica-os .fx-mv-row:hover .fx-mv-gmap, .veronica-os .fx-mv-row.is-sel .fx-mv-gmap, .veronica-os .fx-mv-gmap:focus-visible { opacity: 1; }
+.veronica-os .fx-mv-gmap:hover { color: var(--accent, #38bdf8); background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+
+/* Mốc trên bản đồ (DOM marker của MapLibre — style ở phần tử CON, phần tử ngoài do MapLibre định vị) */
+.veronica-os .fx-mv-pin { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pin); color: #fff; font-size: 10.5px; font-weight: 700; border: 2px solid #fff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45); cursor: pointer; transition: transform 0.12s; }
+.veronica-os .fx-mv-pin.is-unknown { width: 20px; height: 20px; }
+.veronica-os .fx-mv-pin:hover { transform: scale(1.12); }
+.veronica-os .fx-mv-pin.is-sel { background: var(--accent, #38bdf8); transform: scale(1.3); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #38bdf8) 35%, transparent), 0 2px 8px rgba(0, 0, 0, 0.5); }
+.veronica-os .fx-mv-arrow-wrap { pointer-events: none; }
+.veronica-os .fx-mv-arrow { display: grid; place-items: center; width: 18px; height: 18px; color: #0ea5e9; font-size: 14px; font-weight: 900; text-shadow: 0 0 2px #0b1220, 0 0 2px #0b1220; }
+.veronica-os .fx-loc-pin { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--pin); border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45); cursor: pointer; }
+.veronica-os .fx-loc-pin.is-cross { width: 34px; height: 34px; border-color: #fde68a; box-shadow: 0 0 14px var(--pin); animation: fxLocPulse 1.2s ease-in-out infinite; }
+.veronica-os .fx-loc-pin-n { position: absolute; top: -6px; right: -7px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: #0f172a; color: #fff; border: 1.5px solid #fff; font-size: 10px; font-weight: 800; line-height: 14px; text-align: center; }
+@keyframes fxLocPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .veronica-os .fx-loc-pin.is-cross { animation: none; } }
+
+/* Popup MapLibre theo tông HUD (mũi nhọn tô theo hướng neo; chừa chỗ nút đóng) */
+.veronica-os .fx-mv-popup .maplibregl-popup-content { padding: 9px 30px 9px 11px; border-radius: 10px; background: var(--surface-0, #11131d); color: var(--text2, #c0c0da); border: 1px solid var(--border, #36364c); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--border, #36364c); }
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--border, #36364c); }
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--border, #36364c); }
+.veronica-os .fx-mv-popup.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--border, #36364c); }
+.veronica-os .fx-mv-popup .maplibregl-popup-close-button { top: 6px; right: 6px; width: 20px; height: 20px; padding: 0; border-radius: 5px; line-height: 18px; font-size: 16px; color: var(--text3, #9a9ab6); background: transparent; }
+.veronica-os .fx-mv-popup .maplibregl-popup-close-button:hover { color: var(--text, #f3f3fb); background: var(--surface-2, rgba(255, 255, 255, 0.08)); }
+.veronica-os .fx-mv-pop, .veronica-os .fx-loc-pop { display: flex; flex-direction: column; gap: 2px; min-width: 180px; font-size: 12px; line-height: 1.45; }
+.veronica-os .fx-mv-pop b, .veronica-os .fx-loc-pop b { color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-mv-pop-d { color: var(--text3, #9a9ab6); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.veronica-os .fx-mv-pop-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--fx-line); }
+.veronica-os .fx-mv-pop code, .veronica-os .fx-loc-pop code { font-size: 11px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-mv-pop button { padding: 0; border: 0; background: none; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--accent, #38bdf8); cursor: pointer; white-space: nowrap; }
+.veronica-os .fx-mv-pop button:hover { text-decoration: underline; }
+.veronica-os .fx-loc-pop-h { font-weight: 800; }
+.veronica-os .fx-loc-pop-list { max-height: 230px; overflow-y: auto; margin-top: 4px; }
+.veronica-os .fx-loc-pop-row { display: flex; gap: 8px; padding: 6px 2px; border-top: 1px solid var(--fx-line); cursor: pointer; }
+.veronica-os .fx-loc-pop-row:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-loc-pop-row img { width: 46px; height: 46px; border-radius: 5px; object-fit: cover; flex: none; }
+.veronica-os .fx-loc-pop-row > div { display: flex; flex-direction: column; min-width: 0; word-break: break-word; }
+.veronica-os .fx-loc-pop-row em { font-style: normal; font-size: 11px; font-weight: 700; color: var(--accent, #38bdf8); }
+
+/* Khung chi tiết (ảnh / video / hội thoại) nổi trên bản đồ */
+.veronica-os .fx-loc-detail { position: absolute; top: 10px; right: 10px; z-index: 5; display: flex; flex-direction: column; width: min(360px, calc(100% - 20px)); max-height: calc(100% - 64px); overflow: hidden; border-radius: 12px; background: var(--surface-0, #11131d); border: 1px solid var(--border, #36364c); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.veronica-os .fx-loc-detail.is-cross { border-color: color-mix(in srgb, var(--fx-bad, #f4565a) 50%, transparent); }
+.veronica-os .fx-loc-detail-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 9px 8px 6px 12px; }
+.veronica-os .fx-loc-detail-h > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-loc-detail-h b { font-size: 13px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-loc-detail.is-cross .fx-loc-detail-h b { color: var(--fx-bad, #f4565a); }
+.veronica-os .fx-loc-detail-act { display: flex; align-items: center; gap: 6px; flex: none; }
+.veronica-os .fx-loc-detail-act { gap: 2px; }
+.veronica-os .fx-loc-detail-meta { display: flex; justify-content: space-between; gap: 8px; padding: 0 12px 8px; font-size: 11px; color: var(--text3, #9a9ab6); border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-loc-detail-meta .mono { white-space: nowrap; }
+.veronica-os .fx-loc-x { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text3, #9a9ab6); cursor: pointer; }
+.veronica-os .fx-loc-x:hover { background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-loc-detail-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-loc-detail-b .fx-loc-item { border: 1px solid var(--fx-line); border-radius: 8px; }
+.veronica-os .fx-loc-media { display: block; width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px; background: var(--surface-1, rgba(255, 255, 255, 0.03)); }
+.veronica-os .fx-loc-media-off { display: grid; place-items: center; min-height: 90px; padding: 12px; border-radius: 8px; border: 1px dashed var(--border, #36364c); text-align: center; font-size: 12px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-loc-path { word-break: break-all; }
+.veronica-os .fx-loc-msg { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 10px; margin-right: 24px; background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text, #f3f3fb); white-space: pre-wrap; word-break: break-word; }
+.veronica-os .fx-loc-msg.is-me { margin: 0 0 0 24px; background: color-mix(in srgb, var(--fx-info, #38bdf8) 14%, transparent); }
+.veronica-os .fx-loc-msg-h { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-loc-msg-h b { color: var(--text2, #c0c0da); }
+.veronica-os .fx-loc-line { padding: 3px 6px; border-radius: 6px; }
+.veronica-os .fx-loc-msg.is-hit, .veronica-os .fx-loc-line.is-hit { box-shadow: inset 0 0 0 1.5px var(--accent, #38bdf8); background: var(--accent-wash-2, rgba(56, 189, 248, 0.12)); }
+
+@media (max-width: 1100px) {
+  .veronica-os .fx-loc-body.is-multi { grid-template-columns: minmax(0, 1fr) minmax(220px, 260px); }
+  .veronica-os .fx-loc-body.is-multi > .fx-loc-side:not(.is-right) { display: none; }
+}
+@media (max-width: 760px) {
+  .veronica-os .cview.fx .fx-center:has(> .fx-loc) { overflow: auto; }
+  .veronica-os .fx-loc, .veronica-os .cview.fx .fx-panel.fx-loc-panel { height: auto; }
+  .veronica-os .fx-loc-body.is-move, .veronica-os .fx-loc-body.is-multi { grid-template-columns: 1fr; grid-template-rows: 60vh auto; }
+  .veronica-os .fx-loc-side.is-right { border-left: 0; border-top: 1px solid var(--fx-line); max-height: 50vh; }
+  .veronica-os .fx-loc-bar-end { margin-left: 0; }
+  .veronica-os .fx-loc-sep { display: none; }
+}

@@ -35,6 +35,7 @@ const CaseDashboard = lazyWithRetry(() => import('./pages/CaseDashboard'))
 const CaseSubjects = lazyWithRetry(() => import('./pages/CaseSubjects'))
 const CaseDetail = lazyWithRetry(() => import('./pages/CaseDetail'))
 const Devices = lazyWithRetry(() => import('./pages/Devices'))
+const ForensicPage = lazyWithRetry(() => import('./pages/ForensicPage'))
 const isViSaved = () => { try { return localStorage.getItem('mf_lang') === 'vi' } catch { return false } }
 const Loading = <div className="h-screen w-screen bg-[#071530] flex items-center justify-center text-white text-sm">{isViSaved() ? 'Đang tải...' : 'Loading...'}</div>
 
@@ -97,6 +98,22 @@ export default function App() {
             >
               <CaseDetail />
             </Suspense>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/forensic"
+        element={
+          <RequireAuth>
+            <Suspense fallback={Loading}><ForensicPage /></Suspense>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/forensic/:tab"
+        element={
+          <RequireAuth>
+            <Suspense fallback={Loading}><ForensicPage /></Suspense>
           </RequireAuth>
         }
       />

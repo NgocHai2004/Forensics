@@ -196,10 +196,9 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
 def acquire_then_extract(serial: str, case: str, device: str, dest: Path) -> None:
     acquire_worker(serial, case, device, dest)
     cur_stage = dev_common.dev_state(case, device)["stage"]
-    if cur_stage == "imaged":
-        extract_worker(case, device, dest, partial_acq=False)
-    elif cur_stage == "partial":
-        extract_worker(case, device, dest, partial_acq=True)
+    if cur_stage in ("imaged", "partial"):
+        package_worker(case, device, dest)
+        extract_worker(case, device, dest, partial_acq=(cur_stage == "partial"))
 
 
 def ai_loop() -> None:
@@ -244,7 +243,7 @@ def package_worker(case: str, device: str, dest: Path) -> None:
         with get_conn() as c:
             pkg = c.execute("SELECT sha256, name FROM packages WHERE id=%s", (row_id,)).fetchone()
         st.update(
-            stage=prev_stage, phase=None, running=False, done=True, pct=100,
+            stage=prev_stage, phase=None, running=False, done=(prev_stage == "done"), pct=100,
             image_id=row_id,
             image_sha256=(pkg["sha256"] if pkg else None),
             image_name=(pkg["name"] if pkg else arc.name),

@@ -162,6 +162,25 @@ function HighlightText({ text, query }: { text?: string | null; query: string })
   )
 }
 
+function parseTsParts(ts?: string): { key: string; y: number; mo: number; sort: string } {
+  const t = (ts || '').trim()
+  let m = /^(\d{4})[-:/](\d{2})(?:[-:/](\d{2}))?(.*)$/.exec(t)
+  if (m) {
+    const y = Number(m[1]), mo = Number(m[2])
+    if (y >= 1970 && y <= 2100 && mo >= 1 && mo <= 12) {
+      return { key: `${m[1]}-${m[2]}`, y, mo, sort: `${m[1]}-${m[2]}-${m[3] || '00'}${m[4] || ''}` }
+    }
+  }
+  m = /^(\d{2})\/(\d{2})\/(\d{4})(.*)$/.exec(t)
+  if (m) {
+    const y = Number(m[3]), mo = Number(m[2])
+    if (y >= 1970 && y <= 2100 && mo >= 1 && mo <= 12) {
+      return { key: `${m[3]}-${m[2]}`, y, mo, sort: `${m[3]}-${m[2]}-${m[1]}${m[4] || ''}` }
+    }
+  }
+  return { key: 'unknown', y: 0, mo: 0, sort: '' }
+}
+
 export default function CaseDetail() {
   const name = useParams().name ?? ''
   const [sp] = useSearchParams()
@@ -228,14 +247,14 @@ export default function CaseDetail() {
   const [showTagsDrawer, setShowTagsDrawer] = useState(false)
   // Độ rộng cột phải: kéo thanh chia để chỉnh, lưu lại cho lần mở sau
   const [rightW, setRightW] = useState<number>(() => {
-    const v = Number(localStorage.getItem('mf.rightW'))
-    return v >= 260 ? v : 384
+    const v = Number(localStorage.getItem('mf.rightW.v2'))
+    return v >= 260 ? v : 480
   })
   const clampRight = (w: number) => Math.min(Math.max(w, 260), Math.max(320, window.innerWidth * 0.75))
   const saveRightW = (w: number) => {
     const v = Math.round(clampRight(w))
     setRightW(v)
-    try { localStorage.setItem('mf.rightW', String(v)) } catch { /* ignore */ }
+    try { localStorage.setItem('mf.rightW.v2', String(v)) } catch { /* ignore */ }
   }
   const startRightDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault()
@@ -249,7 +268,7 @@ export default function CaseDetail() {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       document.body.style.cursor = ''
-      try { localStorage.setItem('mf.rightW', String(Math.round(box.last))) } catch { /* ignore */ }
+      try { localStorage.setItem('mf.rightW.v2', String(Math.round(box.last))) } catch { /* ignore */ }
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
@@ -956,14 +975,22 @@ export default function CaseDetail() {
   }, [timeFrom, timeTo, onlyHasGps, locationFilter])
 
   const filteredArtifacts = useMemo(() => {
+    const byTimeDesc = (list: typeof artifacts) =>
+      [...list].sort((a, b) => parseTsParts(b.timestamp).sort.localeCompare(parseTsParts(a.timestamp).sort))
     if (srvMode) {
-      return (timeFrom || timeTo || onlyHasGps || locationFilter.trim()) ? fileRows.filter(matchTimeAndLocation) : fileRows
+      const base = (timeFrom || timeTo || onlyHasGps || locationFilter.trim()) ? fileRows.filter(matchTimeAndLocation) : fileRows
+      return byTimeDesc(base)
     }
     const out = artifacts.filter((a) => {
       if (activeDevice && a.raw?.device !== activeDevice) return false
       if (storeView === 'cloud' && !(a.raw && CLOUD_RE.test(a.raw.path))) return false
       if (selectedCategory !== 'all' && a.category !== selectedCategory) return false
-      if (selectedSubCategory !== 'all' && a.subCategory !== selectedSubCategory) return false
+      if (selectedSubCategory === '__trashed__') {
+        const p = (a.raw?.path || '').toLowerCase()
+        const tg = a.raw?.tags
+        const hasTr = Array.isArray(tg) ? (tg as string[]).includes('trashed') : typeof tg === 'string' && tg.includes('trashed')
+        if (!hasTr && !/(\/\.trashed-|\/\.trash|\/\.thumbnails\/)/.test(p)) return false
+      } else if (selectedSubCategory !== 'all' && a.subCategory !== selectedSubCategory) return false
       if (activeSearch.trim()) {
         const q = activeSearch.toLowerCase()
         const matchName = a.displayName?.toLowerCase().includes(q)
@@ -984,11 +1011,11 @@ export default function CaseDetail() {
     if (selectedCategory === 'call') {
       return [...out].sort((a, b) =>
         callSort === 'desc'
-          ? (b.timestamp || '').localeCompare(a.timestamp || '')
-          : (a.timestamp || '').localeCompare(b.timestamp || ''),
+          ? parseTsParts(b.timestamp).sort.localeCompare(parseTsParts(a.timestamp).sort)
+          : parseTsParts(a.timestamp).sort.localeCompare(parseTsParts(b.timestamp).sort),
       )
     }
-    return out
+    return byTimeDesc(out)
   }, [srvMode, artifacts, fileRows, activeDevice, storeView, selectedCategory, selectedSubCategory, activeSearch, dateFrom, dateTo, matchTimeAndLocation, timeFrom, timeTo, onlyHasGps, locationFilter, callSort])
   const shownTotal = srvMode ? (srv?.total ?? 0) : filteredArtifacts.length
 
@@ -1023,7 +1050,30 @@ export default function CaseDetail() {
   const fullText = selectedArtifact && /^(doc|file|trans|cam)-/.test(selectedArtifact.id) ? selectedArtifact.raw?.text_content || '' : ''
 
   // Grid view kiểu app Ảnh iPhone: chỉ ảnh/video/âm thanh trong bộ lọc hiện tại; bấm ô mở xem lớn
-  const gridItems = useMemo(() => filteredArtifacts.filter((a) => a.category === 'media'), [filteredArtifacts])
+  const gridGroups = useMemo(() => {
+    const EN_M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    const parseYm = parseTsParts
+    const map = new Map<string, { key: string; y: number; mo: number; label: string; items: typeof filteredArtifacts }>()
+    for (const a of filteredArtifacts) {
+      if (a.category !== 'media') continue
+      const p = parseYm(a.timestamp)
+      let g = map.get(p.key)
+      if (!g) {
+        const label = p.key === 'unknown'
+          ? (lang === 'en' ? 'Unknown date' : 'Không rõ thời gian')
+          : (lang === 'en' ? `${EN_M[p.mo - 1]} ${p.y}` : `Tháng ${p.mo}, ${p.y}`)
+        g = { key: p.key, y: p.y, mo: p.mo, label, items: [] }
+        map.set(p.key, g)
+      }
+      g.items.push(a)
+    }
+    const groups = Array.from(map.values()).sort((a, b) => (b.y - a.y) || (b.mo - a.mo))
+    for (const g of groups) {
+      g.items.sort((a, b) => parseYm(b.timestamp).sort.localeCompare(parseYm(a.timestamp).sort))
+    }
+    return groups
+  }, [filteredArtifacts, lang])
+  const gridItems = useMemo(() => gridGroups.flatMap((g) => g.items), [gridGroups])
   const li = gridItems.findIndex((a) => a.id === selectedArtifactId)
   const lbItem = lightbox && li >= 0 ? gridItems[li] : null
   const go = (step: number) => setSelectedArtifactId(gridItems[(li + step + gridItems.length) % gridItems.length].id)
@@ -1751,9 +1801,19 @@ export default function CaseDetail() {
                   {stores.map((st) => {
                     const fullLabel = isVi ? st.label : st.en
                     const label = st.key === 'document' ? L('Tài liệu', 'Documents') : fullLabel
-                    return row(st.key, storeIcon(st.key), label, storeStats.by[st.key]?.n ?? 0, selectedCategory === `store:${st.key}` && !src,
+                    return row(st.key, storeIcon(st.key), label, storeStats.by[st.key]?.n ?? 0, selectedCategory === `store:${st.key}` && selectedSubCategory !== '__trashed__' && !src,
                       () => { setSrc(''); setSelectedCategory(`store:${st.key}`); setSelectedSubCategory('all') })
                   })}
+                  {(() => {
+                    const trCnt = artifacts.filter((a) => {
+                      if (activeDevice && a.raw?.device !== activeDevice) return false
+                      const p = (a.raw?.path || '').toLowerCase()
+                      const tg = a.raw?.tags
+                      const hasTr = Array.isArray(tg) ? (tg as string[]).includes('trashed') : typeof tg === 'string' && tg.includes('trashed')
+                      return hasTr || /(\/\.trashed-|\/\.trash|\/\.thumbnails\/)/.test(p)
+                    }).length
+                    return trCnt > 0 ? row('trashed', <Trash2 {...ic} />, L('Đã xóa gần đây', 'Recently deleted'), trCnt, selectedSubCategory === '__trashed__', () => { setSrc(''); setSelectedCategory('all'); setSelectedSubCategory('__trashed__') }) : null
+                  })()}
                 </div>
               )
             })()}
@@ -1762,8 +1822,8 @@ export default function CaseDetail() {
 
           {/* Footer Cột trái */}
           <div className="h-8 px-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-            <span>{t('Devices')}: {activeDevice || t('All devices')}</span>
-            <span className="text-[#0284c7] font-semibold" title={files.length < fileTotal ? 'Đang hiện các tệp mới nhất' : undefined}>{files.length < fileTotal ? `${files.length}/${fileTotal}` : files.length} tệp</span>
+            <span className="truncate">{activeDevice || t('Devices')}</span>
+            <span className="text-[#0284c7] font-semibold" title={files.length < fileTotal ? 'Đang hiện các tệp mới nhất' : undefined}>{files.length < fileTotal ? `${files.length}/${fileTotal}` : files.length} {L('tệp', 'files')}</span>
           </div>
         </aside>
 
@@ -1899,7 +1959,7 @@ export default function CaseDetail() {
             ) : selectedCategory === 'map' ? (
               <div className="flex h-full flex-col overflow-hidden bg-white">
                 <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs">
-                  <span className="font-semibold text-[#111827]">{L('Lịch sử di chuyển & Tọa độ', 'Movement History & Coordinates')} ({locPoints.length})</span>
+                  <span className="font-semibold text-[#111827]">{L('Vị trí & Tọa độ', 'Locations')} ({locPoints.length})</span>
                   {focusPt !== null && (
                     <button type="button" onClick={() => setFocusPt(null)} className="cursor-pointer rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-100">
                       {L('Xem toàn bộ tuyến', 'Fit all points')}
@@ -1924,24 +1984,34 @@ export default function CaseDetail() {
               gridItems.length === 0 ? (
                 <div className="p-12 text-center text-slate-400 text-xs space-y-2"><p>{L("Không có ảnh/video nào trong bộ lọc hiện tại.", "No photos or videos match the current filter.")}</p><button type="button" onClick={() => setViewMode('column')} className="rounded bg-[#0284c7] hover:bg-[#0369a1] text-white px-3 py-1 text-xs font-medium cursor-pointer">{L("Chuyển sang Column view", "Switch to Column view")}</button></div>
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-0.5 p-0.5">
-                  {gridItems.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      title={`${item.displayName} • ${item.timestamp}`}
-                      onClick={() => { setSelectedArtifactId(item.id); setLightbox(true) }}
-                      className={`relative aspect-square overflow-hidden bg-slate-200 cursor-pointer ${
-                        selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#0284c7]' : ''
-                      }`}
-                    >
-                      {item.raw?.thumb_url ? (
-                        <img src={item.raw.thumb_url} alt={item.displayName} loading="lazy" className="h-full w-full object-cover" />
-                      ) : (
-                        <span className="flex h-full items-center justify-center text-slate-400"><ImageIcon size={22} /></span>
-                      )}
-                      {item.raw?.kind === 'video' && <Play size={14} className="absolute bottom-1 right-1 fill-white text-white drop-shadow" />}
-                    </button>
+                <div className="pb-2">
+                  {gridGroups.map((grp) => (
+                    <section key={grp.key}>
+                      <div className="sticky top-0 z-10 flex items-center justify-between bg-white/92 backdrop-blur-xs border-b border-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800">
+                        <span>{grp.label}</span>
+                        <span className="font-mono text-[11px] font-normal text-slate-500 tabular-nums">{grp.items.length}</span>
+                      </div>
+                      <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-0.5 p-0.5">
+                        {grp.items.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            title={`${item.displayName} • ${item.timestamp}`}
+                            onClick={() => { setSelectedArtifactId(item.id); setLightbox(true) }}
+                            className={`relative aspect-square overflow-hidden bg-slate-200 cursor-pointer ${
+                              selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#0284c7]' : ''
+                            }`}
+                          >
+                            {item.raw?.thumb_url ? (
+                              <img src={item.raw.thumb_url} alt={item.displayName} loading="lazy" className="h-full w-full object-cover" />
+                            ) : (
+                              <span className="flex h-full items-center justify-center text-slate-400"><ImageIcon size={22} /></span>
+                            )}
+                            {item.raw?.kind === 'video' && <Play size={14} className="absolute bottom-1 right-1 fill-white text-white drop-shadow" />}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
                   ))}
                 </div>
               )
@@ -2317,12 +2387,12 @@ export default function CaseDetail() {
               <table className="w-full table-fixed text-left text-[13px] border-collapse">
                 <thead className="sticky top-0 bg-slate-100 border-b border-slate-300 text-slate-800 font-medium text-[13px] select-none z-10">
                   <tr>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-12 text-center">#</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-40">{t('Chat ID / Source')}</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-32">{t('Author / Sender')}</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-32">{t('Recipient / Receiver')}</th>
-                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-44">{t('Message Sent Date/Time')}</th>
-                    <th className="py-1.5 px-3">{t('Message / Extracted text')}</th>
+                    <th className="py-1.5 px-2 border-r border-slate-200 w-11 text-center whitespace-nowrap">#</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-[15%] whitespace-nowrap truncate" title={t('Source')}>{t('Source')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-[13%] whitespace-nowrap truncate" title={t('Sender')}>{t('Sender')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-[13%] whitespace-nowrap truncate" title={t('Recipient')}>{t('Recipient')}</th>
+                    <th className="py-1.5 px-2.5 border-r border-slate-200 w-[16%] whitespace-nowrap truncate" title={t('Time')}>{t('Time')}</th>
+                    <th className="py-1.5 px-3 whitespace-nowrap truncate" title={t('Content')}>{t('Content')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -2423,7 +2493,7 @@ export default function CaseDetail() {
           title={L('Kéo để đổi độ rộng · Nháy đúp để về mặc định', 'Drag to resize · Double-click to reset')}
           tabIndex={0}
           onPointerDown={startRightDrag}
-          onDoubleClick={() => { saveRightW(384); try { localStorage.removeItem('mf.rightW') } catch { /* ignore */ } }}
+          onDoubleClick={() => { saveRightW(480); try { localStorage.removeItem('mf.rightW.v2') } catch { /* ignore */ } }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowLeft') saveRightW(rightW + 24)
             else if (e.key === 'ArrowRight') saveRightW(rightW - 24)
@@ -2438,7 +2508,7 @@ export default function CaseDetail() {
               <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#111827]">{L('Mốc tọa độ', 'Location Timeline')} ({locPoints.length})</span>
                 {focusPt !== null && (
-                  <button type="button" onClick={() => setFocusPt(null)} className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-xs font-medium hover:bg-slate-50 cursor-pointer">
+                  <button type="button" onClick={() => setFocusPt(null)} className="shrink-0 whitespace-nowrap px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-xs font-medium hover:bg-slate-50 cursor-pointer">
                     {L('Xem toàn bộ', 'Show all')}
                   </button>
                 )}
@@ -2450,8 +2520,8 @@ export default function CaseDetail() {
                   <table className="w-full border-collapse text-left text-[13px]">
                     <thead className="sticky top-0 bg-slate-100 text-[13px] font-medium text-slate-800">
                       <tr>
-                        <th className="border-b border-slate-200 px-2.5 py-1.5">{L('Thời gian & Nguồn', 'Time & Source')}</th>
-                        <th className="border-b border-slate-200 px-2.5 py-1.5 text-right">{L('Tọa độ', 'Coords')}</th>
+                        <th className="border-b border-slate-200 px-2.5 py-1.5 whitespace-nowrap">{L('Thời gian & Nguồn', 'Time & Source')}</th>
+                        <th className="border-b border-slate-200 px-2.5 py-1.5 text-right whitespace-nowrap">{L('Tọa độ', 'Coords')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2463,7 +2533,7 @@ export default function CaseDetail() {
                         >
                           <td className="px-2.5 py-1.5">
                             <div className="tabular-nums font-medium text-slate-800">{pt.time || 'Không rõ giờ'}</div>
-                            <div className="truncate text-xs text-slate-500 max-w-44" title={`${pt.source} · ${pt.detail}`}>
+                            <div className="truncate text-xs text-slate-500 max-w-64" title={`${pt.source} · ${pt.detail}`}>
                               {pt.source}{pt.detail ? ` · ${pt.detail}` : ''}
                             </div>
                           </td>
@@ -2487,7 +2557,7 @@ export default function CaseDetail() {
           {/* Header Cột phải */}
           <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
             <span
-              className="font-semibold text-[#111827] truncate max-w-56"
+              className="font-semibold text-[#111827] truncate min-w-0 flex-1"
               title={selectedArtifact?.displayName}
             >
               {selectedArtifact?.displayName || 'Artifact Preview'}
@@ -2497,7 +2567,7 @@ export default function CaseDetail() {
               onClick={() => setShowTagsDrawer(!showTagsDrawer)}
               className="px-2 py-0.5 rounded bg-white text-slate-600 border border-slate-300 text-xs font-medium hover:bg-slate-50 cursor-pointer"
             >
-              Gắn thẻ
+              {L('Gắn thẻ', 'Tag')}
             </button>
             {selectedArtifact?.raw?.id != null && (
               <button
@@ -2510,7 +2580,7 @@ export default function CaseDetail() {
                     .then(() => { loadData(); notify(L("Đã xoá tài liệu khỏi vụ án", "Deleted file from case")) })
                     .catch(() => {})
                 }}
-                className="ml-1 px-2 py-0.5 rounded bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/40 text-xs font-medium hover:bg-[#0284c7]/20 cursor-pointer"
+                className="ml-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded bg-[#0284c7]/10 text-[#0284c7] border border-[#0284c7]/40 text-xs font-medium hover:bg-[#0284c7]/20 cursor-pointer"
               >
                 <Trash2 size={11} className="inline mr-0.5" /> {L("Xoá", "Delete")}
               </button>
@@ -2651,7 +2721,7 @@ export default function CaseDetail() {
         >
           <div className="rotate-90 origin-center whitespace-nowrap text-xs font-semibold text-slate-500 mt-16 flex items-center gap-1.5">
             <Tag size={11} />
-            <span>TAGS, COMMENTS & PROFILES</span>
+            <span>{L('THẺ & GHI CHÚ', 'TAGS & NOTES')}</span>
           </div>
         </div>
 
@@ -2805,8 +2875,12 @@ export default function CaseDetail() {
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             <span>{L('Hệ thống sẵn sàng', 'System Online')}</span>
           </span>
-          <span className="opacity-40">|</span>
-          <span className="truncate sensitive">{L('Thiết bị:', 'Device:')} {activeDevice || L('Tất cả', 'All')}</span>
+          {activeDevice && (
+            <>
+              <span className="opacity-40">|</span>
+              <span className="truncate sensitive">{L('Thiết bị:', 'Device:')} {activeDevice}</span>
+            </>
+          )}
           <span className="opacity-40">|</span>
           <span>{L('Hiển thị:', 'Showing:')} {filteredArtifacts.length.toLocaleString(isVi ? 'vi' : 'en')} / {shownTotal.toLocaleString(isVi ? 'vi' : 'en')}</span>
         </div>

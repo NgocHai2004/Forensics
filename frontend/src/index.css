@@ -10,70 +10,70 @@
   --font-display: 'Lexend', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-primary: #0e7490;        /* nút chính; chữ trắng trên nền này 5.4:1 */
-  --color-primary-hover: #0891b2;
-  --color-primary-soft: #0d1f3a;   /* nền mục đang chọn: một bậc bề mặt, không phải màu */
-  --color-navy: #eaf4ff;           /* chữ chính */
-  --color-ink: #eaf4ff;
-  --color-ink-2: #cfe0f5;          /* chữ thứ cấp */
-  --color-muted: #8aa3c2;          /* chữ phụ, meta */
-  --color-line: rgb(56 189 248 / 0.22);
-  --color-canvas: #030d1d;         /* nền trang */
-  --color-hover: #0d1f3a;
-  --color-card: rgb(2 6 17 / 0.72);  /* khung bán trong suốt như CDS: quầng sáng nền ánh qua */
-  --color-chrome: rgb(6 18 42 / 0.84); /* đầu trang, menu: như CDS */
-  --color-accent-text: #38bdf8;    /* chữ/biểu tượng nhấn trên nền tối */
+  --color-primary: #0284c7;
+  --color-primary-hover: #0369a1;
+  --color-primary-soft: #e0f2fe;
+  --color-navy: #0a1f44;
+  --color-ink: #111827;
+  --color-ink-2: #4b5563;
+  --color-muted: #6b7280;
+  --color-line: #e2e8f0;
+  --color-canvas: #f4f6f8;
+  --color-hover: #eef2f6;
+  --color-card: #ffffff;
+  --color-chrome: #0a1f44;
+  --color-accent-text: #0284c7;
 
-  /* Thang xám đảo chiều: 50 là bề mặt tối, 900 là chữ sáng */
-  --color-slate-50: #071428; --color-slate-100: #0a1a33; --color-slate-200: #13294a; --color-slate-300: #1a3358;
-  --color-slate-400: #7f97b5; --color-slate-500: #94abc7; --color-slate-600: #b4c8e0; --color-slate-700: #cfe0f5;
-  --color-slate-800: #dfeaf8; --color-slate-900: #eaf4ff; --color-slate-950: #f5f9ff;
-  /* Nền màu nhạt thành vệt màu mờ, chữ màu đậm thành màu sáng */
-  --color-red-50: rgb(239 68 68 / 0.10); --color-red-100: rgb(239 68 68 / 0.16); --color-red-200: rgb(239 68 68 / 0.26);
-  --color-red-700: #fca5a5; --color-red-800: #fca5a5; --color-red-900: #fca5a5;
-  --color-amber-50: rgb(245 158 11 / 0.10); --color-amber-100: rgb(245 158 11 / 0.16); --color-amber-200: rgb(245 158 11 / 0.26);
-  --color-amber-700: #fcd34d; --color-amber-800: #fcd34d; --color-amber-900: #fcd34d;
-  --color-emerald-50: rgb(16 185 129 / 0.10); --color-emerald-100: rgb(16 185 129 / 0.16); --color-emerald-200: rgb(16 185 129 / 0.26);
-  --color-emerald-700: #6ee7b7; --color-emerald-800: #6ee7b7; --color-emerald-900: #6ee7b7;
-  --color-green-50: rgb(34 197 94 / 0.10); --color-green-100: rgb(34 197 94 / 0.16); --color-green-200: rgb(34 197 94 / 0.26);
-  --color-green-700: #86efac; --color-green-800: #86efac; --color-green-900: #86efac;
-  --color-sky-50: rgb(14 165 233 / 0.10); --color-sky-100: rgb(14 165 233 / 0.16); --color-sky-200: rgb(14 165 233 / 0.26);
-  --color-sky-700: #7dd3fc; --color-sky-800: #7dd3fc; --color-sky-900: #7dd3fc;
-  --color-blue-50: rgb(59 130 246 / 0.10); --color-blue-100: rgb(59 130 246 / 0.16); --color-blue-200: rgb(59 130 246 / 0.26);
-  --color-blue-700: #93c5fd; --color-blue-800: #93c5fd; --color-blue-900: #93c5fd;
-  --color-yellow-50: rgb(234 179 8 / 0.10); --color-yellow-100: rgb(234 179 8 / 0.16); --color-yellow-200: rgb(234 179 8 / 0.26);
-  --color-yellow-700: #fde047; --color-yellow-800: #fde047; --color-yellow-900: #fde047;
-  --color-rose-50: rgb(244 63 94 / 0.10); --color-rose-100: rgb(244 63 94 / 0.16); --color-rose-200: rgb(244 63 94 / 0.26);
-  --color-rose-700: #fda4af; --color-rose-800: #fda4af; --color-rose-900: #fda4af;
-  --color-violet-50: rgb(139 92 246 / 0.10); --color-violet-100: rgb(139 92 246 / 0.16); --color-violet-200: rgb(139 92 246 / 0.26);
-  --color-violet-700: #c4b5fd; --color-violet-800: #c4b5fd; --color-violet-900: #c4b5fd;
-  --color-orange-50: rgb(249 115 22 / 0.10); --color-orange-100: rgb(249 115 22 / 0.16); --color-orange-200: rgb(249 115 22 / 0.26);
-  --color-orange-700: #fdba74; --color-orange-800: #fdba74; --color-orange-900: #fdba74;
+  /* Thang xám chuẩn nền sáng */
+  --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1;
+  --color-slate-400: #94a3b8; --color-slate-500: #64748b; --color-slate-600: #475569; --color-slate-700: #334155;
+  --color-slate-800: #1e293b; --color-slate-900: #0f172a; --color-slate-950: #020617;
+
+  /* Thang màu badge nền sáng */
+  --color-red-50: #fef2f2; --color-red-100: #fee2e2; --color-red-200: #fecaca;
+  --color-red-700: #b91c1c; --color-red-800: #991b1b; --color-red-900: #7f1d1d;
+  --color-amber-50: #fffbeb; --color-amber-100: #fef3c7; --color-amber-200: #fde68a;
+  --color-amber-700: #b45309; --color-amber-800: #92400e; --color-amber-900: #78350f;
+  --color-emerald-50: #ecfdf5; --color-emerald-100: #d1fae5; --color-emerald-200: #a7f3d0;
+  --color-emerald-700: #047857; --color-emerald-800: #065f46; --color-emerald-900: #064e3b;
+  --color-green-50: #f0fdf4; --color-green-100: #dcfce7; --color-green-200: #bbf7d0;
+  --color-green-700: #15803d; --color-green-800: #166534; --color-green-900: #14532d;
+  --color-sky-50: #f0f9ff; --color-sky-100: #e0f2fe; --color-sky-200: #bae6fd;
+  --color-sky-700: #0369a1; --color-sky-800: #075985; --color-sky-900: #0c4a6e;
+  --color-blue-50: #eff6ff; --color-blue-100: #dbeafe; --color-blue-200: #bfdbfe;
+  --color-blue-700: #1d4ed8; --color-blue-800: #1e40af; --color-blue-900: #1e3a8a;
+  --color-yellow-50: #fefce8; --color-yellow-100: #fef9c3; --color-yellow-200: #fef08a;
+  --color-yellow-700: #a16207; --color-yellow-800: #854d0e; --color-yellow-900: #713f12;
+  --color-rose-50: #fff1f2; --color-rose-100: #ffe4e6; --color-rose-200: #fecdd3;
+  --color-rose-700: #be123c; --color-rose-800: #9f1239; --color-rose-900: #881337;
+  --color-violet-50: #f5f3ff; --color-violet-100: #ede9fe; --color-violet-200: #ddd6fe;
+  --color-violet-700: #6d28d9; --color-violet-800: #5b21b6; --color-violet-900: #4c1d95;
+  --color-orange-50: #fff7ed; --color-orange-100: #ffedd5; --color-orange-200: #fed7aa;
+  --color-orange-700: #c2410c; --color-orange-800: #9a3412; --color-orange-900: #7c2d12;
 
   --color-success: #16a34a;
   --color-warning: #d97706;
   --color-danger: #dc2626;
   --color-ai: #0284c7;
-  --color-ai-soft: #eceff4;
-  --color-accent-10: rgb(56 189 248 / 0.08);
-  --color-accent-15: rgb(56 189 248 / 0.15);
-  --color-accent-45: rgb(56 189 248 / 0.45);
+  --color-ai-soft: #e0f2fe;
+  --color-accent-10: rgb(2 132 199 / 0.08);
+  --color-accent-15: rgb(2 132 199 / 0.15);
+  --color-accent-45: rgb(2 132 199 / 0.45);
 
   --radius-card: 12px;
-  --shadow-card: inset 0 1px 0 rgb(165 243 252 / 0.16), inset 0 0 24px rgb(56 189 248 / 0.06);
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 12px rgb(15 23 42 / 0.05);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
-  html { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-canvas); color-scheme: dark; }
+  html { font-family: var(--font-sans); color: var(--color-ink); background: var(--color-canvas); color-scheme: light; }
   h1, h2, h3, .font-display { font-family: var(--font-display); }
   :focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 }
 
-/* Tên cũ còn dùng trong TSX: giữ lại nhưng là nền phẳng */
 :root {
-  --bg-forensic-light: #030d1d;
+  --bg-forensic-light: #f4f6f8;
   --bg-forensic-dark: #030d1d;
   --bg-forensic-size: auto;
 }
@@ -87,39 +87,60 @@
   box-shadow: var(--shadow-card);
 }
 
-/* Chuyển trang: một lần mờ dần + nâng nhẹ */
 @layer utilities {
-  .page-enter { animation: page-enter 240ms var(--ease); }
+  .page-enter { animation: page-enter 180ms ease-out; }
   @keyframes page-enter {
-    from { opacity: 0; transform: translateY(6px); }
+    from { opacity: 0; transform: translateY(4px); }
     to { opacity: 1; transform: none; }
   }
   .card-hover { transition: border-color 160ms var(--ease); }
-  .card-hover:hover { border-color: rgb(56 210 255 / 0.45); }
+  .card-hover:hover { border-color: rgb(2 132 199 / 0.45); }
 }
 
-/* Nền màn chính (tối, phẳng). Tên lớp -light là tên cũ */
+/* Giao diện trên màu xanh, dưới màu trắng */
 .app-bg-light, .case-hud-light {
-  /* đúng nền trang Forensic của CDS: 3 quầng sáng xanh + lưới 48px rất mờ trên #030d1d */
-  background:
-    radial-gradient(75% 55% at 50% 42%, rgb(0 112 243 / 0.22), transparent 65%),
-    radial-gradient(60% 45% at 15% 15%, rgb(56 189 248 / 0.12), transparent 60%),
-    radial-gradient(70% 55% at 85% 85%, rgb(0 112 243 / 0.08), transparent 60%),
-    linear-gradient(rgb(56 189 248 / 0.043) 1px, transparent 1px) 0 0 / 48px 48px,
-    linear-gradient(90deg, rgb(56 189 248 / 0.043) 1px, transparent 1px) 0 0 / 48px 48px,
-    var(--color-canvas);
-  background-attachment: fixed;
+  background: #f4f6f8;
   color: var(--color-ink);
 }
 .app-bg-light > header, .case-hud-light > header {
-  background-color: var(--color-chrome);
-  color: var(--color-ink);
-  border-bottom: 1px solid rgb(56 210 255 / 0.36);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.1);
-  backdrop-filter: blur(6px);
+  background: linear-gradient(90deg, #071530 0%, #0b2554 100%);
+  color: #ffffff;
+  border-bottom: 1px solid rgb(56 189 248 / 0.35);
+  box-shadow: 0 2px 10px rgb(7 21 48 / 0.18);
+  --color-ink: #ffffff;
+  --color-ink-2: #e2e8f0;
+  --color-muted: #cbd5e1;
+  --color-navy: #ffffff;
+  --color-accent-text: #7dd3fc;
+  --color-card: #0d244d;
+  --color-hover: rgb(255 255 255 / 0.14);
+  --color-line: rgb(255 255 255 / 0.22);
+  --color-slate-50: rgb(255 255 255 / 0.10);
+  --color-slate-100: rgb(255 255 255 / 0.14);
+  --color-slate-200: rgb(255 255 255 / 0.22);
+  --color-slate-300: rgb(255 255 255 / 0.28);
+  --color-slate-500: #cbd5e1;
+  --color-slate-600: #e2e8f0;
+  --color-slate-700: #f1f5f9;
+  --color-slate-800: #ffffff;
+  --color-slate-900: #ffffff;
+}
+.app-bg-light > header button,
+.app-bg-light > header a,
+.case-hud-light > header button,
+.case-hud-light > header a {
+  color: #ffffff;
+}
+.app-bg-light > header select,
+.app-bg-light > header input,
+.case-hud-light > header select,
+.case-hud-light > header input {
+  background-color: rgb(255 255 255 / 0.10);
+  color: #ffffff;
+  border-color: rgb(255 255 255 / 0.20);
 }
 
-/* Ô nhập, chọn: viền mảnh, focus là vòng màu nhấn mảnh */
+/* Ô nhập, chọn trên nền trắng */
 .app-bg-light select,
 .app-bg-light input[type='date'],
 .app-bg-light input[type='text'],
@@ -132,9 +153,9 @@
 .case-hud-light input[type='search'],
 .case-hud-light input:not([type]),
 .case-hud-light textarea {
-  background-color: var(--color-canvas);
-  color: var(--color-ink);
-  border-color: rgb(255 255 255 / 0.12);
+  background-color: #ffffff;
+  color: #111827;
+  border-color: #cbd5e1;
   transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
 }
 .app-bg-light select:focus,
@@ -144,21 +165,21 @@
 .case-hud-light input:focus,
 .case-hud-light textarea:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgb(56 189 248 / 0.18);
+  box-shadow: 0 0 0 3px rgb(2 132 199 / 0.15);
 }
-select option { background-color: var(--color-card); color: var(--color-ink); }
+select option { background-color: #ffffff; color: #111827; }
 
-/* Trang đăng nhập: cột thẻ đăng nhập sáng (cột giới thiệu vẫn tối) */
+/* Trang đăng nhập */
 .login-light { color-scheme: light; background-color: #eef1f5; color: #0f172a; }
 .app-bg-light .login-light input:not([type='checkbox']) { background-color: #fefefe; color: #0f172a; border-color: #cbd5e1; }
-.app-bg-light .login-light input:focus { border-color: #0891b2; box-shadow: 0 0 0 3px rgb(8 145 178 / 0.15); }
+.app-bg-light .login-light input:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgb(2 132 199 / 0.15); }
 .app-bg-light .login-light input.border-\[\#dc2626\] { border-color: #dc2626; }
 
-/* Mục đang chọn ở cây bên trái: một bậc bề mặt + viền mảnh */
+/* Mục đang chọn ở cây bên trái */
 .case-hud-light aside .bg-\[\#0078d4\] {
-  background: var(--color-hover);
-  border: 1px solid var(--color-line);
-  color: var(--color-ink);
+  background: var(--color-primary-soft);
+  border: 1px solid rgb(2 132 199 / 0.3);
+  color: #0369a1;
 }
 
 /* === PRIVACY BLUR MODE === */
@@ -275,6 +296,6 @@ select option { background-color: var(--color-card); color: var(--color-ink); }
 
 :root[data-accent="orange"] img[src="/logo.png"] { filter: hue-rotate(190deg) saturate(1.75) brightness(1.05); }
 .ring-\[\#0284c7\] { --tw-ring-color: var(--color-accent-text); }
-.text-\[\#15803d\] { color: #4ade80; }
+.text-\[\#15803d\] { color: #15803d; }
 .border-\[\#111827\]\/8 { border-color: var(--color-line); }
 .ring-white { --tw-ring-color: var(--color-card); }
