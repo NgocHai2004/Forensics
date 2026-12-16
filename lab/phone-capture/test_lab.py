@@ -219,6 +219,11 @@ def scenario_people(dev: str, kind: str):
     pngs = list(d.glob("*.png"))
     assert all("_DS_" in p.name or "_TV_" in p.name for p in pngs), "không được chụp trang tin nhắn"
     # ô bắt đầu bằng = hoặc + có thêm ' để Excel không chạy như công thức; /api/table trả lại nguyên chữ
+    csv_book = (d / "danh_sach_danh_ba.csv").read_text(encoding="utf-8-sig")
+    assert "Thẻ của tôi" not in csv_book and " liên hệ" not in csv_book, "dòng không phải liên hệ không được vào bảng"
+    if kind == "ios":  # "Gần đây" đọc cây nông (ô không con) rồi trả độ sâu về mặc định
+        st = fake_phone.load("ios")
+        assert st.get("shallow_reads", 0) > 0 and st["max_depth"] == 50, st
     assert "'=HYPERLINK(1)" in (d / "danh_sach_danh_ba.csv").read_text(encoding="utf-8-sig")
     assert "'+84 98" in (d / "danh_sach_cuoc_goi.csv").read_text(encoding="utf-8-sig")
     assert check_hashes(d) == len(pngs) + 4  # ảnh + 4 bảng
@@ -286,6 +291,46 @@ def contacts_from_top():
         got = [r[3] for r in t["rows"] if r[0] == "Danh bạ"]
         assert got == fake_phone.PHONEBOOK, (lan, got)
     print("  iPhone: danh bạ mở lại ở cuối vẫn chụp từ đầu: OK")
+
+
+def contacts_lists_root():
+    """iPhone: Danh bạ mở ở màn "Danh sách" (gốc): lab phải bấm "Tất cả liên hệ" rồi mới chụp, bảng chỉ có liên hệ."""
+    dev = "ios:wda"
+    fake_phone.reset()
+    st = fake_phone.load("ios")
+    st["lists_root"] = True
+    fake_phone.save("ios", st)
+    ok(c.post("/api/auto/start", json={"dev": dev, "mode": "people", "apps": ["danh_ba"], "members": False, "airplane": False}))
+    assert wait_job()["status"] == "xong"
+    d = app.SESS[dev]
+    got = [r[3] for r in ok(c.get(f"/api/table?dir={d.name}"))["rows"] if r[0] == "Danh bạ"]
+    assert got == fake_phone.PHONEBOOK, got
+    acts = [json.loads(x)["action"] for x in (d / "log.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert any("Tất cả liên hệ" in a for a in acts), acts
+    assert fake_phone.load("ios")["wrong_taps"] == 0
+    print("  iPhone: Danh bạ ở màn Danh sách -> bấm Tất cả liên hệ, bảng chỉ có liên hệ: OK")
+
+
+def depth_fallback():
+    """Đọc nông không ra dòng nào (iOS khác, cây sâu hơn): ui() đọc lại đủ cây thay vì coi là hết danh sách."""
+    fake_phone.reset()
+    st = fake_phone.load("ios")
+    fake_phone.launch(st, "com.zing.zalo")  # màn hình giả đang ở danh sách chat
+    fake_phone.save("ios", st)
+    dev = app.get_dev("ios:wda")
+    want = app.ios_ui(dev.xml(full=True))
+    real, seen = dev.xml, []
+    dev.xml = lambda full=False: (seen.append(full), '<AppiumAUT><XCUIElementTypeApplication x="0" y="0" width="414" height="896"/>'
+                                  "</AppiumAUT>" if not full else real(full=True))[1]
+    try:
+        dev.depth = 15
+        got = dev.ui()
+        assert got == want and got[0], (got, want)
+        assert seen == [False, True], seen  # đọc nông không ra dòng -> đọc lại đủ cây
+    finally:
+        dev.depth = None
+        del dev.xml
+    print("  đọc nông không ra dòng -> đọc lại đủ cây: OK")
 
 
 def errors_and_k7():
@@ -498,6 +543,8 @@ if __name__ == "__main__":
     scenario_people("ios:wda", "ios")
     errors_and_k7()
     contacts_from_top()
+    contacts_lists_root()
+    depth_fallback()
     stream()
     stream_stall()
     chat()

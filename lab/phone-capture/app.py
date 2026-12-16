@@ -48,6 +48,10 @@ SCRCPY = tool("SCRCPY", "scrcpy")
 PMD3 = os.environ.get("PMD3", "pymobiledevice3")
 WDA = os.environ.get("WDA_URL", "http://127.0.0.1:8100")
 WDA_MJPEG = os.environ.get("WDA_MJPEG_URL", "http://127.0.0.1:9100")  # luồng video của WDA, start-iphone.ps1 chuyển tiếp cổng
+# "Gần đây" hàng nghìn dòng: cây đầy đủ 11 000 phần tử, 27-35 s (quá hạn 60 s thì "timed out"). Cắt ở độ sâu của ô (đo trên
+# iPhone XS Max iOS 18.7: Table ở độ sâu 13, ô ở 14, chữ / nút trong ô ở 15-16; maxDepth 15 = tới hết ô): 3,6 s, nhãn ô đủ
+# tên, loại cuộc gọi, giờ. Không ra dòng nào (iOS khác) thì ui() đọc lại đủ cây.
+CALLS_DEPTH, SNAPSHOT_DEPTH, SOURCE_TIMEOUT = 15, 50, 180
 LAUNCH_SETTLE, LAUNCH_POLL = 6, 0.5  # giây: chờ iPhone báo app vừa mở đã ở phía trước; khoảng cách giữa hai lần hỏi
 STREAM_CONNECT, STREAM_IDLE = 5, 120  # giây: chờ mở luồng; chờ khung hình kế tiếp (WDA đứng 10-20 s khi đọc cây giao diện lớn)
 # Chờ màn hình đứng yên sau mỗi thao tác (giây)
@@ -113,11 +117,13 @@ def on_screen(e, sw: float, sh: float) -> bool:
     return w > 0 and h > 0 and x < sw and x + w > 0 and y < sh and y + h > 0
 
 
-def ios_ui(xml: str):
+def ios_ui(xml: str, split_label: bool = False):
     """Như android_ui nhưng đọc cây giao diện của WebDriverAgent; toạ độ tính bằng point.
     Danh sách = khung có nhiều dòng rộng (từ nửa màn hình) có chữ nhất, ưu tiên Table / CollectionView / ScrollView.
     Đo trên iPhone thật (15/12/2026): Zalo bọc CollectionView trong ScrollView; Telegram không dùng loại khung nào trong số đó;
-    app Điện thoại đánh dấu mọi dòng ở Gần đây là không hiện, chỉ chữ bên trong là hiện."""
+    app Điện thoại đánh dấu mọi dòng ở Gần đây là không hiện, chỉ chữ bên trong là hiện.
+    split_label: cây đã cắt nông, ô không còn chữ con mà chỉ có nhãn gộp "Tên, 1 cuộc gọi, Loại, lúc ...": tách ở dấu ", " đầu tiên
+    thành tên và phần còn lại (giờ, số cuộc gọi, loại)."""
     root = ET.fromstring(xml.encode("utf-8"))
     rect = lambda e: tuple(int(float(e.get(k) or 0)) for k in ("x", "y", "width", "height"))
     label = lambda e: e.get("label") or e.get("value")
@@ -134,6 +140,9 @@ def ios_ui(xml: str):
             pick = [n for n in els if n.tag == "XCUIElementTypeStaticText"] or (els if len(els) == 1 else [])
             if not els and vis(e) and label(e):
                 pick = [e]
+                if split_label:
+                    memo[e] = label(e).split(", ", 1)
+                    return memo[e]
             if any(n.tag in ("XCUIElementTypeSearchField", "XCUIElementTypeTextField") for n in e.iter()):
                 pick = []
             pick.sort(key=lambda n: (round((rect(n)[1] + rect(n)[3] / 2) / 10), rect(n)[0]))
@@ -273,6 +282,7 @@ class Android:
 class IOS:
     def __init__(self, udid: str):
         self.udid, self.sid, self.scale, self._size = udid, None, None, None
+        self.depth = None  # độ sâu cây giao diện khi đọc (None = đủ); chỉ đặt cho "Gần đây", xem CALLS_DEPTH
 
     def wda(self, method, path, body=None, timeout=60):
         data = None if body is None else json.dumps(body).encode()
@@ -312,9 +322,9 @@ class IOS:
     def tap(self, x, y):
         # W3C actions thay /wda/tap: ~0,63 s so với ~1 s mỗi lần bấm (đo 15/12/2026, iPhone XS Max iOS 18.7).
         # Nhấn 50 ms: đủ ngắn để không thành nhấn giữ
-        self.act("/actions", {"actions": [{"type": "pointer", "id": "f1", "parameters": {"pointerType": "touch"}, "actions": [
-            {"type": "pointerMove", "duration": 0, "x": x, "y": y}, {"type": "pointerDown"},
-            {"type": "pause", "duration": 50}, {"type": "pointerUp"}]}]})
+        self.shallow(lambda: self.act("/actions", {"actions": [{"type": "pointer", "id": "f1", "parameters": {
+            "pointerType": "touch"}, "actions": [{"type": "pointerMove", "duration": 0, "x": x, "y": y}, {"type": "pointerDown"},
+            {"type": "pause", "duration": 50}, {"type": "pointerUp"}]}]}))
 
     def px(self) -> float:
         """Số pixel ảnh chụp trên mỗi point: ảnh tính bằng pixel, WDA bấm theo point."""
@@ -327,7 +337,8 @@ class IOS:
 
     def swipe(self, x1, y1, x2, y2, ms=None):
         # duration = thời gian giữ trước khi kéo (không phải tốc độ kéo); ngắn để không mở menu nhấn giữ trong chat
-        self.act("/wda/dragfromtoforduration", {"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "duration": 0.1})
+        self.shallow(lambda: self.act("/wda/dragfromtoforduration",
+                                      {"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "duration": 0.1}))
 
     def swipe_px(self, x1, y1, x2, y2, ms=None):
         s = self.px()
@@ -359,11 +370,30 @@ class IOS:
             time.sleep(LAUNCH_POLL)
 
     def ui(self):
-        return ios_ui(self.xml())
+        entries, texts = ios_ui(self.xml(), split_label=bool(self.depth))
+        if not entries and self.depth:  # đọc nông không tới các dòng (iOS khác, cây sâu hơn): đọc lại đủ cây
+            return ios_ui(self.xml(full=True))
+        return entries, texts
 
-    def xml(self) -> str:
+    def xml(self, full: bool = False) -> str:
         # bỏ visible: WDA tính nó rất chậm (Messenger 6,7 s -> 0,7 s; Gần đây 1104 dòng thì quá 60 s), xem on_screen
-        return self.wda("GET", "/source?excluded_attributes=visible")["value"]
+        read = lambda: self.wda("GET", "/source?excluded_attributes=visible", timeout=SOURCE_TIMEOUT)["value"]
+        return read() if full else self.shallow(read)
+
+    def shallow(self, fn):
+        """Chạy fn() với cây giao diện cắt ở self.depth (không đặt thì chạy thẳng). Cả cử chỉ cũng cần: trên màn "Gần đây"
+        (1166 dòng) lệnh vuốt làm WDA chụp cả cây để tính toạ độ, treo 22 s rồi WDA chết. snapshotMaxDepth là cài đặt chung
+        của WDA: trả về mặc định ngay sau mỗi lệnh để công cụ khác (mobile-mcp) không bị cắt cây."""
+        if not self.depth:
+            return fn()
+        self.act("/appium/settings", {"settings": {"snapshotMaxDepth": self.depth}})
+        try:
+            return fn()
+        finally:
+            try:
+                self.act("/appium/settings", {"settings": {"snapshotMaxDepth": SNAPSHOT_DEPTH}})
+            except (OSError, RuntimeError):
+                pass  # WDA đã chết: lỗi của fn() mới là lỗi cần báo
 
 
 def wda_ok() -> bool:
@@ -700,6 +730,8 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
                 log(dev_id, "bỏ qua app chưa cài", app=name)
                 continue
             JOB["status"] = f"{name}: mở app"
+            if not android:
+                dev.depth = CALLS_DEPTH if key == "cuoc_goi" else None
             try:
                 dev.launch(key)
             except (RuntimeError, OSError) as e:  # một app lỗi (chưa cài, WDA mất kết nối) thì bỏ qua, chạy tiếp app sau
@@ -712,6 +744,11 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
             if hit:
                 dev.tap(*hit)
                 log(dev_id, "bấm tab", app=name, tab=tabs[0])
+                wait(WAIT_TAP)
+            if key == "danh_ba" and not android and (
+                    hit := find_text(dev, lambda t: fold(t).startswith(ALL_CONTACTS), 0, 1)):
+                dev.tap(*hit)  # Danh bạ iPhone mở ở màn "Danh sách" (gốc), chưa phải danh sách liên hệ
+                log(dev_id, 'đang ở màn Danh sách, bấm "Tất cả liên hệ"', app=name)
                 wait(WAIT_TAP)
             if not dev.ui()[0]:  # popup (quảng cáo, cập nhật...) che danh sách: thử Back đúng một lần
                 dev.back()
@@ -737,6 +774,8 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
         dev.home()
         log(dev_id, "về màn hình chính")
     finally:
+        if not android:
+            dev.depth = None
         if android:
             dev.stay_awake(False)
             log(dev_id, "trả lại cài đặt màn hình (svc power stayon false)")
@@ -744,6 +783,9 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
 
 # --- Danh bạ, cuộc gọi, người đã nhắn, thành viên nhóm: chỉ đọc danh sách ra bảng ---
 ME = {"ban", "toi", "you"}
+ALL_CONTACTS = ("tat ca lien he", "all contacts")  # dòng ở màn "Danh sách" của Danh bạ iPhone, bấm để vào danh sách liên hệ
+# dòng trong danh sách Danh bạ iPhone không phải liên hệ: thẻ của chủ máy và chân trang đếm ("32 liên hệ")
+NOT_CONTACT = re.compile(r"the cua toi|my card|[\d .,]+ (lien he|contacts?)")
 MEMBERS = re.compile(r"\b(thanh vien|members?|participants?|nguoi tham gia)\b")
 # chữ trên nút có thể thay đổi nhóm hoặc gửi gì đó đi: không bao giờ bấm
 DENY = re.compile(r"\b(them|add|moi|invite|roi|leave|xoa|delete|chan|block|bao cao|report|duyet|link)\b")
@@ -843,6 +885,11 @@ def xl(v: str) -> str:
 def write_table(dev_id: str, key: str, rows: list):
     """Bảng CSV của một nguồn (mở bằng Excel): mỗi dòng một người / số / chat / thành viên, kèm ảnh chứa dòng đó."""
     src = (APPS.get(key) or SYSTEM[key])[0]
+    if key == "danh_ba":
+        kept = [r for r in rows if not any(NOT_CONTACT.fullmatch(fold(p).strip()) for p in r[1].split("|"))]
+        if len(kept) < len(rows):
+            log(dev_id, "bỏ dòng không phải liên hệ (thẻ của tôi, chân trang đếm liên hệ)", dong=len(rows) - len(kept))
+        rows = kept
     groups = {g for g, _, _ in rows if g}
     p = sess_dir(dev_id) / f"danh_sach_{key}.csv"
     with open(p, "w", encoding="utf-8-sig", newline="") as f:  # có BOM thì Excel mới đọc đúng chữ có dấu

@@ -104,6 +104,7 @@
   .table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; text-align: left; }
   .table th, .table td { padding: 5px 6px; border-bottom: 1px solid #20242d; vertical-align: top; word-break: break-word; }
   .table td.dim { color: var(--muted); }
+  .table td.stt { width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
   .table tr.src td { font-weight: 600; padding-top: 14px; border-bottom-color: var(--line); }
   .log { list-style: none; margin: 0; padding: 0; max-height: 72vh; overflow: auto; font-size: 13px; }
   .log li { display: grid; grid-template-columns: 62px 22px 1fr; gap: 4px; padding: 5px 2px; border-bottom: 1px solid #20242d; }
@@ -204,7 +205,8 @@
       <div class="step-t">1. Chụp gì?</div>
       <div class="modes" role="radiogroup" aria-label="Chế độ chụp">
         <label class="mode"><input type="radio" name="mode" value="all" checked><b>Tất cả app</b><span>Tự mở từng app, chụp mọi chat</span></label>
-        <label class="mode"><input type="radio" name="mode" value="people"><b>Danh bạ · người đã nhắn</b><span>Danh bạ, cuộc gọi, danh sách chat, thành viên nhóm — không mở tin</span></label>
+        <label class="mode"><input type="radio" name="mode" value="contacts"><b>Danh bạ · cuộc gọi</b><span>Danh bạ và cuộc gọi gần đây — không mở tin</span></label>
+        <label class="mode"><input type="radio" name="mode" value="people"><b>Người đã nhắn · thành viên nhóm</b><span>Danh sách chat và thành viên nhóm — không mở tin</span></label>
         <label class="mode"><input type="radio" name="mode" value="list"><b>Danh sách đang mở</b><span>Mở lần lượt từng chat trên màn hình</span></label>
         <label class="mode"><input type="radio" name="mode" value="chat"><b>Chat đang mở</b><span>Cuộn và chụp hết một cuộc trò chuyện</span></label>
         <label class="mode" id="modeVideo"><input type="radio" name="mode" value="video"><b>Quay video</b><span>Tự bấm trong cửa sổ scrcpy (Android)</span></label>
@@ -287,6 +289,7 @@ const $ = id => document.getElementById(id);
 const dev = () => $('dev').value;
 const isIOS = () => dev().startsWith('ios:');
 const mode = () => document.querySelector('input[name=mode]:checked').value;
+const LIST_ONLY = ['contacts', 'people'];  // hai chế độ chỉ đọc danh sách ra bảng
 const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
 
 async function post(url, body = {}) {
@@ -354,7 +357,7 @@ const NOTES = {  // chữ cố định của trang, không có dữ liệu từ 
 document.querySelectorAll('input[name=mode]').forEach(r => r.onchange = render);
 
 function filters() {
-  const dates = mode() !== 'people';  // chế độ danh bạ đọc hết danh sách, không lọc ngày
+  const dates = !LIST_ONLY.includes(mode());  // hai chế độ đọc danh sách: đọc hết, không lọc ngày
   return {names: mode() === 'chat' ? '' : $('names').value, date_from: dates && $('from').value || null,
           date_to: dates && $('to').value || null, speed: +$('speed').value, max_pages: +$(dates ? 'pages' : 'listPages').value,
           max_entries: +$('entries').value};
@@ -387,29 +390,32 @@ async function go() {
     else recording = !!(await post('/api/scrcpy/start'));
     return render();
   }
-  const body = {mode: m, ...filters()};
-  if (m === 'all' || m === 'people') {
-    const sel = m === 'people' ? '#sysApps input:checked, #apps input:checked' : '#apps input:checked';
+  const contacts = m === 'contacts';  // backend chỉ biết "people": danh bạ / cuộc gọi hay danh sách chat là do app nào được gửi lên
+  const body = {mode: contacts ? 'people' : m, ...filters()};
+  if (m === 'all' || LIST_ONLY.includes(m)) {
+    const sel = contacts ? '#sysApps input:checked' : '#apps input:checked';
     body.apps = [...document.querySelectorAll(sel)].map(c => c.value);
     if (!body.apps.length) return alert('Chọn ít nhất 1 app');
-    Object.assign(body, {pin: $('pin').value, airplane: $('airplane').checked, members: $('members').checked});
+    Object.assign(body, {pin: $('pin').value, airplane: $('airplane').checked, members: m === 'people' && $('members').checked});
   }
   const j = await post('/api/auto/start', body);
-  if (j) { job = j; started = Date.now(); manualSess = false; tab(m === 'people' ? 'table' : 'gallery'); render(); }
+  if (j) { job = j; started = Date.now(); manualSess = false; tab(LIST_ONLY.includes(m) ? 'table' : 'gallery'); render(); }
 }
 
-const LABEL = {all: '▶ Bắt đầu chụp tất cả app', people: '▶ Lấy danh bạ, cuộc gọi, người đã nhắn',
+const LABEL = {all: '▶ Bắt đầu chụp tất cả app', contacts: '▶ Lấy danh bạ, cuộc gọi', people: '▶ Lấy người đã nhắn, thành viên nhóm',
                list: '▶ Chụp hết danh sách đang mở', chat: '▶ Chụp hết chat đang mở', video: '● Mở scrcpy và bắt đầu quay'};
 function render() {
-  const m = mode(), people = m === 'people';
-  $('stepApps').hidden = m !== 'all' && !people;
-  $('sysApps').hidden = $('membersRow').hidden = !people;
-  $('stepOpen').hidden = m === 'all' || people;
+  const m = mode(), contacts = m === 'contacts', people = m === 'people', list = contacts || people;
+  $('stepApps').hidden = m !== 'all' && !list;
+  $('sysApps').hidden = !contacts;
+  $('apps').hidden = contacts;
+  $('membersRow').hidden = !people;
+  $('stepOpen').hidden = m === 'all' || list;
   $('openNote').innerHTML = NOTES[m] || '';
   $('stepFilter').hidden = m === 'video';
-  $('namesRow').hidden = m === 'chat' || (people && !$('members').checked);
-  $('datesRow').hidden = $('pagesRow').hidden = people;
-  $('listPagesRow').hidden = !people;
+  $('namesRow').hidden = m === 'chat' || contacts || (people && !$('members').checked);
+  $('datesRow').hidden = $('pagesRow').hidden = list;
+  $('listPagesRow').hidden = !list;
   $('namesLabel').textContent = people ? 'Chỉ lấy thành viên của các nhóm (tên nhóm, cách nhau dấu phẩy) — bỏ trống = mọi dòng trông như nhóm'
     : 'Chỉ những người (cách nhau dấu phẩy, gõ có dấu để khớp đúng dấu)';
   $('go').textContent = job.running ? '■ Dừng' : recording && m === 'video' ? '■ Kết thúc quay và băm video' : LABEL[m];
@@ -504,19 +510,21 @@ async function loadTable() {
   }
   order.push(...Object.values(members).flat());  // nhóm có thành viên nhưng không thấy dòng nhóm trong danh sách
   const head = el('tr');
-  for (const h of ['Loại', 'Tên / số', 'Chữ khác trên dòng', 'Ảnh']) head.append(el('th', {textContent: h}));
+  for (const h of ['STT', 'Loại', 'Tên / số', 'Chữ khác trên dòng', 'Ảnh']) head.append(el('th', {textContent: h}));
   const body = [];
-  let src = null;
+  let src = null, n = 0;
   for (const row of order) {
     if (row[0] !== src) {  // mỗi nguồn (Danh bạ, Zalo...) một dòng tiêu đề
       src = row[0];
+      n = 0;  // số thứ tự đếm lại từ 1 ở mỗi nguồn
       const tr = el('tr', {className: 'src'});
-      tr.append(el('td', {colSpan: 4, textContent: `${src} · ${t.rows.filter(r => r[0] === src).length} dòng`}));
+      tr.append(el('td', {colSpan: 5, textContent: `${src} · ${t.rows.filter(r => r[0] === src).length} dòng`}));
       body.push(tr);
     }
     // chữ lấy từ máy: chỉ gán dạng chữ
     const tr = el('tr');
-    tr.append(el('td', {className: 'dim', textContent: row[1] === src.toLowerCase() ? '' : row[1]}),
+    tr.append(el('td', {className: 'dim stt', textContent: row[2] ? '' : ++n}),  // thành viên nằm dưới nhóm: không đánh số
+              el('td', {className: 'dim', textContent: row[1] === src.toLowerCase() ? '' : row[1]}),
               el('td', {textContent: (row[2] ? '└ ' : '') + row[3]}), el('td', {className: 'dim', textContent: row[4]}));
     const a = el('a', {href: '#', textContent: row[5].split('_')[0], title: 'Xem ảnh ' + row[5]});
     a.onclick = e => { e.preventDefault(); openFile(dir, row[5]); };

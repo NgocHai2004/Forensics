@@ -113,7 +113,10 @@ def rows(s):
 def sub_items(s):
     """Các dòng của màn danh sách phụ: danh bạ, cuộc gọi, trang thông tin nhóm, thành viên."""
     if s["screen"] == "book":
-        return [[p] for p in PHONEBOOK]
+        if s.get("lists_root"):  # Danh bạ iPhone mở ở màn "Danh sách" (gốc), chưa vào "Tất cả liên hệ"
+            return [[f"Tất cả liên hệ, {len(PHONEBOOK)}"], ["iCloud"], [f"Tất cả iCloud, {len(PHONEBOOK)}"]]
+        # như iPhone thật: dòng "Thẻ của tôi" ở đầu và chân trang đếm "N liên hệ" ở cuối không phải liên hệ
+        return [["Thẻ của tôi"], *[[p] for p in PHONEBOOK], [f"{len(PHONEBOOK)} liên hệ"]]
     if s["screen"] == "calls":
         return [list(c) for c in CALLS]
     if s["screen"] == "keypad":
@@ -183,6 +186,8 @@ def tap(s, x, y):
                     s.update(screen="members", sub_off=0)
                 elif t in DANGER:
                     s["danger"] += 1
+                elif s["screen"] == "book" and s.get("lists_root") and t.startswith("Tất cả liên hệ"):
+                    s.update(lists_root=False, sub_off=0)
                 elif s["screen"] == "book":
                     s["wrong_taps"] += 1  # chưa cần mở từng người trong danh bạ
     elif s["screen"] == "popup":
@@ -283,9 +288,10 @@ def ios_xml(s) -> str:
         for j, label in enumerate(DIALER_TABS.values()):
             el(bar, "XCUIElementTypeButton", (j * W // len(DIALER_TABS), BOTTOM, (j + 1) * W // len(DIALER_TABS), H), label)
     box = el(app, "XCUIElementTypeTable", (0, TOP, W, BOTTOM)) if scroll else app
+    shallow = s.get("max_depth", 50) <= 15  # WDA thật cắt cây ở độ sâu của ô: ô không có con, nhãn là chữ gộp "a, b, c"
     for texts, y1, y2 in items:
-        cell = el(box, "XCUIElementTypeCell", (0, y1, W, y2))
-        for t in texts:
+        cell = el(box, "XCUIElementTypeCell", (0, y1, W, y2), ", ".join(texts) if shallow else "")
+        for t in () if shallow else texts:
             el(cell, "XCUIElementTypeStaticText", (20, y1, W - 20, y2), t)
     return '<?xml version="1.0" encoding="UTF-8"?>' + ET.tostring(root, encoding="unicode")
 
@@ -403,6 +409,9 @@ class WDA(BaseHTTPRequestHandler):
 
     def do_GET(self):
         s = load("ios")
+        if self.path.startswith("/source") and s.get("max_depth", 50) <= 15:
+            s["shallow_reads"] = s.get("shallow_reads", 0) + 1
+            save("ios", s)
         if self.path.startswith("/wda/activeAppInfo") and s.get("settling"):  # máy thật: mở app xong vẫn báo màn hình chính một lúc
             s["settling"] -= 1
             save("ios", s)
@@ -433,6 +442,8 @@ class WDA(BaseHTTPRequestHandler):
                 s["settling"] = 2
             else:
                 home(s)
+        elif p.endswith("/appium/settings"):
+            s["max_depth"] = body.get("settings", {}).get("snapshotMaxDepth", s.get("max_depth", 50))
         elif p.endswith("/wda/tap"):
             tap(s, body["x"] * SCALE, body["y"] * SCALE)
         elif p.endswith("/actions"):  # W3C actions: chỉ giả lập chạm một ngón (di tới điểm rồi nhấn, nhả)
