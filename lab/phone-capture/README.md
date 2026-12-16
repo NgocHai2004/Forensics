@@ -41,14 +41,14 @@ Chế độ **"Tất cả app"** trong cột **"Chụp tự động"** tự làm
 - Mỗi lần bấm là một thư mục phiên mới. Ảnh được đặt tên theo app, ví dụ `0021_telegram_E0001_S0002.png`.
 - **Các bước này thay đổi trạng thái máy**: giữ màn hình sáng, bật chế độ máy bay, đóng và mở lại app. Tất cả đều được ghi trong `log.jsonl`.
 
-## Danh bạ · người đã nhắn (chỉ đọc danh sách)
+## Danh bạ · cuộc gọi và Người đã nhắn · thành viên nhóm (chỉ đọc danh sách)
 
-Chế độ **"Danh bạ · người đã nhắn"** chỉ cuộn và chụp từng trang của danh sách, **không bấm vào dòng nào**, rồi ghi ra bảng: tên hoặc số hiện bên ngoài, kèm ảnh chứa dòng đó.
+Hai chế độ, mỗi chế độ một nút: **"Danh bạ · cuộc gọi"** (Danh bạ, Cuộc gọi gần đây) và **"Người đã nhắn · thành viên nhóm"** (Zalo, Messenger, Telegram… và thành viên nhóm). Cả hai chỉ cuộn và chụp từng trang của danh sách, **không bấm vào dòng nào**, rồi ghi ra bảng: tên hoặc số hiện bên ngoài, kèm ảnh chứa dòng đó. Mỗi lượt chạy là một phiên riêng.
 
 | Nguồn | Mở bằng | Lấy được |
 |---|---|---|
 | **Danh bạ** | Android: intent `content://contacts/people`. iPhone: app Danh bạ | Tên như hiện trong danh sách. Trên Samsung, danh sách danh bạ không hiện số |
-| **Cuộc gọi gần đây** | Android: intent `vnd.android.cursor.dir/calls`. iPhone: app Điện thoại, tự bấm tab **Gần đây** | Tên hoặc số (số chưa lưu thì hiện số), loại cuộc gọi, giờ. **Chưa bấm ⓘ để xem số của người đã lưu** |
+| **Cuộc gọi gần đây** | Android: intent `vnd.android.cursor.dir/calls`. iPhone: app Điện thoại, tự bấm tab **Gần đây** | Tên hoặc số (số chưa lưu thì hiện số), loại cuộc gọi, giờ. **Chưa bấm ⓘ để xem số của người đã lưu**<br>**iPhone không cuộn**: mỗi cú vuốt trên màn này mất 17-50 s (đo 16/12/2026, 1166 dòng), nên lab đọc cả danh sách từ cây giao diện (cắt nông, ~4 s mỗi lần, đọc lặp tới khi số dòng hết tăng) kèm giờ đầy đủ, hướng cuộc gọi, số lần gọi. Ảnh chỉ có cho trang đang hiện (cột ảnh của các dòng còn lại để trống) |
 | **Zalo, Messenger, Telegram…** | Như "Tất cả app" | Danh sách **đã nhắn với ai**, tin cuối, giờ |
 | **Thành viên nhóm** (tuỳ chọn, mặc định bật) | Mở nhóm → bấm **tên nhóm** ở đầu → mục **"Xem thành viên"** → cuộn hết → quay ra | Tên từng thành viên, ghi kèm tên nhóm |
 

@@ -289,6 +289,8 @@ def ios_xml(s) -> str:
             el(bar, "XCUIElementTypeButton", (j * W // len(DIALER_TABS), BOTTOM, (j + 1) * W // len(DIALER_TABS), H), label)
     box = el(app, "XCUIElementTypeTable", (0, TOP, W, BOTTOM)) if scroll else app
     shallow = s.get("max_depth", 50) <= 15  # WDA thật cắt cây ở độ sâu của ô: ô không có con, nhãn là chữ gộp "a, b, c"
+    if shallow and s["screen"] in SUB:  # và có đủ mọi ô của danh sách, kể cả ô ngoài màn hình
+        items = [(it, TOP + i * ROW, TOP + (i + 1) * ROW) for i, it in enumerate(sub_items(s))]
     for texts, y1, y2 in items:
         cell = el(box, "XCUIElementTypeCell", (0, y1, W, y2), ", ".join(texts) if shallow else "")
         for t in () if shallow else texts:

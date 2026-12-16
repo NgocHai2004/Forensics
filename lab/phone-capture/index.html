@@ -526,10 +526,12 @@ async function loadTable() {
     tr.append(el('td', {className: 'dim stt', textContent: row[2] ? '' : ++n}),  // thành viên nằm dưới nhóm: không đánh số
               el('td', {className: 'dim', textContent: row[1] === src.toLowerCase() ? '' : row[1]}),
               el('td', {textContent: (row[2] ? '└ ' : '') + row[3]}), el('td', {className: 'dim', textContent: row[4]}));
-    const a = el('a', {href: '#', textContent: row[5].split('_')[0], title: 'Xem ảnh ' + row[5]});
-    a.onclick = e => { e.preventDefault(); openFile(dir, row[5]); };
-    const td = el('td');
-    td.append(a);
+    const td = el('td', {className: 'dim'});
+    if (row[5]) {  // dòng đọc từ cây giao diện nằm ngoài trang đã chụp: không có ảnh
+      const a = el('a', {href: '#', textContent: row[5].split('_')[0], title: 'Xem ảnh ' + row[5]});
+      a.onclick = e => { e.preventDefault(); openFile(dir, row[5]); };
+      td.append(a);
+    } else td.textContent = '—';
     tr.append(td);
     body.push(tr);
   }

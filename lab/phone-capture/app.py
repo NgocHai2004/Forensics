@@ -51,6 +51,8 @@ WDA_MJPEG = os.environ.get("WDA_MJPEG_URL", "http://127.0.0.1:9100")  # luồng 
 # "Gần đây" hàng nghìn dòng: cây đầy đủ 11 000 phần tử, 27-35 s (quá hạn 60 s thì "timed out"). Cắt ở độ sâu của ô (đo trên
 # iPhone XS Max iOS 18.7: Table ở độ sâu 13, ô ở 14, chữ / nút trong ô ở 15-16; maxDepth 15 = tới hết ô): 3,6 s, nhãn ô đủ
 # tên, loại cuộc gọi, giờ. Không ra dòng nào (iOS khác) thì ui() đọc lại đủ cây.
+# Cây nông chứa cả danh sách (982 ô), còn mỗi cú vuốt / bấm trên màn này mất 17-50 s bất kể độ sâu, chờ rảnh hay luồng video
+# (đo 16/12/2026): "Gần đây" không cuộn mà đọc cả danh sách từ một lần đọc cây, xem scan_tree.
 CALLS_DEPTH, SNAPSHOT_DEPTH, SOURCE_TIMEOUT = 15, 50, 180
 LAUNCH_SETTLE, LAUNCH_POLL = 6, 0.5  # giây: chờ iPhone báo app vừa mở đã ở phía trước; khoảng cách giữa hai lần hỏi
 STREAM_CONNECT, STREAM_IDLE = 5, 120  # giây: chờ mở luồng; chờ khung hình kế tiếp (WDA đứng 10-20 s khi đọc cây giao diện lớn)
@@ -181,6 +183,22 @@ def ios_ui(xml: str, split_label: bool = False):
         if y >= top - 4 and y + h <= bottom + 4:  # WDA cho khung đầy đủ: dòng khuất một phần bị loại ở đây; lệch 1-2 point vẫn tính
             entries.append(("|".join(row_texts(c)), x + w // 2, y + h // 2, 0))
     return entries, tuple(t for c in rows_of(box) for t in row_texts(c))
+
+
+def ios_all_rows(xml: str) -> list[tuple[str, bool]]:
+    """Mọi ô của khung cuộn nhiều ô nhất, từ trên xuống (kể cả ô ngoài màn hình): ("tên|phần còn lại", đang hiện trên màn hình).
+    Dùng với cây đọc nông, ô chỉ có nhãn gộp "Tên, 1 cuộc gọi, Loại, lúc ...": tách ở dấu ", " đầu tiên."""
+    root = ET.fromstring(xml.encode("utf-8"))
+    rect = lambda e: tuple(float(e.get(k) or 0) for k in ("x", "y", "width", "height"))
+    sw, sh = rect(next(iter(root), root))[2:]
+    box = max((e for e in root.iter() if e.tag in IOS_SCROLL), key=len, default=None)
+    out = []
+    for c in box if box is not None else ():
+        text = c.get("label") or c.get("value")
+        if c.tag == "XCUIElementTypeCell" and text and rect(c)[3] > 0:
+            x, y, w, h = rect(c)
+            out.append(("|".join(text.split(", ", 1)), y >= 0 and y + h <= sh))
+    return out
 
 
 class Android:
@@ -322,9 +340,9 @@ class IOS:
     def tap(self, x, y):
         # W3C actions thay /wda/tap: ~0,63 s so với ~1 s mỗi lần bấm (đo 15/12/2026, iPhone XS Max iOS 18.7).
         # Nhấn 50 ms: đủ ngắn để không thành nhấn giữ
-        self.shallow(lambda: self.act("/actions", {"actions": [{"type": "pointer", "id": "f1", "parameters": {
-            "pointerType": "touch"}, "actions": [{"type": "pointerMove", "duration": 0, "x": x, "y": y}, {"type": "pointerDown"},
-            {"type": "pause", "duration": 50}, {"type": "pointerUp"}]}]}))
+        self.act("/actions", {"actions": [{"type": "pointer", "id": "f1", "parameters": {"pointerType": "touch"}, "actions": [
+            {"type": "pointerMove", "duration": 0, "x": x, "y": y}, {"type": "pointerDown"},
+            {"type": "pause", "duration": 50}, {"type": "pointerUp"}]}]})
 
     def px(self) -> float:
         """Số pixel ảnh chụp trên mỗi point: ảnh tính bằng pixel, WDA bấm theo point."""
@@ -337,8 +355,7 @@ class IOS:
 
     def swipe(self, x1, y1, x2, y2, ms=None):
         # duration = thời gian giữ trước khi kéo (không phải tốc độ kéo); ngắn để không mở menu nhấn giữ trong chat
-        self.shallow(lambda: self.act("/wda/dragfromtoforduration",
-                                      {"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "duration": 0.1}))
+        self.act("/wda/dragfromtoforduration", {"fromX": x1, "fromY": y1, "toX": x2, "toY": y2, "duration": 0.1})
 
     def swipe_px(self, x1, y1, x2, y2, ms=None):
         s = self.px()
@@ -381,9 +398,8 @@ class IOS:
         return read() if full else self.shallow(read)
 
     def shallow(self, fn):
-        """Chạy fn() với cây giao diện cắt ở self.depth (không đặt thì chạy thẳng). Cả cử chỉ cũng cần: trên màn "Gần đây"
-        (1166 dòng) lệnh vuốt làm WDA chụp cả cây để tính toạ độ, treo 22 s rồi WDA chết. snapshotMaxDepth là cài đặt chung
-        của WDA: trả về mặc định ngay sau mỗi lệnh để công cụ khác (mobile-mcp) không bị cắt cây."""
+        """Chạy fn() với cây giao diện cắt ở self.depth (không đặt thì chạy thẳng). snapshotMaxDepth là cài đặt chung của WDA:
+        trả về mặc định ngay sau mỗi lệnh để công cụ khác (mobile-mcp) không bị cắt cây."""
         if not self.depth:
             return fn()
         self.act("/appium/settings", {"settings": {"snapshotMaxDepth": self.depth}})
@@ -761,10 +777,11 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
                 capture_list(dev_id, max_entries, max_pages, prefix=f"{key}_")
                 continue
             rows = []
-            if key in SYSTEM and not android:
+            tree = key == "cuoc_goi" and not android  # vuốt trên "Gần đây" mất ~50 s: đọc cả danh sách từ cây thay vì cuộn
+            if key in SYSTEM and not android and not tree:
                 to_top(dev_id)
             try:  # dừng giữa chừng hay lỗi vẫn ghi bảng phần đã đọc
-                scan(dev_id, f"{key}_DS", rows, max_pages)
+                scan_tree(dev_id, f"{key}_DS", rows) if tree else scan(dev_id, f"{key}_DS", rows, max_pages)
                 if members and key in APPS and not JOB["stop"]:
                     dev.launch(key)  # mở lại để về đầu danh sách
                     wait(WAIT_LAUNCH)
@@ -834,6 +851,21 @@ def scan(dev_id: str, label: str, out: list, max_pages: int, group: str = ""):
         scroll(dev, "newer")
         wait(WAIT_SWIPE)
     log(dev_id, "dừng vì đủ số trang tối đa, có thể chưa hết", tag=label, pages=max_pages)
+
+
+def scan_tree(dev_id: str, label: str, out: list):
+    """Như scan() nhưng không cuộn: đọc cả danh sách từ một lần đọc cây giao diện (iPhone, cây nông). Ảnh chụp là trang đang hiện;
+    chỉ các dòng nằm trong trang đó có ảnh, dòng còn lại để trống ở cột ảnh."""
+    dev = get_dev(dev_id)
+    rows, n = [], -1
+    for _ in range(6):  # app nạp danh sách theo đợt: lần đọc đầu có thể chưa đủ (957 dòng so với 1166 đo trên máy thật)
+        rows = ios_all_rows(dev.xml())
+        if len(rows) == n:
+            break
+        n = len(rows)
+    shot = save_shot(dev_id, f"{label}_S0001", [r[0] for r, vis in rows if vis])["file"].split("/")[-1] if rows else ""
+    out.extend(("", sig, shot if vis else "") for sig, vis in rows)
+    log(dev_id, "đọc cả danh sách từ cây giao diện, không cuộn", tag=label, dong=len(rows), co_anh=sum(v for _, v in rows))
 
 
 def fetch_members(dev_id: str, tag: str, sig: str, rows: list, max_pages: int):
