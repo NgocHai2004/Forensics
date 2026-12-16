@@ -47,7 +47,7 @@ class ClientGuard:
             if k == b"authorization" and len(v) > 7:
                 tok = True
         path = scope.get("path", "")
-        if scope["type"] != "http" or tok or not path.startswith("/api/") or path in ("/api/login", "/api/users", "/api/stats"):
+        if scope["type"] != "http" or tok or not path.startswith("/api/") or path in ("/api/login", "/api/users", "/api/stats") or path.startswith("/api/tiles/"):
             await self.app(scope, receive, send)
             return
         body = json.dumps({"detail": "hết phiên đăng nhập, đăng nhập lại"}, ensure_ascii=False).encode("utf-8")

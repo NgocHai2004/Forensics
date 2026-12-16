@@ -242,7 +242,7 @@ export default function CaseDashboard() {
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className={`rounded-xl border p-3.5 shadow-sm flex items-center gap-3 ${statCls}`}>
-            <div className="h-10 w-10 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: '#22d3ee1f', color: '#22d3ee' }}>
+            <div className="h-10 w-10 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--color-accent-15)', color: 'var(--color-accent-text)' }}>
               <Briefcase size={20} strokeWidth={1.5} />
             </div>
             <div className="min-w-0">
@@ -339,7 +339,7 @@ export default function CaseDashboard() {
             {filtered.map(c => {
               const k = c.by_kind || {}
               const ds = syncSt.filter(x => x.case_name === c.name)
-              const cst = !ds.length ? null : ds.some(x => x.state === 'sending') ? 'sending' : ds.every(x => x.state === 'done') ? 'done' : 'none'
+              const cst: 'sending' | 'done' | 'none' = !ds.length ? 'none' : ds.some(x => x.state === 'sending') ? 'sending' : ds.every(x => x.state === 'done') ? 'done' : 'none'
               const run = ds.filter(x => x.state === 'sending')
               const cpct = Math.min(100, Math.round((100 * run.reduce((n, x) => n + x.sent, 0)) / Math.max(1, run.reduce((n, x) => n + x.total, 0))))
               return (
@@ -348,14 +348,12 @@ export default function CaseDashboard() {
                   onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/subjects`)}
                   className={`group relative rounded-xl border p-4 shadow-sm transition-colors cursor-pointer flex flex-col justify-between gap-3 ${cardCls}`}
                 >
-                  {cst && (
-                    <SyncRing
+                  <SyncRing
                       st={cst}
                       pct={cpct}
                       pending={cst === 'sending' && run.every(x => x.status === 'pending')}
                       label={cst === 'sending' ? `${L('Đồng bộ CDS', 'Syncing CDS')} ${cpct}%` : cst === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
                     />
-                  )}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">

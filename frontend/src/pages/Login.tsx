@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Globe, HelpCircle, Lock, LogIn, MessagesSquare, ShieldCheck, Smartphone, User, X } from 'lucide-react'
+import { Eye, EyeOff, Globe, HelpCircle, Lock, LogIn, MessagesSquare, Palette, ShieldCheck, Smartphone, User, X } from 'lucide-react'
 import { login } from '../auth'
 import { api, ApiError } from '../api'
 import { useI18n } from '../i18n'
@@ -10,7 +10,7 @@ const REMEMBER_KEY = 'mf_remember_user'
 
 export default function Login() {
   const navigate = useNavigate()
-  const { lang, setLang } = useI18n()
+  const { lang, setLang, accent, setAccent } = useI18n()
   const isVi = lang === 'vi'
   const [name, setName] = useState('')
   const [pass, setPass] = useState('')
@@ -60,59 +60,73 @@ export default function Login() {
   // màu mang nghĩa giống các trang trong: thiết bị lục, niêm phong cyan, hồ sơ hổ phách
   const facts: [typeof Smartphone, string, string][] = [
     [Smartphone, '#34d399', isVi ? 'Android, iPhone, thẻ nhớ và USB' : 'Android, iPhone, memory cards and USB'],
-    [ShieldCheck, '#22d3ee', isVi ? 'Mỗi tệp được niêm phong bằng SHA-256' : 'Every file sealed with SHA-256'],
+    [ShieldCheck, accent === 'orange' ? '#ff6b2b' : '#22d3ee', isVi ? 'Mỗi tệp được niêm phong bằng SHA-256' : 'Every file sealed with SHA-256'],
     [MessagesSquare, '#fbbf24', isVi ? 'Tin nhắn, cuộc gọi, vị trí trong một hồ sơ' : 'Messages, calls and locations in one case file'],
   ]
   const field = (bad?: string) =>
-    `h-12 w-full rounded-lg border bg-[#fefefe] pl-11 text-base text-[#0f172a] placeholder:text-[#94a3b8] outline-none transition-[border-color,box-shadow] duration-150 ${
-      bad ? 'border-[#dc2626] focus:shadow-[0_0_0_3px_rgb(220_38_38/0.12)]' : 'border-[#cbd5e1] focus:border-[#0891b2] focus:shadow-[0_0_0_3px_rgb(8_145_178/0.15)]'
+    `h-[58px] w-full rounded-xl border bg-[#fefefe] pl-13 text-xl text-[#0f172a] placeholder:text-[#94a3b8] outline-none transition-[border-color,box-shadow] duration-150 ${
+      bad ? 'border-[#dc2626] focus:shadow-[0_0_0_3px_rgb(220_38_38/0.12)]' : 'border-[#cbd5e1] focus:border-accent-text focus:shadow-[0_0_0_3px_var(--color-accent-15)]'
     }`
 
   return (
     <div className="app-bg-light relative flex min-h-dvh flex-col font-sans text-ink lg:flex-row">
-      {/* Ngôn ngữ, góc trên phải */}
-      <label className="absolute right-6 top-5 z-50 flex items-center gap-2 text-sm text-[#475569]">
-        <Globe size={16} className="text-muted" />
-        <span className="sr-only">{isVi ? 'Ngôn ngữ' : 'Language'}</span>
-        <select
-          value={lang}
-          onChange={(e) => setLang(e.target.value)}
-          className="h-9 cursor-pointer rounded-lg border border-white/12 bg-card px-2.5 text-sm text-ink outline-none focus:border-accent-text"
-        >
-          <option value="en">English</option>
-          <option value="vi">Tiếng Việt</option>
-        </select>
-      </label>
+      {/* Màu giao diện & Ngôn ngữ, góc trên phải */}
+      <div className="absolute right-6 top-5 z-50 flex items-center gap-3 text-sm text-[#475569]">
+        <label className="flex items-center gap-1.5">
+          <Palette size={16} className="text-accent-text" />
+          <span className="sr-only">{isVi ? 'Màu giao diện' : 'Theme color'}</span>
+          <select
+            value={accent}
+            onChange={(e) => setAccent(e.target.value === 'orange' ? 'orange' : 'cyan')}
+            className="h-9 cursor-pointer rounded-lg border border-white/12 bg-card px-2.5 text-sm text-ink outline-none focus:border-accent-text"
+          >
+            <option value="cyan">{isVi ? 'Xanh dương' : 'Cyan'}</option>
+            <option value="orange">{isVi ? 'Cam' : 'Orange'}</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5">
+          <Globe size={16} className="text-muted" />
+          <span className="sr-only">{isVi ? 'Ngôn ngữ' : 'Language'}</span>
+          <select
+            value={lang}
+            onChange={(e) => setLang(e.target.value)}
+            className="h-9 cursor-pointer rounded-lg border border-white/12 bg-card px-2.5 text-sm text-ink outline-none focus:border-accent-text"
+          >
+            <option value="en">English</option>
+            <option value="vi">Tiếng Việt</option>
+          </select>
+        </label>
+      </div>
 
       {/* Hai cột cùng căn giữa, cùng bề rộng nội dung, ngăn bởi một đường mảnh */}
       <section className="flex w-full items-center justify-center px-6 pb-4 pt-20 sm:px-12 lg:min-h-dvh lg:w-1/2 lg:border-r lg:border-line lg:py-16">
-        <div className="w-full max-w-[440px]">
+        <div className="w-full max-w-[620px]">
           <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="" aria-hidden="true" className="h-11 w-11 shrink-0" />
+            <img src="/logo.png" alt="" aria-hidden="true" className="h-16 w-16 shrink-0" />
             <div className="flex flex-col leading-tight">
-              <span className="font-display text-lg font-semibold text-ink">{isVi ? 'HTGĐ' : 'DFIS'}</span>
-              <span className="text-sm text-ink-2">
+              <span className="font-display text-2xl font-semibold text-ink">{isVi ? 'HTGĐ' : 'DFIS'}</span>
+              <span className="text-lg text-ink-2">
                 {isVi ? 'Hệ thống Giám định & Điều tra Dữ liệu số' : 'Digital Forensics Investigation System'}
               </span>
             </div>
           </div>
 
-          <h1 className="mt-10 font-display text-5xl font-medium leading-[1.08] tracking-[-0.02em] text-ink">
+          <h1 className="mt-10 font-display text-6xl lg:text-7xl font-medium leading-[1.06] tracking-[-0.02em] text-ink">
             <span className="block">{isVi ? 'Giám định' : 'Forensic'}</span>
             <span className="block text-accent-text">{isVi ? 'Điều tra số' : 'Investigation'}</span>
           </h1>
 
-          <p className="mt-5 text-lg leading-7 text-ink-2">
+          <p className="mt-6 text-2xl leading-9 text-ink-2">
             {isVi
               ? 'Trích xuất, niêm phong và đọc chứng cứ từ điện thoại theo từng vụ án'
               : 'Extract, seal and review phone evidence case by case'}
           </p>
 
-          <ul className="mt-8 flex flex-col gap-3">
+          <ul className="mt-10 flex flex-col gap-5">
             {facts.map(([Ic, hue, label]) => (
-              <li key={label} className="flex items-center gap-3 text-base text-ink">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: hue + '1f', color: hue }}>
-                  <Ic size={18} strokeWidth={1.75} />
+              <li key={label} className="flex items-center gap-4 text-xl text-ink">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: hue + '1f', color: hue }}>
+                  <Ic size={24} strokeWidth={1.75} />
                 </span>
                 <span>{label}</span>
               </li>
@@ -122,17 +136,17 @@ export default function Login() {
       </section>
 
       <section className="login-light flex flex-1 items-center justify-center px-6 pb-16 pt-8 sm:px-12 lg:py-16">
-        <div className="w-full max-w-[440px] rounded-2xl border border-[#e2e8f0] bg-[#fefefe] p-8 shadow-[0_8px_24px_rgb(15_23_42/0.08)] sm:p-10">
-          <h2 className="font-display text-2xl font-medium text-[#0f172a]">{isVi ? 'Đăng nhập' : 'Sign in'}</h2>
-          <p className="mt-1 text-sm text-[#475569]">
+        <div className="w-full max-w-[560px] rounded-2xl border border-[#e2e8f0] bg-[#fefefe] p-10 shadow-[0_8px_24px_rgb(15_23_42/0.08)] sm:p-14">
+          <h2 className="font-display text-4xl font-medium text-[#0f172a]">{isVi ? 'Đăng nhập' : 'Sign in'}</h2>
+          <p className="mt-2 text-lg text-[#475569]">
             {isVi ? 'Dành cho điều tra viên được cấp quyền' : 'For authorized investigators'}
           </p>
 
           <form onSubmit={submit} noValidate className="mt-8 flex flex-col gap-5">
             <div>
-              <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-[#0f172a]">{isVi ? 'Tên đăng nhập' : 'Username'}</label>
+              <label htmlFor="name" className="mb-2 block text-lg font-medium text-[#0f172a]">{isVi ? 'Tên đăng nhập' : 'Username'}</label>
               <div className="relative flex items-center">
-                <User size={18} strokeWidth={1.5} className="pointer-events-none absolute left-4 text-[#64748b]" />
+                <User size={22} strokeWidth={1.5} className="pointer-events-none absolute left-4 text-[#64748b]" />
                 <input
                   id="name"
                   type="text"
@@ -149,9 +163,9 @@ export default function Login() {
             </div>
 
             <div>
-              <label htmlFor="pass" className="mb-1.5 block text-sm font-medium text-[#0f172a]">{isVi ? 'Mật khẩu' : 'Password'}</label>
+              <label htmlFor="pass" className="mb-2 block text-lg font-medium text-[#0f172a]">{isVi ? 'Mật khẩu' : 'Password'}</label>
               <div className="relative flex items-center">
-                <Lock size={18} strokeWidth={1.5} className="pointer-events-none absolute left-4 text-[#64748b]" />
+                <Lock size={22} strokeWidth={1.5} className="pointer-events-none absolute left-4 text-[#64748b]" />
                 <input
                   id="pass"
                   type={show ? 'text' : 'password'}
@@ -179,7 +193,7 @@ export default function Login() {
               <div className="rounded-lg border border-[#dc2626]/25 bg-[#dc2626]/5 px-4 py-3 text-sm text-[#dc2626]">{err.general}</div>
             )}
 
-            <label className="inline-flex cursor-pointer select-none items-center gap-2 text-sm text-[#475569]">
+            <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-lg text-[#475569]">
               <input
                 type="checkbox"
                 checked={remember}
@@ -192,16 +206,16 @@ export default function Login() {
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-base font-medium text-white transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+              className="mt-2 flex h-[58px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-primary text-xl font-medium text-white transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
-              <LogIn size={18} strokeWidth={1.5} />
+              <LogIn size={22} strokeWidth={1.5} />
               <span>{busy ? (isVi ? 'Đang xác thực' : 'Signing in') : (isVi ? 'Đăng nhập' : 'Sign in')}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowHelp(true)}
-              className="mx-auto mt-2 flex cursor-pointer items-center gap-2 py-1 text-sm text-[#475569] transition-colors hover:text-[#0f172a]"
+              className="mx-auto mt-2 flex cursor-pointer items-center gap-2 py-1 text-lg text-[#475569] transition-colors hover:text-[#0f172a]"
             >
               <HelpCircle size={16} strokeWidth={1.5} />
               <span>{isVi ? 'Trợ giúp' : 'Help'}</span>

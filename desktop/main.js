@@ -40,17 +40,42 @@ function serverUrl() {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 
+function bindChromeShortcuts(bw) {
+  bw.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return
+    const ctrl = input.control || input.meta
+    if (input.key === 'F11') {
+      e.preventDefault()
+      bw.setFullScreen(!bw.isFullScreen())
+    } else if (input.key === 'F5' || (ctrl && (input.key === 'r' || input.key === 'R'))) {
+      e.preventDefault()
+      bw.webContents.reload()
+    } else if (ctrl && (input.key === '=' || input.key === '+')) {
+      e.preventDefault()
+      bw.webContents.setZoomLevel(Math.min(3, bw.webContents.getZoomLevel() + 0.5))
+    } else if (ctrl && input.key === '-') {
+      e.preventDefault()
+      bw.webContents.setZoomLevel(Math.max(-3, bw.webContents.getZoomLevel() - 0.5))
+    } else if (ctrl && input.key === '0') {
+      e.preventDefault()
+      bw.webContents.setZoomLevel(0)
+    }
+  })
+}
+
 let win
 function create() {
   const url = serverUrl()
   const origin = new URL(url).origin
   Menu.setApplicationMenu(null)
   win = new BrowserWindow({
-    width: 1600, height: 1000, show: false, title: 'Forensic Investigation',
+    width: 1280, height: 800, show: false, title: 'Forensic Investigation',
     icon: path.join(__dirname, 'icon.png'), backgroundColor: '#071530',
     webPreferences: { contextIsolation: true, sandbox: true },
   })
   win.maximize()
+  bindChromeShortcuts(win)
+  win.webContents.on('did-create-window', (child) => bindChromeShortcuts(child))
   win.once('ready-to-show', () => win.show())
   // giữ tiêu đề cố định, không hiện địa chỉ trang
   win.on('page-title-updated', e => e.preventDefault())

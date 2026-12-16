@@ -248,6 +248,49 @@ def _export_ios_chrome_and_maps(dest: Path, out: Path) -> int:
                     if coord not in seen_m:
                         seen_m.add(coord)
                         m_rows.append(f"- | {coord} | iOS Maps ({pf.name}) | {dom}")
+        for mdb in (
+            ios_root / "AppDomainGroup-group.com.apple.Maps/Maps/MapsSync_0.0.1",
+            ios_root / "AppDomainGroup-group.com.apple.Maps/Maps/MapsSync_0.0.1_deviceLocalCache.db",
+        ):
+            if not mdb.is_file():
+                continue
+            try:
+                with closing(ro_sqlite(mdb)) as c:
+                    cols = {r[1] for r in c.execute("PRAGMA table_info(ZHISTORYITEM)")}
+                    if cols:
+                        q_col = "ZQUERY" if "ZQUERY" in cols else "NULL"
+                        t_col = "COALESCE(ZMODIFICATIONTIME, ZCREATETIME)" if "ZMODIFICATIONTIME" in cols else "ZCREATETIME"
+                        for ct, qry, lat, lon in c.execute(
+                            f"SELECT {t_col}, {q_col}, ZLATITUDE, ZLONGITUDE FROM ZHISTORYITEM ORDER BY {t_col} DESC LIMIT 2000"
+                        ):
+                            ts = vn_time(APPLE_EPOCH + float(ct)) if ct else "-"
+                            qtxt = str(qry or "").strip()
+                            if lat is not None and lon is not None and (lat != 0 or lon != 0):
+                                coord = f"{lat}, {lon}"
+                                key = (coord, qtxt.lower())
+                                if key not in seen_m:
+                                    seen_m.add(key)
+                                    m_rows.append(f"{ts} | {coord} | Apple Maps | {(qtxt or 'Lịch sử vị trí Apple Maps').replace('|', '/')}")
+                            elif qtxt:
+                                coord = _fwd_geocode(qtxt)
+                                if coord:
+                                    key = (coord, qtxt.lower())
+                                    if key not in seen_m:
+                                        seen_m.add(key)
+                                        m_rows.append(f"{ts} | {coord} | Apple Maps (Tìm kiếm) | {qtxt.replace('|', '/')}")
+                    fcols = {r[1] for r in c.execute("PRAGMA table_info(ZFAVORITEITEM)")}
+                    if {"ZLATITUDE", "ZLONGITUDE"}.issubset(fcols):
+                        n_col = "ZCUSTOMNAME" if "ZCUSTOMNAME" in fcols else "NULL"
+                        for nm, lat, lon in c.execute(f"SELECT {n_col}, ZLATITUDE, ZLONGITUDE FROM ZFAVORITEITEM"):
+                            if lat is not None and lon is not None and (lat != 0 or lon != 0):
+                                coord = f"{lat}, {lon}"
+                                lbl = str(nm or "Địa điểm đã lưu").strip()
+                                key = (coord, lbl.lower())
+                                if key not in seen_m:
+                                    seen_m.add(key)
+                                    m_rows.append(f"- | {coord} | Apple Maps (Đã lưu) | {lbl.replace('|', '/')}")
+            except sqlite3.Error:
+                pass
     if m_rows:
         write_parts(out / "vi_tri_ios_maps", "Thời gian | Tọa độ | Nguồn | Chi tiết", m_rows)
         total += len(m_rows)
@@ -773,9 +816,19 @@ def _export_ios_photo_locations(dest: Path, out: Path) -> int:
 def export_records(dest: Path) -> int:
     """Xuất toàn bộ bản ghi cấu trúc (danh bạ, cuộc gọi, SMS, thông báo, hệ thống, Safari, KnowledgeC, ghi chú)."""
     out = dest / "_records"
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir()
+    out.mkdir(exist_ok=True)
+    _keep = (
+        "da_nhan_tin_", "danh_ba_nhom_", "link_nhom_",
+        "tep_nhom_", "danh_sach_hoi_thoai_", "man_hinh_",
+    )
+    for _old in out.iterdir():
+        if _old.is_dir():
+            shutil.rmtree(_old, ignore_errors=True)
+        elif _old.is_file() and not (
+            _old.name.startswith(_keep)
+            or (_old.name.startswith("danh_ba_") and not _old.name[8:].startswith("p") and _old.name != "danh_ba.txt")
+        ):
+            _old.unlink(missing_ok=True)
     total = 0
     for fn in (
         _export_contacts,

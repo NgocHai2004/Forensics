@@ -771,7 +771,8 @@ def _list_locations(col: str, device: str | None) -> dict:
             fid, dev, fname, fpath, txt = r["id"], r["device"], r["name"], r["path"], r["text_content"]
             d_lbl = dev or "Chưa phân thiết bị"
             for ts, place in _maps_search_entries(txt):
-                coords = _forward_geocode(place)
+                m_ll = re.search(r"\((-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})\)", place)
+                coords = (float(m_ll.group(1)), float(m_ll.group(2))) if m_ll else _forward_geocode(place)
                 if not coords:
                     continue
                 lat, lon = coords

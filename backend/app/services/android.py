@@ -209,8 +209,10 @@ def androidqf_collect(serial: str, dest: Path) -> None:
     try:
         from . import screen_agent
         screen_agent.crawl_installed_apps(serial, dest)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _sa_err:  # noqa: BLE001
+        import traceback
+        print(f"[screen_agent] ERROR: {_sa_err}", flush=True)
+        traceback.print_exc()
     # 10c) ADB Backup các app còn cho phép allowBackup=true (cần người dùng xác nhận trên màn hình máy, không cần root)
     _collect_adb_backup(serial, dest)
     # 11) Bugreport mất 2-5 phút và dữ liệu chính đã thu qua dumpsys/logcat -> mặc định bỏ qua (bật bằng MF_BUGREPORT=1)

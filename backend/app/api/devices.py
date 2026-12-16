@@ -22,32 +22,32 @@ router = APIRouter()
 
 # Icon ứng dụng trên thẻ thiết bị: điều kiện SQL (dùng chung cho số đếm và danh sách tệp /api/files?app=)
 APP_SQL = {
-    "zalo": "path ILIKE '%%/_chat/zalo/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%zalo%%')",
-    "messenger": "path ILIKE '%%/_chat/messenger/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%messenger%%' OR path ILIKE '%%com.facebook.orca%%'))",
+    "zalo": "path ILIKE '%%/_chat/zalo/%%' OR path ILIKE '%%/_records/%%zalo%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%zalo%%')",
+    "messenger": "path ILIKE '%%/_chat/messenger/%%' OR path ILIKE '%%/_records/%%messenger%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%messenger%%' OR path ILIKE '%%com.facebook.orca%%'))",
     "facebook": "kind IN ('chat','appdata') AND (path ILIKE '%%com.facebook.katana%%' OR path ILIKE '%%/_chat/facebook/%%')",
-    "telegram": "path ILIKE '%%/_chat/telegram/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%telegram%%' OR path ILIKE '%%org.telegram%%'))",
+    "telegram": "path ILIKE '%%/_chat/telegram/%%' OR path ILIKE '%%/_records/%%telegram%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%telegram%%' OR path ILIKE '%%org.telegram%%'))",
     "sms": "path ILIKE '%%/_chat/imessage/%%' OR path ILIKE '%%/_aqf/sms%%' OR path ILIKE '%%sms.db%%'",
     "photo": f"({_STORE_CASE}) = 'image'",
     "video": f"({_STORE_CASE}) = 'video'",
     "audio": f"({_STORE_CASE}) = 'audio'",
     "call": "path ILIKE '%%/_records/cuoc_goi%%' OR path ILIKE '%%/_records/danh_ba%%' OR path ILIKE '%%call_log%%' OR path ILIKE '%%CallHistory%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%contacts%%')",
     "doc": f"({_STORE_CASE}) = 'document'",
-    "wechat": "path ILIKE '%%/_chat/wechat/%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%tencent.xin%%' OR path ILIKE '%%com.tencent.mm%%' OR path ILIKE '%%micromessenger%%'))",
-    "viber": "path ILIKE '%%/_chat/viber/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%viber%%')",
-    "whatsapp": "path ILIKE '%%/_chat/whatsapp/%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%whatsapp%%')",
-    "instagram": "kind IN ('chat','appdata') AND (path ILIKE '%%com.instagram%%' OR path ILIKE '%%instagram%%')",
-    "tiktok": "kind IN ('chat','appdata') AND (path ILIKE '%%tiktok%%' OR path ILIKE '%%zhiliaoapp.musically%%')",
+    "wechat": "path ILIKE '%%/_chat/wechat/%%' OR path ILIKE '%%/_records/%%wechat%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%tencent.xin%%' OR path ILIKE '%%com.tencent.mm%%' OR path ILIKE '%%micromessenger%%'))",
+    "viber": "path ILIKE '%%/_chat/viber/%%' OR path ILIKE '%%/_records/%%viber%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%viber%%')",
+    "whatsapp": "path ILIKE '%%/_chat/whatsapp/%%' OR path ILIKE '%%/_records/%%whatsapp%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%whatsapp%%')",
+    "instagram": "path ILIKE '%%/_records/%%instagram%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%com.instagram%%' OR path ILIKE '%%instagram%%'))",
+    "tiktok": "path ILIKE '%%/_records/%%tiktok%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%tiktok%%' OR path ILIKE '%%zhiliaoapp.musically%%'))",
     "line": "kind IN ('chat','appdata') AND (path ILIKE '%%jp.naver.line%%' OR path ILIKE '%%/line/%%')",
     "map": "path ILIKE '%%/_records/ban_do%%' OR path ILIKE '%%group.com.apple.Maps/Maps/MapsSync%%' OR path ILIKE '%%com.google.android.apps.maps/databases/%%'",
     "email": "path ILIKE '%%.eml' OR path ILIKE '%%.mbox' OR path ILIKE '%%/Mail/Envelope Index%%' OR path ILIKE '%%com.google.android.gm/databases/%%'",
-    "browser": "kind IN ('chat','appdata') AND (path ILIKE '%%com.android.chrome%%' OR path ILIKE '%%com.apple.mobilesafari%%' OR path ILIKE '%%History.db%%')",
+    "browser": "path ILIKE '%%/_records/man_hinh_chrome%%' OR path ILIKE '%%/_records/man_hinh_opera%%' OR path ILIKE '%%/_records/man_hinh_coccoc%%' OR path ILIKE '%%/_records/man_hinh_heytap_browser%%' OR (kind IN ('chat','appdata') AND (path ILIKE '%%com.android.chrome%%' OR path ILIKE '%%com.apple.mobilesafari%%' OR path ILIKE '%%History.db%%'))",
     "archive": f"({_STORE_CASE}) = 'archive'",
-    "youtube": "kind IN ('chat','appdata') AND path ILIKE '%%youtube%%'",
+    "youtube": "path ILIKE '%%/_records/man_hinh_youtube%%' OR (kind IN ('chat','appdata') AND path ILIKE '%%youtube%%')",
     "x": "kind IN ('chat','appdata') AND (path ILIKE '%%twitter%%' OR path ILIKE '%%com.twitter%%')",
     "snapchat": "kind IN ('chat','appdata') AND path ILIKE '%%snapchat%%'",
     "threads": "kind IN ('chat','appdata') AND path ILIKE '%%threads%%'",
     "skype": "kind IN ('chat','appdata') AND (path ILIKE '%%skype%%' OR path ILIKE '%%teams%%')",
-    "notes": "path ILIKE '%%/_records/ghi_chu/%%' OR path ILIKE '%%NoteStore.sqlite' OR path ILIKE '%%com.coloros.note/%%' OR path ILIKE '%%com.miui.notes/%%' OR path ILIKE '%%com.samsung.android.app.notes/%%' OR path ILIKE '%%com.google.android.keep/%%'",
+    "notes": "path ILIKE '%%/_records/ghi_chu/%%' OR path ILIKE '%%/_records/man_hinh_keep%%' OR path ILIKE '%%/_records/man_hinh_%%notes%%' OR path ILIKE '%%NoteStore.sqlite' OR path ILIKE '%%com.coloros.note/%%' OR path ILIKE '%%com.miui.notes/%%' OR path ILIKE '%%com.samsung.android.app.notes/%%' OR path ILIKE '%%com.google.android.keep/%%'",
     "calendar": "kind IN ('chat','appdata') AND path ILIKE '%%calendar%%'",
     "wifi": "path ILIKE '%%/_aqf/wifi%%' OR path ILIKE '%%/_records/wifi%%' OR path ILIKE '%%/com.apple.wifi.known-networks.plist' OR path ILIKE '%%/SystemConfiguration/com.apple.wifi%%.plist' OR path ILIKE '%%/WifiConfigStore%%.xml'",
     "wallet": "kind IN ('chat','appdata') AND (path ILIKE '%%wallet%%' OR path ILIKE '%%banking%%' OR path ILIKE '%%momo%%')",
@@ -68,7 +68,16 @@ ROW_RULES = [  # (mục, đoạn đường dẫn, regex 1 bản ghi; None = mỗ
     ("call", "/_records/danh_ba", _CONTACT_ROW),
     ("wifi", "/_records/", _WIFI_ROW),
     ("notes", "/_records/ghi_chu/", None),
+    ("notes", "/_records/man_hinh_keep", _DATE_ROW),
+    ("youtube", "/_records/man_hinh_youtube", _DATE_ROW),
+    ("browser", "/_records/man_hinh_chrome", _DATE_ROW),
+    ("browser", "/_records/man_hinh_opera", _DATE_ROW),
+    ("browser", "/_records/man_hinh_coccoc", _DATE_ROW),
+    ("browser", "/_records/man_hinh_heytap_browser", _DATE_ROW),
     *[(a, f"/_chat/{a}/", _DATE_ROW) for a in _CHAT_APPS],
+    *[(a, f"/_records/da_nhan_tin_{a}", _DATE_ROW) for a in (*_CHAT_APPS, "instagram", "tiktok")],
+    *[(a, f"/_records/danh_ba_{a}", _CONTACT_ROW) for a in (*_CHAT_APPS, "instagram", "tiktok")],
+    *[(a, f"/_records/danh_ba_nhom_{a}", _CONTACT_ROW) for a in (*_CHAT_APPS, "instagram", "tiktok")],
 ]
 
 
@@ -206,22 +215,54 @@ def phone_sim(serial: str | None = None):
     return {"serial": serial, "props": android_svc.sim_props(serial)}
 
 
+def _fallback_model_file(q: str, ios: bool, name: str) -> Path | None:
+    low = f"{q} {name}".lower()
+    models_dir = device_info.MODEL_IMG
+    candidates = []
+    if ios or "iphone" in low:
+        candidates = ["iphone-14", "iphone-13-pro", "iphone-12", "iphone-11-pro-max", "iphone-7"]
+    elif "samsung" in low:
+        candidates = ["samsung-galaxy-s23", "samsung-galaxy-s22", "samsung-a53"]
+    elif "realme" in low:
+        candidates = ["realme-5", "samsung-a53"]
+    elif any(k in low for k in ("oppo", "oneplus", "vivo")):
+        candidates = ["oppo-a5x", "oppo-reno-8", "realme-5", "samsung-a53"]
+    elif any(k in low for k in ("xiaomi", "redmi", "poco")):
+        candidates = ["xiaomi-redmi-note-12", "xiaomi-redmi-note-10"]
+    elif "pixel" in low:
+        candidates = ["pixel-6a"]
+    else:
+        candidates = ["samsung-a53", "iphone-14", "realme-5"]
+    for slug in candidates:
+        p = models_dir / slug
+        if p.is_file() and p.stat().st_size > 0:
+            return p
+    return None
+
+
 @router.get("/api/device-image")
 def device_picture(serial: str = "", ios: bool = False, name: str = ""):
     q = device_info.device_query(serial, ios, name)
     if not q:
-        raise HTTPException(404, "no model")
+        q = name or ("iPhone" if ios else "Android")
     fp = device_info.model_file(q)
     miss = fp.with_suffix(".miss")
     if not fp.exists():
-        if miss.exists() and time.time() - miss.stat().st_mtime < 3600:
+        if not (miss.exists() and time.time() - miss.stat().st_mtime < 3600):
+            fp.parent.mkdir(parents=True, exist_ok=True)
+            img = device_info.wiki_image(q)
+            if img:
+                fp.write_bytes(img)
+            else:
+                try:
+                    miss.touch()
+                except OSError:
+                    pass
+    if not fp.exists():
+        fb = _fallback_model_file(q, ios, name)
+        if not fb:
             raise HTTPException(404, "no image")
-        fp.parent.mkdir(parents=True, exist_ok=True)
-        img = device_info.wiki_image(q)
-        if not img:
-            miss.touch()
-            raise HTTPException(404, "no image")
-        fp.write_bytes(img)
+        fp = fb
     head = fp.read_bytes()[:8]
     ctype = "image/png" if head.startswith(b"\x89PNG") else ("image/gif" if head.startswith(b"GIF") else "image/jpeg")
     return Response(content=fp.read_bytes(), media_type=ctype, headers={"Cache-Control": "public, max-age=86400"})
@@ -263,6 +304,8 @@ def list_devices(case: str):
             all_cases = [item["name"] for item in indexer.cases(c)]
         items_all, unassigned_all = [], 0
         for cname in all_cases:
+            if cname == "__all__":
+                continue
             res = list_devices(cname)
             for it in res.get("items", []):
                 items_all.append({**it, "case_name": cname})
@@ -435,6 +478,8 @@ def rename_device(req: DeviceRenameReq):
 @router.post("/api/device/image")
 def device_image(req: DeviceActionReq):
     case, device = clean_name(req.case), clean_name(req.device)
+    if case == "__all__":
+        raise HTTPException(400, "Vui lòng vào một vụ án cụ thể trước khi thu thập")
     _not_extracted(case, device)
     serial = _resolve_serial(req.serial)
     disk = usb_svc.disk_of(serial, android_svc.adb_devices())

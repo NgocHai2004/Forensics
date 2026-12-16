@@ -185,9 +185,9 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
             st.update(stage="done", phase=None, running=False, done=True, pct=100, log="Đã trích xuất xong; AI phân tích chạy nền")
             _event("acq.done", case, device)
             ai_wake.set()
-            from . import cds_sync  # trích xuất xong -> tự đồng bộ sang CDS
-            cds_sync.reconcile_now.set()
-            cds_sync.sync_wake.set()
+        from . import cds_sync  # thu xong hoặc thu dở -> tự đồng bộ sang CDS ngay khi CDS online
+        cds_sync.reconcile_now.set()
+        cds_sync.sync_wake.set()
     except Exception as e:  # noqa: BLE001
         st.update(running=False, phase=None, stage="error", error=str(e)[:300], log=f"Lỗi trích xuất: {str(e)[:200]}")
         _event("acq.error", case, device, str(e)[:200])

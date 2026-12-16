@@ -50,7 +50,10 @@ export function auditMsg(r: AuditEntry, L: (vi: string, en: string) => string): 
     case 'acq.partial': return { msg: L(`Thu dở "${dev}" — đã lập chỉ mục phần đã kéo`, `Partial acquisition "${dev}" — indexed what was pulled`), err: true }
     case 'acq.error': return { msg: L(`Lỗi thu thập "${dev}": ${d}`, `Acquisition failed "${dev}": ${trAcqMsg(d, 'en')}`), err: true }
     case 'sync.error': return { msg: L(`Lỗi đồng bộ CDS "${dev}": ${d}`, `CDS sync failed "${dev}": ${trAcqMsg(d, 'en')}`), err: true }
-    case 'sync.skip': return { msg: L(`"${dev}" có ${d} chưa tự đồng bộ — vào vụ án bấm Đồng bộ`, `"${dev}" has ${d} not auto-synced — open the case and press Sync`), err: false }
+    case 'sync.skip': return d.includes('bỏ qua đồng bộ trùng')
+      ? { msg: L(`Thiết bị "${dev}" đã có trên CDS trong cùng vụ án — đã bỏ qua`, `Device "${dev}" already exists in the same CDS case — skipped`), err: false }
+      : { msg: L(`"${dev}" có ${d} chưa tự đồng bộ — vào vụ án bấm Đồng bộ`, `"${dev}" has ${d} not auto-synced — open the case and press Sync`), err: false }
+    case 'sync.all_done': return { msg: L(`Đã đẩy hết dữ liệu thiết bị mới thu thập sang CDS (${d || '1 thiết bị'})`, `Pushed all newly acquired device data to CDS (${(d || '1').replace('thiết bị', 'devices')})`), err: false }
     case 'sync.send': {
       const m = /(\d+)\/(\d+) tệp, lỗi (\d+)/.exec(d)
       const failed = m ? Number(m[3]) : 0

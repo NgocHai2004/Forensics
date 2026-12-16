@@ -318,3 +318,43 @@ def trash_purge():
     with get_conn() as c:
         audit(c, "trash.purge", str(TRASH), f"{size} bytes")
     return {"freed": size}
+
+
+@router.get("/api/tiles/{z}/{x}/{y}.png")
+def offline_map_tile(z: int, x: int, y: int):
+    """Phục vụ tile bản đồ OpenStreetMap offline từ /data/tiles, tự phóng từ zoom cha nếu thiếu."""
+    if z < 0 or z > 19 or x < 0 or y < 0:
+        raise HTTPException(404)
+    tiles_root = DATA / "tiles"
+    exact = tiles_root / str(z) / str(x) / f"{y}.png"
+    hdrs = {"Cache-Control": "public, max-age=604800"}
+    if exact.is_file():
+        return FileResponse(exact, media_type="image/png", headers=hdrs)
+    from io import BytesIO
+    from PIL import Image
+    from fastapi.responses import Response
+    for pz in range(z - 1, -1, -1):
+        shift = z - pz
+        px, py = x >> shift, y >> shift
+        pf = tiles_root / str(pz) / str(px) / f"{py}.png"
+        if pf.is_file():
+            try:
+                with Image.open(pf) as im:
+                    im = im.convert("RGB")
+                    span = 1 << shift
+                    dx = x - (px << shift)
+                    dy = y - (py << shift)
+                    if span <= 256:
+                        sz = 256.0 / span
+                        box = (dx * sz, dy * sz, (dx + 1) * sz, (dy + 1) * sz)
+                        crop = im.crop(box).resize((256, 256), Image.Resampling.BILINEAR)
+                    else:
+                        crop = im.resize((256, 256), Image.Resampling.BILINEAR)
+                    buf = BytesIO()
+                    crop.save(buf, format="PNG")
+                    return Response(content=buf.getvalue(), media_type="image/png", headers=hdrs)
+            except Exception:
+                break
+    buf = BytesIO()
+    Image.new("RGB", (256, 256), (226, 232, 240)).save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png", headers=hdrs)

@@ -474,7 +474,16 @@ def sync_loop() -> None:
         sync_wake.clear()
         if not (CDS_URL and CDS_USER):
             continue
-        full = reconcile_now.is_set() or time.time() - last >= CDS_SYNC_EVERY
+        has_retry = False
+        if not reconcile_now.is_set() and time.time() - last < CDS_SYNC_EVERY:
+            try:
+                with get_conn() as c:
+                    has_retry = bool(c.execute(
+                        "SELECT 1 FROM (SELECT DISTINCT ON (case_name, device) status FROM syncs ORDER BY case_name, device, id DESC) t WHERE status='error' LIMIT 1"
+                    ).fetchone())
+            except Exception:
+                pass
+        full = reconcile_now.is_set() or has_retry or time.time() - last >= CDS_SYNC_EVERY
         # thông tin vụ án / đối tượng / thiết bị đổi -> đẩy sang CDS (≤ 60 s), mỗi chu kỳ đối chiếu thì đẩy lại tất cả
         try:
             changed, sig = meta_changes(force=full)
@@ -495,6 +504,7 @@ def sync_loop() -> None:
                     print(f"cds_sync: đối chiếu -> xếp hàng {n} thiết bị", flush=True)
             except Exception as e:  # noqa: BLE001
                 print(f"cds_sync: đối chiếu lỗi: {e}", flush=True)
+        batch_ok: list[str] = []
         while True:
             with get_conn() as c:
                 row = c.execute(
@@ -506,6 +516,7 @@ def sync_loop() -> None:
                 break
             try:
                 sync_send(dict(row))
+                batch_ok.append(f"{row['case_name']}/{row['device']}")
             except Exception as e:  # noqa: BLE001
                 with get_conn() as c:
                     c.execute(
@@ -516,6 +527,12 @@ def sync_loop() -> None:
                         "INSERT INTO audit_log(created_at, action, target, detail) VALUES (%s, %s, %s, %s)",
                         (indexer.now(), "sync.error", f"{row['case_name']}/{row['device']}", f"{e}"[:200]),
                     )
+        if batch_ok:
+            with get_conn() as c:
+                c.execute(
+                    "INSERT INTO audit_log(created_at, action, target, detail) VALUES (%s, %s, %s, %s)",
+                    (indexer.now(), "sync.all_done", batch_ok[-1], f"{len(batch_ok)} thiết bị"),
+                )
 
 
 def reconcile() -> int:

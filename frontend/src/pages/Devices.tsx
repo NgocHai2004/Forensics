@@ -284,8 +284,8 @@ export default function Devices() {
       if (cancelled || !L || !mapDivRef.current) return
       map = L.map(mapDivRef.current).setView([21.0285, 105.8542], 12)
       mapInstRef.current = map
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
+      L.tileLayer('/api/tiles/{z}/{x}/{y}.png', {
+        maxZoom: 18, maxNativeZoom: 14,
         attribution: '&copy; OpenStreetMap',
       }).addTo(map)
       const colorMap: Record<string, string> = {}
@@ -415,11 +415,11 @@ export default function Devices() {
     } else {
       if (!document.getElementById('leaflet-css')) {
         const l = document.createElement('link')
-        l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+        l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = '/vendor/leaflet/leaflet.css'
         document.head.appendChild(l)
       }
       const sc = document.createElement('script')
-      sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      sc.src = '/vendor/leaflet/leaflet.js'
       sc.onload = render
       document.head.appendChild(sc)
     }

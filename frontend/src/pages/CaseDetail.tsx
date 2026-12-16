@@ -820,7 +820,7 @@ export default function CaseDetail() {
       mapEl.current.innerHTML = ''
       const pts = focusPt !== null && locPoints[focusPt] ? [locPoints[focusPt]] : locPoints
       map = L.map(mapEl.current).setView([pts[0].lat, pts[0].lon], focusPt !== null ? 15 : 13)
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map)
+      L.tileLayer('/api/tiles/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map)
       const hasKnownTime = (t?: string) => !!t && /\d{4}[-/]\d{2}[-/]\d{2}/.test(t)
       const sliced = locPoints.slice(0, 500).map((pt, origIdx) => ({ pt, origIdx }))
       const chrono = sliced
@@ -881,11 +881,11 @@ export default function CaseDetail() {
     } else {
       if (!document.getElementById('leaflet-css')) {
         const l = document.createElement('link')
-        l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+        l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = '/vendor/leaflet/leaflet.css'
         document.head.appendChild(l)
       }
       const sc = document.createElement('script')
-      sc.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      sc.src = '/vendor/leaflet/leaflet.js'
       sc.onload = render
       document.head.appendChild(sc)
     }

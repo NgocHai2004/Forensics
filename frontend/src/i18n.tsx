@@ -125,26 +125,44 @@ const VI: Record<string, string> = {
 }
 
 // Provider cấp lang + t(). EN là mặc định (trả đúng chuỗi code), VI tra bảng ngược.
-export const I18nContext = createContext<{ lang: string; set: (l: string) => void; t: (k: string) => string; theme: Theme; setTheme: (m: Theme) => void; privacy: boolean; setPrivacy: (v: boolean) => void }>({
-  lang: 'en', set: () => {}, t: (k) => k, theme: 'light', setTheme: () => {}, privacy: false, setPrivacy: () => {},
+export type Accent = 'cyan' | 'orange'
+const ACCENT_KEY = 'mf_accent'
+
+export const I18nContext = createContext<{ lang: string; set: (l: string) => void; t: (k: string) => string; theme: Theme; setTheme: (m: Theme) => void; accent: Accent; setAccent: (a: Accent) => void; privacy: boolean; setPrivacy: (v: boolean) => void }>({
+  lang: 'en', set: () => {}, t: (k) => k, theme: 'light', setTheme: () => {}, accent: 'cyan', setAccent: () => {}, privacy: false, setPrivacy: () => {},
 })
 
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLang] = useState<string>(() => {
     try { return localStorage.getItem(KEY) || 'en' } catch { return 'en' }
   })
+  const [accent, setAccentState] = useState<Accent>(() => {
+    try {
+      const v = localStorage.getItem(ACCENT_KEY)
+      const a: Accent = v === 'orange' ? 'orange' : 'cyan'
+      document.documentElement.dataset.accent = a
+      return a
+    } catch { return 'cyan' }
+  })
   const [privacy, setPrivacy] = useState(false)
   // Một giao diện sáng duy nhất cho toàn app (unslop): bỏ chế độ HUD tối
   const theme: Theme = 'light'
   const set = (l: string) => { setLang(l); try { localStorage.setItem(KEY, l) } catch {} }
   const setTheme = (m: Theme) => { try { localStorage.setItem(THEME_KEY, m) } catch {} }
+  const setAccent = (a: Accent) => {
+    setAccentState(a)
+    try {
+      localStorage.setItem(ACCENT_KEY, a)
+      document.documentElement.dataset.accent = a
+    } catch {}
+  }
   const t = (k: string) => (lang === 'vi' ? VI[k] ?? k : k)
-  return <I18nContext.Provider value={{ lang, set, t, theme, setTheme, privacy, setPrivacy }}>{children}</I18nContext.Provider>
+  return <I18nContext.Provider value={{ lang, set, t, theme, setTheme, accent, setAccent, privacy, setPrivacy }}>{children}</I18nContext.Provider>
 }
 
 export function useI18n() {
-  const { lang, set, t, theme, setTheme, privacy, setPrivacy } = useContext(I18nContext)
-  return { lang, setLang: set, t, theme, setTheme, privacy, setPrivacy }
+  const { lang, set, t, theme, setTheme, accent, setAccent, privacy, setPrivacy } = useContext(I18nContext)
+  return { lang, setLang: set, t, theme, setTheme, accent, setAccent, privacy, setPrivacy }
 }
 
 const ACQ_EXACT: Record<string, string> = {

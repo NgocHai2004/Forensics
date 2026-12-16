@@ -70,7 +70,9 @@ _LOGIN_TEXTS = (
     "đăng nhập bằng số điện thoại", "log in with", "forgot password", "quên mật khẩu",
     "đăng nhập", "đăng ký tài khoản", "tạo tài khoản", "tiếp tục với tư cách",
     "số điện thoại hoặc email", "nhập số điện thoại", "sign in", "log in", "continue as",
-    "sử dụng tài khoản khác", "use another account",
+    "sử dụng tài khoản khác", "use another account", "agree and continue", "đồng ý và tiếp tục",
+    "welcome to whatsapp", "chào mừng đến với", "enter your phone number", "đăng nhập wechat",
+    "use wechat via", "sign up", "log in to",
 )
 
 _BADGE_MAP = {
@@ -78,6 +80,9 @@ _BADGE_MAP = {
     "messenger": "messenger",
     "facebook": "facebook",
     "telegram": "telegram",
+    "wechat": "doc",
+    "whatsapp": "doc",
+    "viber": "doc",
     "instagram": "doc",
     "tiktok": "doc",
     "chrome": "doc",
@@ -431,32 +436,42 @@ def _find_chat_rows_with_titles(xml_text: str, w: int, h: int, limit: int = 20) 
         return []
     rows: list[tuple[str, int, int]] = []
     y_min, y_max = int(h * 0.16), int(h * 0.88)
-    for node in root.iter("node"):
-        if node.attrib.get("clickable") != "true":
-            continue
-        if (node.attrib.get("package") or "") in ("com.android.systemui", "com.oppo.launcher"):
-            continue
-        b = _parse_bounds(node.attrib.get("bounds", ""))
-        if not b:
-            continue
-        x1, y1, x2, y2 = b
-        rw, rh = x2 - x1, y2 - y1
-        cy = (y1 + y2) // 2
-        if rw < int(w * 0.55) or rh < 55 or rh > int(h * 0.25) or not (y_min <= cy <= y_max):
-            continue
-        texts: list[str] = []
-        for c in node.iter("node"):
-            t = re.sub(r"\s+", " ", (c.attrib.get("text") or c.attrib.get("content-desc") or "").strip())
-            if t and not _is_noise(t):
-                texts.append(t)
-        if not texts:
-            continue
-        title = texts[0][:60]
-        cx = (x1 + x2) // 2
-        if all(abs(cy - py) > 45 for _, _, py in rows):
-            rows.append((title, cx, cy))
-        if len(rows) >= limit:
-            break
+    def _scan_rows(require_clickable: bool) -> None:
+        for node in root.iter("node"):
+            if require_clickable and node.attrib.get("clickable") != "true":
+                continue
+            if not require_clickable and (node.attrib.get("class") or "") not in (
+                "android.view.ViewGroup", "android.widget.LinearLayout",
+                "android.widget.RelativeLayout", "android.widget.FrameLayout",
+            ):
+                continue
+            if (node.attrib.get("package") or "") in ("com.android.systemui", "com.oppo.launcher"):
+                continue
+            b = _parse_bounds(node.attrib.get("bounds", ""))
+            if not b:
+                continue
+            x1, y1, x2, y2 = b
+            rw, rh = x2 - x1, y2 - y1
+            cy = (y1 + y2) // 2
+            if rw < int(w * 0.55) or rh < 55 or rh > int(h * 0.25) or not (y_min <= cy <= y_max):
+                continue
+            texts: list[str] = []
+            for c in node.iter("node"):
+                t = re.sub(r"\s+", " ", (c.attrib.get("text") or c.attrib.get("content-desc") or "").strip())
+                if t and not _is_noise(t):
+                    texts.append(t)
+            if not texts:
+                continue
+            title = texts[0][:60]
+            cx = (x1 + x2) // 2
+            if all(abs(cy - py) > 45 for _, _, py in rows):
+                rows.append((title, cx, cy))
+            if len(rows) >= limit:
+                break
+
+    _scan_rows(True)
+    if not rows:
+        _scan_rows(False)
     return rows
 
 
@@ -900,6 +915,34 @@ def _crawl_group_members(
             time.sleep(0.4)
         android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
         time.sleep(0.4)
+    elif app_name in ("messenger", "wechat", "whatsapp", "viber") and is_group:
+        android_svc.adb_shell(serial, f"input tap {int(w * 0.45)} {int(h * 0.07)}", 10)
+        time.sleep(0.55)
+        info_xml = _dump_ui_xml(serial)
+        m_pt = _find_node_center(
+            info_xml,
+            ("xem thành viên", "thành viên", "members", "see members", "người tham gia", "participants", "chat members"),
+            y_min=int(h * 0.12), y_max=int(h * 0.90),
+        )
+        if not m_pt:
+            android_svc.adb_shell(serial, f"input tap {int(w * 0.93)} {int(h * 0.07)}", 10)
+            time.sleep(0.55)
+            info_xml = _dump_ui_xml(serial)
+            m_pt = _find_node_center(
+                info_xml,
+                ("xem thành viên", "thành viên", "members", "see members", "người tham gia", "participants", "chat members"),
+                y_min=int(h * 0.12), y_max=int(h * 0.90),
+            )
+        if m_pt:
+            android_svc.adb_shell(serial, f"input tap {m_pt[0]} {m_pt[1]}", 10)
+            time.sleep(0.55)
+            for nm in _collect_list_names(serial, w, h, pages=8):
+                if nm != group_title:
+                    rows.append(f"{nm.replace('|', '/')} | - | {app_lbl} - Nhóm: {group_title.replace('|', '/')}")
+            android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+            time.sleep(0.35)
+        android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+        time.sleep(0.35)
     return rows
 
 
@@ -907,13 +950,22 @@ def _crawl_social_contacts(serial: str, dest: Path, w: int, h: int, app_name: st
     rec_dir = dest / "_records"
     rec_dir.mkdir(parents=True, exist_ok=True)
     names: list[str] = []
-    if app_name in ("zalo", "messenger"):
+    if app_name in ("zalo", "messenger", "wechat", "viber"):
         xml = _dump_ui_xml(serial)
-        pt = _find_node_center(xml, ("danh bạ", "contacts", "mọi người", "people"), y_min=int(h * 0.85), y_max=h)
+        pt = _find_node_center(xml, ("danh bạ", "contacts", "mọi người", "people", "bạn bè", "friends"), y_min=int(h * 0.84), y_max=h)
         if pt:
             android_svc.adb_shell(serial, f"input tap {pt[0]} {pt[1]}", 10)
             time.sleep(0.7)
             names = _collect_list_names(serial, w, h, pages=40)
+    elif app_name == "whatsapp":
+        xml = _dump_ui_xml(serial)
+        pt = _find_node_center(xml, ("trò chuyện mới", "new chat", "danh bạ", "contacts"))
+        if pt:
+            android_svc.adb_shell(serial, f"input tap {pt[0]} {pt[1]}", 10)
+            time.sleep(0.7)
+            names = _collect_list_names(serial, w, h, pages=40)
+            android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+            time.sleep(0.4)
     elif app_name == "telegram":
         android_svc.adb_shell(serial, f"input tap {int(w * 0.08)} {int(h * 0.07)}", 10)
         time.sleep(0.5)
@@ -977,11 +1029,111 @@ def _crawl_chat_peers(
     return peers
 
 
+def _run_chat_priority_phase(
+    serial: str, dest: Path, w: int, h: int, app_name: str, pkg: str, max_chats: int = 100,
+) -> bool:
+    """Pha 1 ưu tiên: kiểm tra đăng nhập -> lấy hết danh bạ -> lấy hết người/nhóm đã nhắn -> lấy hết thành viên các nhóm."""
+    _launch_app(serial, pkg)
+    time.sleep(1.4)
+    _dismiss_backup_dialog(serial)
+    _dismiss_dual_app_picker(serial, app_name)
+
+    xml0 = _dismiss_optional_signin(serial, _dump_ui_xml(serial))
+    focus = _current_focus(serial)
+    if not _quick_check_logged_in(serial, app_name, focus, xml0):
+        return False
+
+    # Ưu tiên 1: Lấy hết danh bạ
+    _crawl_social_contacts(serial, dest, w, h, app_name)
+    _launch_app(serial, pkg)
+    time.sleep(1.2)
+    _dismiss_dual_app_picker(serial, app_name)
+    _dismiss_backup_dialog(serial)
+    xml0 = _dismiss_optional_signin(serial, _dump_ui_xml(serial))
+    if not _quick_check_logged_in(serial, app_name, _current_focus(serial), xml0):
+        return False
+
+    # Ưu tiên 2: Quét hết danh sách người và nhóm đã từng nhắn tin
+    _crawl_chat_peers(serial, dest, w, h, app_name, xml0)
+    android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
+    _launch_app(serial, pkg)
+    time.sleep(1.4)
+    xml0 = _dump_ui_xml(serial)
+
+    # Ưu tiên 3: Vào nhanh các nhóm để lấy hết thành viên nhóm (chưa cuộn đọc tin nhắn)
+    x_mid, y_top, y_bot = w // 2, int(h * 0.20), int(h * 0.85)
+    group_member_rows: list[str] = []
+    group_link_rows: list[str] = []
+    group_file_rows: list[str] = []
+    seen_threads: set[str] = set()
+    no_new_pages = 0
+
+    for list_page in range(25):
+        if len(seen_threads) >= max_chats:
+            break
+        cur_xml = xml0 if list_page == 0 else _dump_ui_xml(serial)
+        rows = _find_chat_rows_with_titles(cur_xml, w, h, limit=20)
+        if not rows:
+            break
+        new_in_page = [r for r in rows if r[0] not in seen_threads]
+        if not new_in_page:
+            no_new_pages += 1
+            if no_new_pages >= 2:
+                break
+        else:
+            no_new_pages = 0
+        for row_title, cx, cy in new_in_page:
+            if len(seen_threads) >= max_chats:
+                break
+            seen_threads.add(row_title)
+            if _is_ad_or_bot_chat(row_title):
+                continue
+            if pkg not in _current_focus(serial):
+                _launch_app(serial, pkg)
+                time.sleep(1.0)
+            android_svc.adb_shell(serial, f"input tap {cx} {cy}", 10)
+            time.sleep(0.5)
+            c_xml = _dump_ui_xml(serial)
+            t_name, page_msgs = _extract_chat_screen_msgs(c_xml, w, h, row_title)
+            thread_title = t_name or row_title
+            if not _is_broadcast_channel(c_xml, h):
+                is_group_chat = _is_group_header(c_xml, h)
+                if not is_group_chat and page_msgs:
+                    split_p = _split_group_senders(page_msgs, thread_title)
+                    if len({w_s for w_s, _ in split_p if w_s not in ("Chủ máy", thread_title)}) >= 2:
+                        is_group_chat = True
+                if is_group_chat:
+                    got_members = _crawl_group_members(
+                        serial, w, h, app_name, thread_title,
+                        group_link_rows, group_file_rows, is_group=is_group_chat,
+                    )
+                    if got_members:
+                        group_member_rows.extend(got_members)
+            android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+            time.sleep(0.35)
+        android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 220", 10)
+        time.sleep(0.35)
+
+    if group_member_rows or group_link_rows or group_file_rows or seen_threads:
+        rec_dir = dest / "_records"
+        rec_dir.mkdir(parents=True, exist_ok=True)
+        if group_member_rows:
+            write_parts(rec_dir / f"danh_ba_nhom_{app_name}", "Tên | Số điện thoại | Nguồn", group_member_rows)
+        if group_link_rows:
+            write_parts(rec_dir / f"link_nhom_{app_name}", "Thời gian | Ứng dụng | Nhóm | Liên kết", group_link_rows)
+        if group_file_rows:
+            write_parts(rec_dir / f"tep_nhom_{app_name}", "Thời gian | Ứng dụng | Nhóm | Tệp", group_file_rows)
+        if seen_threads:
+            write_parts(rec_dir / f"danh_sach_hoi_thoai_{app_name}", "Tên hội thoại | Ứng dụng", [f"{t.replace('|', '/')} | {app_name}" for t in sorted(seen_threads)])
+    return True
+
+
 def _run_full_chat_agent(
     serial: str, dest: Path, w: int, h: int, app_name: str, pkg: str,
     max_chats: int = 100, scroll_pages: int = 10, wait_vision: bool = False,
     vision_pool: ThreadPoolExecutor | None = None, vision_futures: list | None = None,
-) -> list[str]:
+    deadline: float | None = None, skip_priority: bool = False,
+) -> list[str] | None:
     """Pha 1 siêu nhanh: bỏ qua XML thừa trên app Canvas, cuộn nhanh + stream sang Pha 2 GPU ngay."""
     _launch_app(serial, pkg)
     time.sleep(1.4)
@@ -993,21 +1145,22 @@ def _run_full_chat_agent(
     if not _quick_check_logged_in(serial, app_name, focus, xml0):
         return None
 
-    # Bước 1: Lấy hết danh bạ bạn bè trước rồi quay lại danh sách chat
-    _crawl_social_contacts(serial, dest, w, h, app_name)
-    _launch_app(serial, pkg)
-    time.sleep(1.2)
-    _dismiss_dual_app_picker(serial, app_name)
-    _dismiss_backup_dialog(serial)
-    xml0 = _dump_ui_xml(serial)
-    if not _quick_check_logged_in(serial, app_name, _current_focus(serial), xml0):
-        return None
-    # Bước 2 (Ưu tiên): Quét hết danh sách đã từng nhắn với ai trước khi vào từng hội thoại
-    _crawl_chat_peers(serial, dest, w, h, app_name, xml0)
-    android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
-    _launch_app(serial, pkg)
-    time.sleep(1.4)
-    xml0 = _dump_ui_xml(serial)
+    if not skip_priority:
+        # Bước 1: Lấy hết danh bạ bạn bè trước rồi quay lại danh sách chat
+        _crawl_social_contacts(serial, dest, w, h, app_name)
+        _launch_app(serial, pkg)
+        time.sleep(1.2)
+        _dismiss_dual_app_picker(serial, app_name)
+        _dismiss_backup_dialog(serial)
+        xml0 = _dump_ui_xml(serial)
+        if not _quick_check_logged_in(serial, app_name, _current_focus(serial), xml0):
+            return None
+        # Bước 2 (Ưu tiên): Quét hết danh sách đã từng nhắn với ai trước khi vào từng hội thoại
+        _crawl_chat_peers(serial, dest, w, h, app_name, xml0)
+        android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
+        _launch_app(serial, pkg)
+        time.sleep(1.4)
+        xml0 = _dump_ui_xml(serial)
 
     x_mid, y_top, y_bot = w // 2, int(h * 0.20), int(h * 0.85)
     chat_dir = dest / "_chat" / app_name
@@ -1028,7 +1181,7 @@ def _run_full_chat_agent(
     app_canvas = False
 
     for list_page in range(25):
-        if len(seen_threads) >= max_chats:
+        if len(seen_threads) >= max_chats or (deadline is not None and time.monotonic() >= deadline):
             break
         cur_xml = xml0 if list_page == 0 else _dump_ui_xml(serial)
         rows = _find_chat_rows_with_titles(cur_xml, w, h, limit=20)
@@ -1055,7 +1208,7 @@ def _run_full_chat_agent(
             no_new_pages = 0
 
         for row_title, cx, cy in new_in_page:
-            if len(seen_threads) >= max_chats:
+            if len(seen_threads) >= max_chats or (deadline is not None and time.monotonic() >= deadline):
                 break
             if _is_ad_or_bot_chat(row_title):
                 seen_threads.add(row_title)
@@ -1196,7 +1349,7 @@ def _crawl_google_maps(serial: str, pkg: str, w: int, h: int) -> list[str] | Non
     """Mở Google Maps, bỏ qua popup nếu có, mở thanh tìm kiếm và cuộn đọc lịch sử tìm kiếm gần đây."""
     android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
     _launch_app(serial, pkg)
-    time.sleep(3.0)
+    time.sleep(4.0)
     xml_m = _dump_ui_xml(serial)
     pt = _find_node_center(xml_m, ("tìm kiếm ở đây", "search here"))
     if not pt:
@@ -1211,30 +1364,38 @@ def _crawl_google_maps(serial: str, pkg: str, w: int, h: int) -> list[str] | Non
     # Luôn bấm vào phần chữ bên trái/giữa thanh tìm kiếm (tránh icon micro "Tìm kiếm bằng giọng nói" bên phải)
     ty = pt[1] if pt else int(h * 0.075)
     tx = pt[0] if (pt and pt[0] < int(w * 0.65)) else int(w * 0.36)
-    android_svc.adb_shell(serial, f"input tap {tx} {ty}", 10)
-    time.sleep(2.0)
+    for _try in range(3):
+        android_svc.adb_shell(serial, f"input tap {tx} {ty}", 10)
+        time.sleep(2.0)
+        chk = _dump_ui_xml(serial)
+        if _find_node_center(chk, ("gần đây", "recent", "tìm kiếm gần đây", "recent searches")):
+            android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+            time.sleep(0.8)
+            break
 
     lines: list[str] = []
     seen_m: set[str] = set()
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     stop_kws = (
-        "gần tôi", "near me", "nhà hàng", "khách sạn", "trạm xăng",
-        "nhật ký hiện không được lưu", "share current location", "la bàn", "khám phá",
+        "nhà hàng", "khách sạn", "trạm xăng",
+        "nhật ký hiện không được lưu", "share current location", "chia sẻ vị trí hiện tại", "la bàn", "khám phá",
     )
-    x_mid, y_top, y_bot = w // 2, int(h * 0.28), int(h * 0.78)
+    x_mid, y_top, y_bot = w // 2, int(h * 0.25), int(h * 0.78)
+    seen_recent = False
     for scroll_idx in range(3):
         x_now = _dump_ui_xml(serial)
-        in_recent = False
+        in_recent = seen_recent
         added = 0
         hit_stop = False
         for _, val in _extract_lines(x_now):
             low = val.strip().lower()
             if low in ("gần đây", "recent", "tìm kiếm gần đây", "recent searches"):
                 in_recent = True
+                seen_recent = True
                 continue
             if not in_recent:
                 continue
-            if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low:
+            if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low or low in ("hoạt động gần tôi", "activity near me", "recent activity"):
                 continue
             if any(k in low for k in stop_kws):
                 hit_stop = True
@@ -1250,10 +1411,11 @@ def _crawl_google_maps(serial: str, pkg: str, w: int, h: int) -> list[str] | Non
                 low = val.strip().lower()
                 if low in ("gần đây", "recent", "tìm kiếm gần đây", "recent searches"):
                     in_recent = True
+                    seen_recent = True
                     continue
                 if not in_recent:
                     continue
-                if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low:
+                if "đề xuất là dựa trên nhật ký" in low or "nhật ký tìm kiếm của bạn" in low or low in ("hoạt động gần tôi", "activity near me", "recent activity"):
                     continue
                 if any(k in low for k in stop_kws):
                     hit_stop = True
@@ -1264,29 +1426,51 @@ def _crawl_google_maps(serial: str, pkg: str, w: int, h: int) -> list[str] | Non
                     added += 1
         if hit_stop or (scroll_idx > 0 and added == 0):
             break
-        android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 320", 10)
+        android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 500", 10)
         time.sleep(1.0)
-    # Quay lại màn hình chính Maps để kiểm tra thêm tab "Bạn" / "Đã lưu" (You / Saved)
-    android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
-    time.sleep(1.0)
-    xml_home = _dump_ui_xml(serial)
-    saved_pt = _find_node_center(xml_home, ("đã lưu", "saved", "bạn", "you"), y_min=int(h * 0.80))
+    # Quay lại màn hình chính Maps (có thể cần BACK 2 lần để đóng bàn phím + thoát tìm kiếm) để mở tab "Đã lưu" / "Bạn"
+    saved_pt = None
+    android_svc.adb_shell(serial, f"am force-stop {pkg}", 10)
+    _launch_app(serial, pkg)
+    time.sleep(5.5)
+    for _w in range(3):
+        xml_home = _dump_ui_xml(serial)
+        saved_pt = _find_node_center(xml_home, ("đã lưu", "saved", "bạn", "you"), y_min=int(h * 0.35))
+        if saved_pt:
+            break
+        time.sleep(1.5)
     if saved_pt:
         android_svc.adb_shell(serial, f"input tap {saved_pt[0]} {saved_pt[1]}", 10)
-        time.sleep(1.8)
-        for _ in range(2):
-            x_sav = _dump_ui_xml(serial)
-            added_s = 0
-            for _, val in _extract_lines(x_sav):
-                tag = f"[Đã lưu] {val}"
-                if tag not in seen_m and val not in seen_m:
-                    seen_m.add(tag)
-                    lines.append(f"{ts} | maps | {tag}")
-                    added_s += 1
-            if added_s == 0:
-                break
-            android_svc.adb_shell(serial, f"input swipe {x_mid} {y_bot} {x_mid} {y_top} 320", 10)
-            time.sleep(1.0)
+        time.sleep(3.0)
+        x_sav = _dump_ui_xml(serial)
+        sav_lines = [v for _, v in _extract_lines(x_sav)]
+        for label, opt_kws in (
+            ("Nhà riêng", ("các tùy chọn cho nhà riêng", "home options")),
+            ("Cơ quan", ("các tùy chọn cho cơ quan", "các tùy chọn cho nơi làm việc", "work options")),
+        ):
+            for idx_s, val in enumerate(sav_lines):
+                if any(k in val.lower() for k in opt_kws) and idx_s > 0:
+                    addr = sav_lines[idx_s - 1].strip()
+                    if not addr or any(k in addr.lower() for k in ("đặt địa chỉ", "set home", "set work")):
+                        break
+                    coord_str = ""
+                    pt_addr = _find_node_center(x_sav, (addr.lower(),), y_max=int(h * 0.65))
+                    if pt_addr:
+                        android_svc.adb_shell(serial, f"input tap {pt_addr[0]} {pt_addr[1]}", 10)
+                        time.sleep(1.6)
+                        x_lbl = _dump_ui_xml(serial)
+                        for _, lv in _extract_lines(x_lbl):
+                            m_ll = re.search(r"(-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})", lv)
+                            if m_ll:
+                                coord_str = f" ({m_ll.group(1)}, {m_ll.group(2)})"
+                                break
+                        android_svc.adb_shell(serial, "input keyevent KEYCODE_BACK", 10)
+                        time.sleep(1.0)
+                    tag = f"[{label}] {addr}{coord_str}"
+                    if tag not in seen_m:
+                        seen_m.add(tag)
+                        lines.append(f"{ts} | maps | {tag}")
+                    break
     if not lines:
         sample = [v for _, v in _extract_lines(x_now)][:12]
         print(f"[screen_agent] maps 0 lines (pt={pt}) sample={sample}")
@@ -1391,6 +1575,7 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
         ("zalo", "com.zing.zalo"),
         ("messenger", "com.facebook.orca"),
         ("telegram", "org.telegram.messenger"),
+        ("wechat", "com.tencent.mm"),
         ("whatsapp", "com.whatsapp"),
         ("viber", "com.viber.voip"),
         ("instagram", "com.instagram.android"),
@@ -1433,6 +1618,11 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
         _serial_states[serial] = {}
         _state.update(serial=serial, running=True, app_states={})
     try:
+        budget_sec = float(os.environ.get("MF_SCREEN_BUDGET_SEC", "900"))
+        deadline = time.monotonic() + budget_sec
+        logged_in_apps: list[tuple[str, str]] = []
+
+        # Pha 1 (Ưu tiên tuyệt đối cho mọi app đã đăng nhập): Danh bạ -> Người/Nhóm đã nhắn -> Thành viên nhóm
         for name, pkg in chat_apps:
             if pkg not in installed:
                 continue
@@ -1441,15 +1631,20 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
                 _state["app"] = name
                 _serial_states.setdefault(serial, {})[bkey] = "running"
                 _state["app_states"][bkey] = "running"
-            res_chat = _run_full_chat_agent(
-                serial, dest, w, h, name, pkg, max_chats=100, scroll_pages=10,
-                wait_vision=False, vision_pool=vision_pool, vision_futures=vision_futures,
-            )
-            st_val = "not_logged_in" if res_chat is None else "done"
-            print(f"[screen_agent] {name}: {st_val}")
+            ok_login = _run_chat_priority_phase(serial, dest, w, h, name, pkg, max_chats=100)
+            if not ok_login:
+                print(f"[screen_agent] {name}: not_logged_in (skipped)")
+                with _lock:
+                    _serial_states.setdefault(serial, {})[bkey] = "not_logged_in"
+                    _state["app_states"][bkey] = "not_logged_in"
+                continue
+            logged_in_apps.append((name, pkg))
+            print(f"[screen_agent] {name}: priority_done")
             with _lock:
-                _serial_states.setdefault(serial, {})[bkey] = st_val
-                _state["app_states"][bkey] = st_val
+                _serial_states.setdefault(serial, {})[bkey] = "done"
+                _state["app_states"][bkey] = "done"
+
+        # Pha 2 (cuộn đọc nội dung tin nhắn) tạm thời tắt: chỉ lấy danh bạ, người/nhóm đã nhắn và thành viên nhóm.
 
         for name, pkg, steps, uri, goal in nav_apps:
             if pkg not in installed:

@@ -55,6 +55,9 @@
   --color-danger: #dc2626;
   --color-ai: #0284c7;
   --color-ai-soft: #eceff4;
+  --color-accent-10: rgb(56 189 248 / 0.08);
+  --color-accent-15: rgb(56 189 248 / 0.15);
+  --color-accent-45: rgb(56 189 248 / 0.45);
 
   --radius-card: 12px;
   --shadow-card: inset 0 1px 0 rgb(165 243 252 / 0.16), inset 0 0 24px rgb(56 189 248 / 0.06);
@@ -214,11 +217,63 @@ select option { background-color: var(--color-card); color: var(--color-ink); }
 /* Màu nhấn cũ #0284c7 -> cyan */
 .bg-\[\#0284c7\] { background-color: var(--color-primary); }
 .hover\:bg-\[\#0369a1\]:hover { background-color: var(--color-primary-hover); }
-.bg-\[\#0284c7\]\/10 { background-color: rgb(56 189 248 / 0.08); }
-.bg-\[\#0284c7\]\/15 { background-color: rgb(56 189 248 / 0.15); }
+.bg-\[\#0284c7\]\/10 { background-color: var(--color-accent-10); }
+.bg-\[\#0284c7\]\/15 { background-color: var(--color-accent-15); }
 .border-\[\#0284c7\], .hover\:border-\[\#0284c7\]:hover, .focus\:border-\[\#0284c7\]:focus { border-color: var(--color-accent-text); }
 .border-\[\#0284c7\]\/25, .border-\[\#0284c7\]\/35, .border-\[\#0284c7\]\/40, .border-\[\#0284c7\]\/50,
-.hover\:border-\[\#0284c7\]\/50:hover, .hover\:border-\[\#0284c7\]\/60:hover { border-color: rgb(56 189 248 / 0.45); }
+.hover\:border-\[\#0284c7\]\/50:hover, .hover\:border-\[\#0284c7\]\/60:hover { border-color: var(--color-accent-45); }
+
+:root[data-accent="orange"] {
+  --color-primary: #ea580c;
+  --color-primary-hover: #f97316;
+  --color-primary-soft: #261812;
+  --color-navy: #f5f5f7;
+  --color-ink: #f5f5f7;
+  --color-ink-2: #d4d7e0;
+  --color-muted: #9ca3b4;
+  --color-line: rgb(255 107 43 / 0.24);
+  --color-canvas: #0f1117;
+  --color-hover: #1b1e29;
+  --color-card: rgb(20 22 30 / 0.86);
+  --color-chrome: rgb(16 18 26 / 0.90);
+  --color-accent-text: #ff6b2b;
+  --color-ai: #ff6b2b;
+  --color-accent-10: rgb(255 107 43 / 0.10);
+  --color-accent-15: rgb(255 107 43 / 0.16);
+  --color-accent-45: rgb(255 107 43 / 0.45);
+  --color-slate-50: #141720;
+  --color-slate-100: #191d28;
+  --color-slate-200: #252a38;
+  --color-slate-300: #32394b;
+  --shadow-card: inset 0 1px 0 rgb(255 107 43 / 0.16), inset 0 0 24px rgb(255 107 43 / 0.05);
+  --bg-forensic-light: #0f1117;
+  --bg-forensic-dark: #0f1117;
+  --color-sky-50: rgb(255 107 43 / 0.10);
+  --color-sky-100: rgb(255 107 43 / 0.16);
+  --color-sky-200: rgb(255 107 43 / 0.26);
+  --color-sky-700: #fdba74;
+  --color-sky-800: #fdba74;
+  --color-sky-900: #fdba74;
+}
+
+:root[data-accent="orange"] .text-sky-300,
+:root[data-accent="orange"] .text-sky-400,
+:root[data-accent="orange"] .text-sky-500,
+:root[data-accent="orange"] .text-cyan-300,
+:root[data-accent="orange"] .text-cyan-400,
+:root[data-accent="orange"] .text-cyan-500 { color: var(--color-accent-text); }
+
+:root[data-accent="orange"] .bg-sky-500\/10,
+:root[data-accent="orange"] .bg-sky-500\/15,
+:root[data-accent="orange"] .bg-cyan-500\/10,
+:root[data-accent="orange"] .bg-cyan-500\/15 { background-color: var(--color-accent-15); }
+
+:root[data-accent="orange"] .border-sky-400\/20,
+:root[data-accent="orange"] .border-sky-400\/25,
+:root[data-accent="orange"] .border-sky-400\/30,
+:root[data-accent="orange"] .border-sky-500\/30 { border-color: var(--color-line); }
+
+:root[data-accent="orange"] img[src="/logo.png"] { filter: hue-rotate(190deg) saturate(1.75) brightness(1.05); }
 .ring-\[\#0284c7\] { --tw-ring-color: var(--color-accent-text); }
 .text-\[\#15803d\] { color: #4ade80; }
 .border-\[\#111827\]\/8 { border-color: var(--color-line); }

@@ -345,7 +345,7 @@ export default function CaseSubjects() {
       : d.stage === 'partial'
         ? Math.min(99, Math.round((100 * (d.count || 0)) / Math.max(1, d.raw_count || d.count || 1)))
         : 0
-    const canView = d.count > 0 || d.stage === 'done' || d.stage === 'partial'
+    const canView = d.count > 0 || (d.raw_count ?? 0) > 0 || d.stage === 'done' || d.stage === 'partial'
     const inf = d.info ?? {}
     const used = inf.storage_total && inf.storage_free ? inf.storage_total - inf.storage_free : 0
     const infoRows: [string, string | null | undefined][] = [
@@ -357,6 +357,9 @@ export default function CaseSubjects() {
     const stage = stageOf(d)
     const u = usbOf(d)
     const busy = !!acq?.running
+    const liveBytes = busy ? Math.max(acq?.bytes || 0, d.size || 0, d.raw_size || 0) : (d.size || d.raw_size || 0)
+    const liveTotal = busy && acq?.total_bytes ? acq.total_bytes : 0
+    const liveCount = busy ? Math.max(acq?.files || 0, d.count || 0, d.raw_count || 0) : (d.count || d.raw_count || 0)
     const resumable = !!u && !busy && (stage === 'new' || stage === 'partial' || stage === 'error')
     const sy = syncs[d.name]
     const syncing = sy?.state === 'sending'
@@ -383,16 +386,14 @@ export default function CaseSubjects() {
               : 'bg-white border-slate-200 hover:border-[#0284c7] text-slate-800 shadow-xs'
         }`}
       >
-        {sy && (
-          <SyncRing
-            st={sy.state}
-            pct={syncPct}
-            pending={sy.status === 'pending'}
-            label={sy.state === 'sending'
-              ? (sy.status === 'pending' ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${syncPct}%`)
-              : sy.state === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
-          />
-        )}
+        <SyncRing
+          st={sy?.state ?? 'none'}
+          pct={syncPct}
+          pending={sy?.status === 'pending'}
+          label={sy?.state === 'sending'
+            ? (sy.status === 'pending' ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${syncPct}%`)
+            : sy?.state === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
+        />
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className={`h-10 w-10 rounded-lg border shrink-0 overflow-hidden p-1 flex items-center justify-center ${
@@ -441,7 +442,7 @@ export default function CaseSubjects() {
                     </span>
                   )
                 })()}
-                <span>{fmtSize(d.size || d.raw_size || 0)} · {(d.count || d.raw_count || 0).toLocaleString('vi')}</span>
+                <span>{liveTotal ? `${fmtSize(liveBytes)} / ${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · {liveCount.toLocaleString('vi')}</span>
                 {u && (
                   <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-xs font-semibold text-emerald-500" title={L('Thiết bị đang cắm vào máy chủ', 'Device plugged in')}>
                     <Usb size={11} className="" aria-hidden="true" />
@@ -454,7 +455,7 @@ export default function CaseSubjects() {
           <div className="flex items-center gap-1 shrink-0" onClick={e => e.stopPropagation()}>
             {busy ? (
               <span className="rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-amber-500/15 text-amber-500">
-                {stage === 'extracting' ? L('Đang trích xuất', 'Extracting') : L('Đang thu thập', 'Acquiring')} · {acq?.pct ?? 0}%
+                {stage === 'extracting' ? L('Đang trích xuất', 'Extracting') : L('Đang thu thập', 'Acquiring')} · {fmtSize(liveBytes)} · {acq?.pct ?? 0}%
               </span>
             ) : acq?.error ? (
               <span className="rounded px-1.5 py-0.5 text-xs font-semibold bg-red-500/15 text-red-500" title={acq.error}>{L('Lỗi', 'Error')}</span>
@@ -621,16 +622,35 @@ export default function CaseSubjects() {
               const active = activeTab === String(sub.id)
               const rm = ROLE_META[sub.role] ?? ROLE_META.other
               const cnt = countByTab[String(sub.id)] ?? 0
+              const subDevs = devices.filter(d => d.subject_id === sub.id)
+              const subSync = subDevs.map(d => syncs[d.name]).filter((x): x is SyncState => Boolean(x))
+              const subRun = subSync.filter(x => x.state === 'sending')
+              const subSt: 'sending' | 'done' | 'none' = subRun.length > 0
+                ? 'sending'
+                : subDevs.length > 0 && subSync.length === subDevs.length && subSync.every(x => x.state === 'done')
+                  ? 'done'
+                  : 'none'
+              const subPct = subRun.length > 0
+                ? Math.min(100, Math.round((100 * subRun.reduce((n, x) => n + x.sent, 0)) / Math.max(1, subRun.reduce((n, x) => n + x.total, 0))))
+                : 0
               return (
                 <div
                   key={sub.id}
                   onClick={() => setActiveTab(String(sub.id))}
-                  className={`group rounded-lg px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
+                  className={`group relative rounded-xl px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
                     active
                       ? 'bg-[#0284c7] text-white'
                       : isDark ? 'hover:bg-white/5 text-white' : 'hover:bg-slate-100 text-slate-800'
                   }`}
                 >
+                  <SyncRing
+                    st={subSt}
+                    pct={subPct}
+                    pending={subSt === 'sending' && subRun.every(x => x.status === 'pending')}
+                    label={subSt === 'sending'
+                      ? (subRun.every(x => x.status === 'pending') ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${subPct}%`)
+                      : subSt === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
+                  />
                   <div className="flex items-start gap-2 min-w-0">
                     <div className={`h-6 w-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
                       active ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-500'
