@@ -99,13 +99,43 @@
   .gallery figcaption { position: absolute; left: 4px; top: 4px; font-size: 11px; background: rgba(0, 0, 0, .7);
                         padding: 1px 6px; border-radius: 99px; }
   .empty { color: var(--muted); padding: 20px 0; text-align: center; grid-column: 1 / -1; }
-  .table { max-height: 72vh; overflow: auto; }
-  .table table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .table th { position: sticky; top: 0; background: var(--panel); color: var(--muted); font-weight: 500; text-align: left; }
-  .table th, .table td { padding: 5px 6px; border-bottom: 1px solid #20242d; vertical-align: top; word-break: break-word; }
-  .table td.dim { color: var(--muted); }
-  .table td.stt { width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
-  .table tr.src td { font-weight: 600; padding-top: 14px; border-bottom-color: var(--line); }
+  /* Danh sách: tab phụ theo nguồn (Gần đây, Danh bạ, Zalo...), ô lọc, bảng cuộn riêng nên tab và ô lọc luôn thấy */
+  .src-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; overflow-y: hidden; }
+  .src-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; margin-bottom: -1px;
+             background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted);
+             white-space: nowrap; transition: color .15s, border-color .15s; }
+  .src-tab:hover { background: none; color: var(--text); }
+  .src-tab[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .src-tab svg { width: 16px; height: 16px; flex: none; }
+  .count { font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 99px; background: var(--panel2); color: var(--muted);
+           font-variant-numeric: tabular-nums; }
+  .src-tab[aria-selected=true] .count { background: rgba(59, 130, 246, .2); color: #a9c9ff; }
+  .tools { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+  .tools input { flex: 1; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+                 padding: 7px 10px; min-height: 36px; }
+  .tools .dim { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .tbl-scroll { max-height: calc(72vh - 110px); min-height: 120px; overflow: auto; }
+  .tbl-scroll table { width: 100%; min-width: 440px; border-collapse: collapse; font-size: 13px; }
+  .tbl-scroll th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font-size: 12px;
+                   font-weight: 500; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  .tbl-scroll th, .tbl-scroll td { padding: 9px 10px; border-bottom: 1px solid #20242d; vertical-align: top; }
+  .tbl-scroll tbody tr:hover td { background: rgba(255, 255, 255, .03); }
+  .tbl-scroll td.dim { color: var(--muted); }
+  .tbl-scroll td.name { font-weight: 500; overflow-wrap: anywhere; }
+  .tbl-scroll td.nw, .tbl-scroll th.nw { white-space: nowrap; }  /* nhãn ngắn (STT, hướng, giờ, ảnh) không bao giờ bị bẻ dòng */
+  .tbl-scroll td.stt { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl-scroll td.time { font-variant-numeric: tabular-nums; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px; border-radius: 99px; font-size: 12px;
+          font-weight: 500; white-space: nowrap; margin-right: 4px; }
+  .pill svg { width: 12px; height: 12px; flex: none; }
+  .pill.in { color: #4ade80; background: rgba(34, 197, 94, .14); }
+  .pill.out { color: #7ab7ff; background: rgba(59, 130, 246, .16); }
+  .pill.miss { color: #f87171; background: rgba(239, 68, 68, .16); }
+  .pill.cancel, .pill.kind { color: var(--muted); background: var(--panel2); padding-left: 9px; }
+  .snap { display: inline-block; padding: 1px 9px; border-radius: 6px; background: var(--panel2); border: 1px solid var(--line);
+          text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .snap:hover { border-color: var(--accent); }
+  @media (prefers-reduced-motion: reduce) { .src-tab { transition: none; } }
   .log { list-style: none; margin: 0; padding: 0; max-height: 72vh; overflow: auto; font-size: 13px; }
   .log li { display: grid; grid-template-columns: 62px 22px 1fr; gap: 4px; padding: 5px 2px; border-bottom: 1px solid #20242d; }
   .log time { color: var(--muted); font: 12px ui-monospace, monospace; padding-top: 1px; }
@@ -271,7 +301,12 @@
       <button class="tab xl" onclick="exportXlsx()" title="Tổng kết phiên đang xem ra file Excel">⬇ Excel</button>
     </div>
     <div id="gallery" class="gallery"></div>
-    <div id="table" class="table" hidden></div>
+    <div id="table" class="table" hidden>
+      <div id="srcTabs" class="src-tabs" role="tablist" aria-label="Nguồn danh sách"></div>
+      <div class="tools"><input id="listQ" type="search" placeholder="Lọc theo tên, số, giờ…" aria-label="Lọc danh sách" autocomplete="off">
+        <span id="listN" class="dim" aria-live="polite"></span></div>
+      <div id="tblScroll" class="tbl-scroll"></div>
+    </div>
     <ol id="log" class="log" hidden></ol>
   </section>
 </main>
@@ -488,59 +523,152 @@ async function loadShots() {
   }) : [el('div', {className: 'empty', textContent: 'Phiên này chưa có ảnh'})]));
 }
 
-// Bảng danh bạ / cuộc gọi / người đã nhắn: thành viên nằm ngay dưới dòng nhóm của nó
-let tableKey = '';
+// Bảng danh bạ / cuộc gọi / người đã nhắn: mỗi nguồn một tab phụ; thành viên nằm ngay dưới dòng nhóm của nó
+const SRC_LABEL = {'Cuộc gọi gần đây': 'Gần đây'};
+const SVG = {  // biểu tượng tĩnh, không chứa dữ liệu từ máy
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+  chat: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.3A8 8 0 1 1 21 12z"/>',
+  down: '<path d="M17 7 7 17M17 17H7V7"/>',   // đến
+  up: '<path d="M7 17 17 7M7 7h10v10"/>',     // đi
+};
+const icon = name => {
+  const t = el('template');
+  t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG[name]}</svg>`;
+  return t.content.firstChild;
+};
+const srcIcon = src => icon(src === 'Cuộc gọi gần đây' ? 'clock' : src === 'Danh bạ' ? 'user' : 'chat');
+const foldText = s => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');  // hạ chữ thường trước: Đ -> đ -> d
+const pad = n => String(n).padStart(2, '0');
+
+// "Thư đi: , Đã hủy: , 1 cuộc gọi, Messenger âm thanh, lúc 14:33 ngày 15 tháng 12, 2026" -> hướng, giờ, loại. null nếu không đúng dạng
+function parseCall(s) {
+  const t = s.match(/lúc (\d{1,2}):(\d{2}) ngày (\d{1,2}) tháng (\d{1,2}), (\d{4})/);
+  if (!t) return null;
+  const parts = s.split(', ').map(x => x.trim());
+  const flag = re => parts.some(p => p.endsWith(':') && re.test(p));
+  const at = parts.findIndex(p => /^\d+ cuộc gọi$/.test(p)), end = parts.findIndex(p => p.startsWith('lúc '));
+  return {in: flag(/^Thư đến/), out: flag(/^Thư đi/), miss: flag(/^Gọi nhỡ/), cancel: flag(/^Đã hủy/),
+          kind: at >= 0 && end > at ? parts.slice(at + 1, end).join(', ') : '',
+          when: `${pad(t[3])}/${pad(t[4])}/${t[5]} ${pad(t[1])}:${t[2]}`};
+}
+function pill(cls, text, ico) {
+  const p = el('span', {className: 'pill ' + cls});
+  if (ico) p.append(icon(ico));
+  p.append(text);
+  return p;
+}
+
+let tableKey = '', tableData = null, tableDir = '', listSrc = '';
 async function loadTable() {
   const dir = $('sess').value;
   const r = await fetch('/api/table?dir=' + encodeURIComponent(dir));
   const t = r.ok ? await r.json() : {head: [], rows: []};
   if (dir + ':' + t.rows.length === tableKey) return;  // không có dòng mới: khỏi vẽ lại, giữ chỗ đang cuộn
   tableKey = dir + ':' + t.rows.length;
+  tableData = t;
+  tableDir = dir;
   $('nRows').textContent = t.rows.length;
-  if (!t.rows.length) return $('table').replaceChildren(el('div', {className: 'empty',
+  renderTabs();
+}
+
+function renderTabs() {
+  const t = tableData, bar = $('srcTabs');
+  $('listQ').parentNode.hidden = bar.hidden = !t.rows.length;
+  if (!t.rows.length) return $('tblScroll').replaceChildren(el('div', {className: 'empty',
     textContent: 'Phiên này chưa có bảng — chạy chế độ "Danh bạ · người đã nhắn"'}));
-  const members = {};  // nguồn + nhóm -> các dòng thành viên
-  for (const row of t.rows) if (row[2]) (members[row[0] + '|' + row[2]] ??= []).push(row);
+  const srcs = [...new Set(t.rows.map(r => r[0]))];
+  if (!srcs.includes(listSrc)) listSrc = srcs[0];
+  const tabs = srcs.map(src => {
+    const b = el('button', {className: 'src-tab', type: 'button'});
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', src === listSrc);
+    b.tabIndex = src === listSrc ? 0 : -1;
+    b.append(srcIcon(src), el('span', {textContent: SRC_LABEL[src] || src}),  // tên nguồn do app / máy đặt: chỉ gán dạng chữ
+             el('span', {className: 'count', textContent: t.rows.filter(r => r[0] === src && !r[2]).length}));
+    b.title = `${src} · ${t.rows.filter(r => r[0] === src).length} dòng`;
+    b.onclick = () => { listSrc = src; renderTabs(); };
+    b.onkeydown = e => {  // mũi tên trái / phải chuyển tab
+      const k = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+      if (!k) return;
+      e.preventDefault();
+      listSrc = srcs[(srcs.indexOf(src) + k + srcs.length) % srcs.length];
+      renderTabs();
+      bar.querySelector('[aria-selected=true]').focus();
+    };
+    return b;
+  });
+  bar.replaceChildren(...tabs);
+  renderRows();
+}
+
+function renderRows() {
+  const t = tableData, dir = tableDir, src = listSrc;
+  const mine = t.rows.filter(r => r[0] === src);
+  const members = {};  // nhóm -> các dòng thành viên
+  for (const row of mine) if (row[2]) (members[row[2]] ??= []).push(row);
   const order = [];
-  for (const row of t.rows) {
+  for (const row of mine) {
     if (row[2]) continue;
-    order.push(row);
-    order.push(...(members[row[0] + '|' + row[3]] || []));
-    delete members[row[0] + '|' + row[3]];
+    order.push(row, ...(members[row[3]] || []));
+    delete members[row[3]];
   }
   order.push(...Object.values(members).flat());  // nhóm có thành viên nhưng không thấy dòng nhóm trong danh sách
+  let n = 0;
+  const items = order.map(row => ({row, stt: row[2] ? '' : ++n}));  // số thứ tự cố định theo danh sách, lọc không đánh số lại
+  const q = foldText($('listQ').value.trim());
+  const shown = q ? items.filter(({row}) => foldText(`${row[3]} ${row[4]} ${row[2]}`).includes(q)) : items;
+  $('listN').textContent = q ? `${shown.filter(x => x.stt).length} / ${n}` : '';
+
+  const calls = src === 'Cuộc gọi gần đây' && mine.some(r => parseCall(r[4]));
+  const kind = !calls && mine.some(r => r[1] && r[1] !== src.toLowerCase());  // cột Loại chỉ có ích với chat / nhóm / thành viên
+  const more = !calls && mine.some(r => r[4]);
+  const pics = mine.some(r => r[5]);
+  const cols = [['STT', 'nw'], ...(kind ? [['Loại', 'nw']] : []), ['Tên / số', ''],
+                ...(calls ? [['Hướng', 'nw'], ['Thời gian', 'nw'], ['Loại', 'nw']] : more ? [['Chữ khác trên dòng', '']] : []),
+                ...(pics ? [['Ảnh', 'nw']] : [])];
   const head = el('tr');
-  for (const h of ['STT', 'Loại', 'Tên / số', 'Chữ khác trên dòng', 'Ảnh']) head.append(el('th', {textContent: h}));
-  const body = [];
-  let src = null, n = 0;
-  for (const row of order) {
-    if (row[0] !== src) {  // mỗi nguồn (Danh bạ, Zalo...) một dòng tiêu đề
-      src = row[0];
-      n = 0;  // số thứ tự đếm lại từ 1 ở mỗi nguồn
-      const tr = el('tr', {className: 'src'});
-      tr.append(el('td', {colSpan: 5, textContent: `${src} · ${t.rows.filter(r => r[0] === src).length} dòng`}));
-      body.push(tr);
+  for (const [h, c] of cols) head.append(el('th', {textContent: h, className: c}));
+  const body = document.createDocumentFragment();
+  for (const {row, stt} of shown) {
+    const tr = el('tr'), c = calls ? parseCall(row[4]) : null;
+    tr.append(el('td', {className: 'dim stt nw', textContent: stt}));  // thành viên nằm dưới nhóm: không đánh số
+    if (kind) {
+      const td = el('td', {className: 'nw'});
+      if (row[1] && row[1] !== src.toLowerCase()) td.append(pill('kind', row[1]));
+      tr.append(td);
     }
-    // chữ lấy từ máy: chỉ gán dạng chữ
-    const tr = el('tr');
-    tr.append(el('td', {className: 'dim stt', textContent: row[2] ? '' : ++n}),  // thành viên nằm dưới nhóm: không đánh số
-              el('td', {className: 'dim', textContent: row[1] === src.toLowerCase() ? '' : row[1]}),
-              el('td', {textContent: (row[2] ? '└ ' : '') + row[3]}), el('td', {className: 'dim', textContent: row[4]}));
-    const td = el('td', {className: 'dim'});
-    if (row[5]) {  // dòng đọc từ cây giao diện nằm ngoài trang đã chụp: không có ảnh
-      const a = el('a', {href: '#', textContent: row[5].split('_')[0], title: 'Xem ảnh ' + row[5]});
-      a.onclick = e => { e.preventDefault(); openFile(dir, row[5]); };
-      td.append(a);
-    } else td.textContent = '—';
-    tr.append(td);
-    body.push(tr);
+    tr.append(el('td', {className: 'name', textContent: (row[2] ? '└ ' : '') + row[3]}));
+    if (calls) {
+      const way = el('td', {className: 'nw'});
+      if (c) {
+        if (c.miss) way.append(pill('miss', 'Nhỡ', 'down'));
+        else if (c.in) way.append(pill('in', 'Đến', 'down'));
+        else if (c.out) way.append(pill('out', 'Đi', 'up'));
+        if (c.cancel) way.append(pill('cancel', 'Đã hủy'));
+      }
+      tr.append(way, el('td', {className: 'time nw', textContent: c ? c.when : ''}),
+                el('td', {className: c ? 'dim nw' : 'dim', textContent: c ? c.kind : row[4]}));  // không đọc được dạng: giữ nguyên chữ gốc
+    } else if (more) tr.append(el('td', {className: 'dim', textContent: row[4]}));
+    if (pics) {
+      const td = el('td', {className: 'nw'});
+      if (row[5]) {  // dòng đọc từ cây giao diện nằm ngoài trang đã chụp: không có ảnh
+        const a = el('a', {href: '#', className: 'snap', textContent: row[5].split('_')[0], title: 'Xem ảnh ' + row[5]});
+        a.setAttribute('aria-label', 'Xem ảnh ' + row[5]);
+        a.onclick = e => { e.preventDefault(); openFile(dir, row[5]); };
+        td.append(a);
+      } else td.append(el('span', {className: 'dim', textContent: '—'}));
+      tr.append(td);
+    }
+    body.append(tr);
   }
   const table = el('table');
   table.append(el('thead'), el('tbody'));
   table.tHead.append(head);
-  table.tBodies[0].append(...body);
-  $('table').replaceChildren(table);
+  table.tBodies[0].append(body);
+  $('tblScroll').replaceChildren(shown.length ? table : el('div', {className: 'empty', textContent: 'Không có dòng nào khớp'}));
 }
+$('listQ').oninput = () => tableData?.rows.length && renderRows();
 
 async function exportXlsx() {
   const dir = $('sess').value;

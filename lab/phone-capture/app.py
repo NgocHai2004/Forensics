@@ -824,8 +824,8 @@ def overlap(a: list, b: list) -> int:
 
 
 def scan(dev_id: str, label: str, out: list, max_pages: int, group: str = ""):
-    """Chụp từng trang của danh sách đang hiện rồi cuộn xuống tới khi hết. Không bấm vào dòng nào
-    (bấm một dòng ở Gần đây là gọi đi). Thêm (nhóm, chữ của dòng, ảnh) vào out, mỗi dòng một lần."""
+    """Đọc chữ từng trang của danh sách đang hiện (từ cây giao diện, không chụp ảnh) rồi cuộn xuống tới khi hết. Không bấm vào
+    dòng nào (bấm một dòng ở Gần đây là gọi đi). Thêm (nhóm, chữ của dòng, "") vào out, mỗi dòng một lần."""
     dev = get_dev(dev_id)
     n0, last, prev, edge = len(out), [], None, []
     for page in range(1, max_pages + 1):
@@ -837,7 +837,7 @@ def scan(dev_id: str, label: str, out: list, max_pages: int, group: str = ""):
             log(dev_id, "đã đọc hết danh sách", tag=label, dong=len(out) - n0)
             return
         prev = texts
-        shot = save_shot(dev_id, f"{label}_S{page:04}", texts)["file"].split("/")[-1]
+        shot = ""  # chữ đã đọc từ cây giao diện nên không chụp ảnh: nhanh hơn, ảnh chỉ để đối chiếu mà người dùng không cần
         rows = [e for e in entries if any(len(p.strip()) > 1 for p in e[0].split("|"))]  # bỏ chữ cái đầu mục "A", "B" của danh bạ
         # dòng chạm đáy: để trang sau mới ghi; dòng chạm đỉnh từ trang 2 trở đi: đã ghi đủ ở trang trước
         sigs = [e[0] for e in rows if not (e[3] > 0 or e[3] < 0 and page > 1)]
@@ -854,8 +854,7 @@ def scan(dev_id: str, label: str, out: list, max_pages: int, group: str = ""):
 
 
 def scan_tree(dev_id: str, label: str, out: list):
-    """Như scan() nhưng không cuộn: đọc cả danh sách từ một lần đọc cây giao diện (iPhone, cây nông). Ảnh chụp là trang đang hiện;
-    chỉ các dòng nằm trong trang đó có ảnh, dòng còn lại để trống ở cột ảnh."""
+    """Như scan() nhưng không cuộn: đọc cả danh sách từ một lần đọc cây giao diện (iPhone, cây nông). Không chụp ảnh."""
     dev = get_dev(dev_id)
     rows, n = [], -1
     for _ in range(6):  # app nạp danh sách theo đợt: lần đọc đầu có thể chưa đủ (957 dòng so với 1166 đo trên máy thật)
@@ -863,9 +862,8 @@ def scan_tree(dev_id: str, label: str, out: list):
         if len(rows) == n:
             break
         n = len(rows)
-    shot = save_shot(dev_id, f"{label}_S0001", [r[0] for r, vis in rows if vis])["file"].split("/")[-1] if rows else ""
-    out.extend(("", sig, shot if vis else "") for sig, vis in rows)
-    log(dev_id, "đọc cả danh sách từ cây giao diện, không cuộn", tag=label, dong=len(rows), co_anh=sum(v for _, v in rows))
+    out.extend(("", sig, "") for sig, _ in rows)
+    log(dev_id, "đọc cả danh sách từ cây giao diện, không cuộn, không chụp ảnh", tag=label, dong=len(rows))
 
 
 def fetch_members(dev_id: str, tag: str, sig: str, rows: list, max_pages: int):
