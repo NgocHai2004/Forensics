@@ -362,10 +362,6 @@ export default function CaseSubjects() {
         onClick={() => {
           if (canView) {
             navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`)
-          } else if (resumable && u) {
-            void acquire(d.name, u, null)
-          } else if (!busy && (stage === 'imaged' || stage === 'partial' || stage === 'error')) {
-            extract(d.name)
           }
         }}
         className={`group relative rounded-[24px] border-[3px] p-1.5 transition-all cursor-pointer flex flex-col shadow-sm ${
@@ -478,6 +474,9 @@ export default function CaseSubjects() {
           </div>
 
           <div className="flex flex-1 flex-col justify-start pt-0.5">
+            <div className={`mb-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${busy ? 'bg-amber-500/15 text-amber-600' : acq?.error ? 'bg-red-500/15 text-red-500' : st.cls}`}>
+              {busy ? L('Đang thu thập', 'Acquiring') : acq?.error ? L('Cần kiểm tra', 'Needs attention') : st.text}
+            </div>
             {Object.values(d.app_counts ?? {}).some(v => v > 0) ? (
               <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive phone />
             ) : (
@@ -495,6 +494,11 @@ export default function CaseSubjects() {
                 {trAcqMsg(acq.error || acq.log, lang)}
               </div>
             )}
+            {canView && (
+              <button type="button" onClick={e => { e.stopPropagation(); navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`) }} className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1.5 text-[11px] font-semibold text-white cursor-pointer">
+                {L('Xem chứng cứ', 'View evidence')}
+              </button>
+            )}
             {resumable && u && (
               <button
                 type="button"
@@ -506,6 +510,9 @@ export default function CaseSubjects() {
               </button>
             )}
 
+            {!canView && !resumable && !busy && (stage === 'imaged' || stage === 'partial' || stage === 'error') && (
+              <button type="button" onClick={e => { e.stopPropagation(); extract(d.name) }} className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1.5 text-[11px] font-semibold text-white cursor-pointer">{L('Trích xuất dữ liệu', 'Extract data')}</button>
+            )}
             {(() => {
               const imgId = d.image_id || acq?.image_id
               const sha = d.image_sha256 || acq?.image_sha256 || ''
@@ -761,6 +768,10 @@ export default function CaseSubjects() {
         </aside>
 
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
+          <div className={`shrink-0 border-b px-4 py-3 ${hdrCls}`}>
+            <h1 className="text-base font-bold">{L('Đối tượng & thiết bị', 'Subjects & devices')}</h1>
+            <p className="mt-0.5 text-xs opacity-70">{L('Chọn đối tượng bên trái, sau đó thu thập thiết bị hoặc mở chứng cứ đã thu thập.', 'Choose a subject on the left, then acquire a device or open collected evidence.')}</p>
+          </div>
           <div className={`shrink-0 h-9 px-3 border-b flex items-center justify-between gap-2 ${hdrCls}`}>
             <div className="relative flex-1 max-w-xs">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
@@ -793,12 +804,13 @@ export default function CaseSubjects() {
                   }`}
                 >
                   <Filter size={13} />
+                  <span>{L('Loại thiết bị', 'Device type')}</span>
                   {mediaFilter !== 'all' && (
                     <span>{MEDIA_FILTERS.find(m => m.key === mediaFilter)?.label}</span>
                   )}
                 </button>
                 <div
-                  className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1 w-44 z-50 rounded-xl border p-1.5 shadow-xl ${
+                  className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1 w-44 z-50 rounded-xl border p-1.5 shadow-xl ${
                     isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
                   }`}
                 >
@@ -843,7 +855,8 @@ export default function CaseSubjects() {
             ) : visibleDevices.length === 0 && plugged.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-12 opacity-60">
                 <Smartphone size={32} className="mb-2 opacity-50" />
-                <div className="text-sm font-medium">{L('Chưa có thiết bị nào', 'No devices found')}</div>
+                <div className="text-sm font-medium">{L('Không tìm thấy thiết bị', 'No devices found')}</div>
+                <p className="mt-1 text-xs">{L('Thử thay đổi bộ lọc, chọn đối tượng khác hoặc kết nối thiết bị với máy chủ.', 'Try a different filter or subject, or connect a device to the server.')}</p>
               </div>
             ) : (
               <div className="device-grid grid gap-2.5">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileCheck, Files, Folders, Globe,
+  ArrowLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileCheck, Folders, Globe,
   LayoutDashboard, LogOut, MapPin, Network, ScanFace, Search, Sparkles, Users,
 } from 'lucide-react'
 import { api } from '../api'
@@ -147,7 +147,6 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
   const hasCase = Boolean(caseName)
   const caseLabel = isAll ? L('Toàn hệ thống', 'All system') : caseName
   const enc = encodeURIComponent(caseName || '__all__')
-  const dq = deviceParam ? `?device=${encodeURIComponent(deviceParam)}` : ''
 
   useEffect(() => {
     if (!caseName || caseName === '__all__') { setCode(''); return }
@@ -265,16 +264,6 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
               >
                 <Users size={14} />
                 <span>{L('Đối tượng & thiết bị', 'Subjects & Devices')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate(`/cases/${enc}${dq}`)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  active === 'evidence' ? 'bg-[#0284c7] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <Files size={14} />
-                <span>{L('Chứng cứ', 'Evidence')}</span>
               </button>
             </div>
           )}
