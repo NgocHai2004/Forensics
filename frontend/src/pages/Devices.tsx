@@ -6,6 +6,7 @@ import { MapPin, Route, FolderPlus, ArrowLeft, FolderCog, X, ChevronLeft, Chevro
 import { logout } from '../auth'
 import { DeviceThumb } from '../components/DeviceThumb'
 import { CaseShell } from '../components/CaseRail'
+import { ForensicLoader } from '../components/ForensicLoader'
 const ForensicForceGraph = lazy(() => import('../components/force-graph/ForensicForceGraph'))
 import { useI18n } from '../i18n'
 import { NotificationBell, useNotify } from '../notify'
@@ -956,8 +957,8 @@ export default function Devices() {
             className={`${railView ? 'h-full w-full rounded-xl' : 'h-[95vh] w-[97vw] rounded-2xl'} overflow-hidden border border-slate-200 bg-[#f5f7fa] shadow-2xl`}
             onClick={(e) => e.stopPropagation()}
           >
-            <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-slate-300">{L('Đang tải đồ thị quan hệ…', 'Loading relationship graph…')}</div>}>
-              {waitingDevice ? <div className="flex h-full items-center justify-center text-sm text-slate-400">{L('Đang tải đồ thị quan hệ…', 'Loading relationship graph…')}</div> : <ForensicForceGraph caseName={caseName} deviceName={activeDevice} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />}
+            <Suspense fallback={<div className="flex h-full items-center justify-center"><ForensicLoader label={L('Đang dựng đồ thị quan hệ…', 'Building relationship graph…')} /></div>}>
+              {waitingDevice ? <div className="flex h-full items-center justify-center"><ForensicLoader label={L('Đang dựng đồ thị quan hệ…', 'Building relationship graph…')} /></div> : <ForensicForceGraph caseName={caseName} deviceName={activeDevice} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />}
             </Suspense>
           </div>
         </div>

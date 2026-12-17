@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-rou
 import { resetNavigationAbort } from './api'
 import { getUser } from './auth'
 import { NotificationProvider } from './notify'
+import { ForensicLoader } from './components/ForensicLoader'
 import Login from './pages/Login'
 
 function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
@@ -38,7 +39,7 @@ const Devices = lazyWithRetry(() => import('./pages/Devices'))
 const CasesListPage = lazyWithRetry(() => import('./pages/CasesListPage'))
 const CaseForensicTab = lazyWithRetry(() => import('./pages/CaseForensicTab'))
 const isViSaved = () => { try { return localStorage.getItem('mf_lang') === 'vi' } catch { return false } }
-const Loading = <div className="h-screen w-screen bg-[#071530] flex items-center justify-center text-white text-sm">{isViSaved() ? 'Đang tải...' : 'Loading...'}</div>
+const Loading = <ForensicLoader variant="fullscreen" label={isViSaved() ? 'Đang khởi tạo không gian điều tra…' : 'Initializing workspace…'} />
 
 function RequireAuth({ children }: { children: ReactNode }) {
   return getUser() ? children : <Navigate to="/login" replace />
@@ -92,9 +93,10 @@ export default function App() {
           <RequireAuth>
             <Suspense
               fallback={
-                <div className="h-screen w-screen bg-[#071530] flex items-center justify-center text-white text-sm">
-                  {isViSaved() ? 'Đang nạp giao diện điều tra Magnet AXIOM...' : 'Loading Forensic Investigation UI...'}
-                </div>
+                <ForensicLoader
+                  variant="fullscreen"
+                  label={isViSaved() ? 'Đang nạp giao diện chứng cứ…' : 'Loading evidence workspace…'}
+                />
               }
             >
               <CaseDetail />

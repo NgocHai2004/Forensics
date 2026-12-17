@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Globe, HelpCircle, Lock, LogIn, MessagesSquare, Palette, ShieldCheck, Smartphone, User, X } from 'lucide-react'
+import {
+  ArrowRight, Eye, EyeOff, Globe, HelpCircle, Lock,
+  MessagesSquare, Palette, ShieldCheck, Smartphone, User, X,
+} from 'lucide-react'
 import { login } from '../auth'
 import { api, ApiError } from '../api'
 import { useI18n } from '../i18n'
@@ -12,6 +15,9 @@ export default function Login() {
   const navigate = useNavigate()
   const { lang, setLang, accent, setAccent } = useI18n()
   const isVi = lang === 'vi'
+  const isOrange = accent === 'orange'
+  const cyanHex = isOrange ? '#fb923c' : '#22d3ee'
+
   const [name, setName] = useState('')
   const [pass, setPass] = useState('')
   const [show, setShow] = useState(false)
@@ -57,212 +63,279 @@ export default function Login() {
     }
   }
 
-  // màu mang nghĩa giống các trang trong: thiết bị lục, niêm phong cyan, hồ sơ hổ phách
-  const facts: [typeof Smartphone, string, string][] = [
-    [Smartphone, '#34d399', isVi ? 'Android, iPhone, thẻ nhớ và USB' : 'Android, iPhone, memory cards and USB'],
-    [ShieldCheck, accent === 'orange' ? '#ff6b2b' : '#22d3ee', isVi ? 'Mỗi tệp được niêm phong bằng SHA-256' : 'Every file sealed with SHA-256'],
-    [MessagesSquare, '#fbbf24', isVi ? 'Tin nhắn, cuộc gọi, vị trí trong một hồ sơ' : 'Messages, calls and locations in one case file'],
+  const facts: [typeof Smartphone, string][] = [
+    [Smartphone, isVi ? 'Android, iPhone, thẻ nhớ và USB' : 'Android, iPhone, memory cards and USB'],
+    [ShieldCheck, isVi ? 'Mỗi tệp được niêm phong bằng SHA-256' : 'Every file sealed with SHA-256'],
+    [MessagesSquare, isVi ? 'Tin nhắn, cuộc gọi, vị trí trong một hồ sơ' : 'Messages, calls and locations in one case file'],
   ]
-  const field = (bad?: string) =>
-    `h-[58px] w-full rounded-xl border bg-[#fefefe] pl-13 text-xl text-[#0f172a] placeholder:text-[#94a3b8] outline-none transition-[border-color,box-shadow] duration-150 ${
-      bad ? 'border-[#dc2626] focus:shadow-[0_0_0_3px_rgb(220_38_38/0.12)]' : 'border-[#cbd5e1] focus:border-accent-text focus:shadow-[0_0_0_3px_var(--color-accent-15)]'
+
+  const fieldCls = (bad?: string) =>
+    `h-11 w-full rounded-lg border bg-white pl-10 pr-10 text-sm text-[#0f172a] placeholder:text-slate-400 outline-none transition-all ${
+      bad
+        ? 'border-red-500 focus:ring-2 focus:ring-red-500/20'
+        : 'border-slate-300 focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/15'
     }`
 
   return (
-    <div className="app-bg-light relative flex min-h-dvh flex-col font-sans text-ink lg:flex-row">
-      {/* Màu giao diện & Ngôn ngữ, góc trên phải */}
-      <div className="absolute right-6 top-5 z-50 flex items-center gap-3 text-sm text-[#475569]">
-        <label className="flex items-center gap-1.5">
-          <Palette size={16} className="text-accent-text" />
-          <span className="sr-only">{isVi ? 'Màu giao diện' : 'Theme color'}</span>
-          <select
-            value={accent}
-            onChange={(e) => setAccent(e.target.value === 'orange' ? 'orange' : 'cyan')}
-            className="h-9 cursor-pointer rounded-lg border border-white/12 bg-card px-2.5 text-sm text-ink outline-none focus:border-accent-text"
-          >
-            <option value="cyan">{isVi ? 'Xanh dương' : 'Cyan'}</option>
-            <option value="orange">{isVi ? 'Cam' : 'Orange'}</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-1.5">
-          <Globe size={16} className="text-muted" />
-          <span className="sr-only">{isVi ? 'Ngôn ngữ' : 'Language'}</span>
-          <select
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-            className="h-9 cursor-pointer rounded-lg border border-white/12 bg-card px-2.5 text-sm text-ink outline-none focus:border-accent-text"
-          >
-            <option value="en">English</option>
-            <option value="vi">Tiếng Việt</option>
-          </select>
-        </label>
-      </div>
+    <div className="relative flex min-h-dvh w-full flex-col font-sans lg:flex-row overflow-hidden">
+      {/* CỘT TRÁI: Nền tối navy + DFIS + Forensic Investigation + điện thoại 3D */}
+      <section
+        className="relative flex w-full flex-col justify-between overflow-hidden px-8 py-9 text-white sm:px-12 lg:w-[54%] lg:min-h-dvh lg:px-14 lg:py-12"
+        style={{
+          background: 'radial-gradient(circle at 75% 45%, #0a3668 0%, #051c3d 48%, #020d1f 100%)',
+        }}
+      >
+        {/* Sóng hạt ánh sáng nền dưới */}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 800 220"
+          className="pointer-events-none absolute inset-x-0 bottom-0 w-full opacity-35"
+          preserveAspectRatio="none"
+        >
+          <defs>
+            <radialGradient id="mfWaveDot" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={cyanHex} stopOpacity="0.9" />
+              <stop offset="100%" stopColor={cyanHex} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          {Array.from({ length: 28 }).map((_, i) => {
+            const x = i * 30 + 10
+            const y = 140 + Math.sin(i * 0.42) * 32
+            return <circle key={`a-${i}`} cx={x} cy={y} r={1.6} fill={cyanHex} opacity={0.45} />
+          })}
+          {Array.from({ length: 28 }).map((_, i) => {
+            const x = i * 30 + 22
+            const y = 165 + Math.cos(i * 0.38) * 26
+            return <circle key={`b-${i}`} cx={x} cy={y} r={1.2} fill="#38bdf8" opacity={0.3} />
+          })}
+          {Array.from({ length: 28 }).map((_, i) => {
+            const x = i * 30 + 5
+            const y = 190 + Math.sin(i * 0.55 + 1) * 18
+            return <circle key={`c-${i}`} cx={x} cy={y} r={1.1} fill={cyanHex} opacity={0.25} />
+          })}
+        </svg>
 
-      {/* Hai cột cùng căn giữa, cùng bề rộng nội dung, ngăn bởi một đường mảnh */}
-      <section className="flex w-full items-center justify-center px-6 pb-4 pt-20 sm:px-12 lg:min-h-dvh lg:w-1/2 lg:border-r lg:border-line lg:py-16">
-        <div className="w-full max-w-[620px]">
-          <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="" aria-hidden="true" className="h-16 w-16 shrink-0" />
-            <div className="flex flex-col leading-tight">
-              <span className="font-display text-2xl font-semibold text-ink">{isVi ? 'HTGĐ' : 'DFIS'}</span>
-              <span className="text-lg text-ink-2">
-                {isVi ? 'Hệ thống Giám định & Điều tra Dữ liệu số' : 'Digital Forensics Investigation System'}
+        {/* Thương hiệu góc trên trái */}
+        <div className="relative z-10">
+          <div className="text-lg font-bold tracking-wide text-white">
+            {isVi ? 'HTGĐ' : 'DFIS'}
+          </div>
+          <div className="text-xs text-slate-300/85">
+            {isVi ? 'Hệ thống Giám định & Điều tra Dữ liệu số' : 'Digital Forensics Investigation System'}
+          </div>
+        </div>
+
+        {/* Nội dung chính + hình điện thoại 3D */}
+        <div className="relative z-10 my-auto flex flex-col items-start justify-between gap-10 py-10 xl:flex-row xl:items-center">
+          <div className="max-w-md space-y-5">
+            <h1 className="font-display text-5xl font-bold leading-[1.06] tracking-tight sm:text-6xl">
+              <span className="block text-white">{isVi ? 'Giám định' : 'Forensic'}</span>
+              <span className="block" style={{ color: cyanHex }}>
+                {isVi ? 'Điều tra số' : 'Investigation'}
               </span>
-            </div>
+            </h1>
+
+            <p className="text-base leading-relaxed text-slate-200/90">
+              {isVi
+                ? 'Trích xuất, niêm phong và phân tích chứng cứ điện thoại theo từng hồ sơ vụ án'
+                : 'Extract, seal and review phone evidence case by case'}
+            </p>
+
+            <ul className="space-y-3.5 pt-2">
+              {facts.map(([Icon, text]) => (
+                <li key={text} className="flex items-center gap-3 text-sm text-slate-200">
+                  <span
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-cyan-400/30 bg-cyan-400/10"
+                    style={{ color: cyanHex }}
+                  >
+                    <Icon size={15} strokeWidth={1.8} />
+                  </span>
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
           </div>
 
-          <h1 className="mt-10 font-display text-6xl lg:text-7xl font-medium leading-[1.06] tracking-[-0.02em] text-ink">
-            <span className="block">{isVi ? 'Giám định' : 'Forensic'}</span>
-            <span className="block text-accent-text">{isVi ? 'Điều tra số' : 'Investigation'}</span>
-          </h1>
+          {/* Mô hình điện thoại 3D nghiêng nhẹ với vòng quét cyan */}
+          <div className="relative mx-auto hidden sm:flex items-center justify-center pr-2 lg:pr-4 select-none" aria-hidden="true">
+            <div
+              className="pointer-events-none absolute h-72 w-72 rounded-full blur-3xl opacity-25"
+              style={{ background: cyanHex }}
+            />
+            <div
+              className="relative flex h-[310px] w-[166px] flex-col items-center justify-center rounded-[28px] border-2 border-cyan-300/40 bg-gradient-to-b from-[#0a274c] via-[#061833] to-[#030e21] p-2.5 shadow-[0_25px_60px_rgba(0,0,0,0.65),0_0_28px_rgba(34,211,238,0.18)]"
+              style={{ transform: 'perspective(850px) rotateY(-18deg) rotateX(6deg) rotateZ(4deg)' }}
+            >
+              {/* Tai thỏ / camera */}
+              <div className="absolute top-2.5 h-2.5 w-12 rounded-full bg-black/70 border border-white/10" />
 
-          <p className="mt-6 text-2xl leading-9 text-ink-2">
-            {isVi
-              ? 'Trích xuất, niêm phong và đọc chứng cứ từ điện thoại theo từng vụ án'
-              : 'Extract, seal and review phone evidence case by case'}
-          </p>
+              {/* Màn hình kính quét */}
+              <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[20px] border border-cyan-400/20 bg-[#04142b]">
+                <svg viewBox="0 0 140 240" className="h-full w-full" fill="none">
+                  <circle cx="70" cy="120" r="56" stroke={cyanHex} strokeOpacity="0.18" strokeWidth="1" />
+                  <circle cx="70" cy="120" r="42" stroke={cyanHex} strokeOpacity="0.32" strokeWidth="1" strokeDasharray="6 6" />
+                  <circle cx="70" cy="120" r="28" stroke={cyanHex} strokeOpacity="0.45" strokeWidth="1.2" />
+                  {/* 4 góc khung quét */}
+                  <path d="M44 96V88H52" stroke={cyanHex} strokeWidth="2" strokeLinecap="round" />
+                  <path d="M96 96V88H88" stroke={cyanHex} strokeWidth="2" strokeLinecap="round" />
+                  <path d="M44 144V152H52" stroke={cyanHex} strokeWidth="2" strokeLinecap="round" />
+                  <path d="M96 144V152H88" stroke={cyanHex} strokeWidth="2" strokeLinecap="round" />
+                  {/* Trục chữ thập */}
+                  <line x1="20" y1="120" x2="36" y2="120" stroke={cyanHex} strokeOpacity="0.35" />
+                  <line x1="104" y1="120" x2="120" y2="120" stroke={cyanHex} strokeOpacity="0.35" />
+                  <line x1="70" y1="68" x2="70" y2="82" stroke={cyanHex} strokeOpacity="0.35" />
+                  <line x1="70" y1="158" x2="70" y2="172" stroke={cyanHex} strokeOpacity="0.35" />
+                  {/* Icon điện thoại ở tâm */}
+                  <rect x="61" y="106" width="18" height="28" rx="3" stroke={cyanHex} strokeWidth="1.8" />
+                  <line x1="68" y1="130" x2="72" y2="130" stroke={cyanHex} strokeWidth="1.8" strokeLinecap="round" />
+                  {/* Các chấm vệ tinh */}
+                  <circle cx="70" cy="64" r="2.2" fill={cyanHex} />
+                  <circle cx="106" cy="142" r="2" fill={cyanHex} fillOpacity="0.8" />
+                  <circle cx="34" cy="96" r="1.8" fill={cyanHex} fillOpacity="0.7" />
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
 
-          <ul className="mt-10 flex flex-col gap-5">
-            {facts.map(([Ic, hue, label]) => (
-              <li key={label} className="flex items-center gap-4 text-xl text-ink">
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl" style={{ backgroundColor: hue + '1f', color: hue }}>
-                  <Ic size={24} strokeWidth={1.75} />
-                </span>
-                <span>{label}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="relative z-10 text-[11px] text-slate-400/70">
+          {isVi ? 'Phiên bản nội bộ · Niêm phong toàn vẹn dữ liệu' : 'Enterprise Edition · Forensic Integrity Verified'}
         </div>
       </section>
 
-      <section className="login-light flex flex-1 items-center justify-center px-6 pb-16 pt-8 sm:px-12 lg:py-16">
-        <div className="w-full max-w-[560px] rounded-2xl border border-[#e2e8f0] bg-[#fefefe] p-10 shadow-[0_8px_24px_rgb(15_23_42/0.08)] sm:p-14">
-          <h2 className="font-display text-4xl font-medium text-[#0f172a]">{isVi ? 'Đăng nhập' : 'Sign in'}</h2>
-          <p className="mt-2 text-lg text-[#475569]">
-            {isVi ? 'Dành cho điều tra viên được cấp quyền' : 'For authorized investigators'}
-          </p>
+      {/* CỘT PHẢI: Nền sáng + chọn màu/ngôn ngữ góc trên + Card Sign in trắng */}
+      <section className="relative flex w-full flex-1 items-center justify-center bg-gradient-to-br from-[#f2f6fa] to-[#e4ecf4] px-6 py-16 lg:w-[46%] lg:min-h-dvh">
+        {/* Chọn màu & ngôn ngữ góc trên phải */}
+        <div className="absolute right-6 top-5 z-20 flex items-center gap-2.5 text-xs text-slate-600">
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white/90 px-2.5 py-1.5 shadow-xs">
+            <Palette size={14} className="text-slate-500" />
+            <span className="sr-only">{isVi ? 'Màu giao diện' : 'Theme color'}</span>
+            <select
+              value={accent}
+              onChange={(e) => setAccent(e.target.value === 'orange' ? 'orange' : 'cyan')}
+              className="cursor-pointer bg-transparent font-medium text-slate-700 outline-none"
+            >
+              <option value="cyan">{isVi ? 'Xanh dương' : 'Cyan'}</option>
+              <option value="orange">{isVi ? 'Cam' : 'Orange'}</option>
+            </select>
+          </label>
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300/90 bg-white/90 px-2.5 py-1.5 shadow-xs">
+            <Globe size={14} className="text-slate-500" />
+            <span className="sr-only">{isVi ? 'Ngôn ngữ' : 'Language'}</span>
+            <select
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+              className="cursor-pointer bg-transparent font-medium text-slate-700 outline-none"
+            >
+              <option value="en">English</option>
+              <option value="vi">Tiếng Việt</option>
+            </select>
+          </label>
+        </div>
 
-          <form onSubmit={submit} noValidate className="mt-8 flex flex-col gap-5">
+        {/* Card đăng nhập trắng */}
+        <div className="w-full max-w-[390px] rounded-2xl border border-slate-200/80 bg-white p-8 shadow-[0_20px_50px_rgba(15,23,42,0.08)] sm:p-9">
+          <h2 className="text-center text-4xl font-bold tracking-tight text-[#0f172a]">
+            {isVi ? 'Đăng nhập' : 'Sign in'}
+          </h2>
+
+          {err.general && (
+            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-600">
+              {err.general}
+            </div>
+          )}
+
+          <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
             <div>
-              <label htmlFor="name" className="mb-2 block text-lg font-medium text-[#0f172a]">{isVi ? 'Tên đăng nhập' : 'Username'}</label>
-              <div className="relative flex items-center">
-                <User size={22} strokeWidth={1.5} className="pointer-events-none absolute left-4 text-[#64748b]" />
+              <label className="mb-1.5 block text-xs font-semibold text-slate-800">
+                {isVi ? 'Tên đăng nhập' : 'Username'}
+              </label>
+              <div className="relative">
+                <User size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
-                  id="name"
                   type="text"
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value)
-                    if (err.name || err.general) setErr({})
-                  }}
                   autoComplete="username"
-                  className={`${field(err.name)} pr-4`}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={isVi ? 'Nhập tên đăng nhập' : 'Enter username'}
+                  className={fieldCls(err.name)}
                 />
               </div>
-              {err.name && <p className="mt-1.5 text-sm text-[#dc2626]">{err.name}</p>}
+              {err.name && <p className="mt-1 text-xs text-red-600">{err.name}</p>}
             </div>
 
             <div>
-              <label htmlFor="pass" className="mb-2 block text-lg font-medium text-[#0f172a]">{isVi ? 'Mật khẩu' : 'Password'}</label>
-              <div className="relative flex items-center">
-                <Lock size={22} strokeWidth={1.5} className="pointer-events-none absolute left-4 text-[#64748b]" />
+              <label className="mb-1.5 block text-xs font-semibold text-slate-800">
+                {isVi ? 'Mật khẩu' : 'Password'}
+              </label>
+              <div className="relative">
+                <Lock size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
-                  id="pass"
                   type={show ? 'text' : 'password'}
-                  value={pass}
-                  onChange={(e) => {
-                    setPass(e.target.value)
-                    if (err.pass || err.general) setErr({})
-                  }}
                   autoComplete="current-password"
-                  className={`${field(err.pass)} pr-12`}
+                  value={pass}
+                  onChange={(e) => setPass(e.target.value)}
+                  placeholder={isVi ? 'Nhập mật khẩu' : 'Enter password'}
+                  className={fieldCls(err.pass)}
                 />
                 <button
                   type="button"
-                  onClick={() => setShow(!show)}
+                  onClick={() => setShow((v) => !v)}
                   aria-label={show ? (isVi ? 'Ẩn mật khẩu' : 'Hide password') : (isVi ? 'Hiện mật khẩu' : 'Show password')}
-                  className="absolute right-3 cursor-pointer rounded p-1 text-[#64748b] transition-colors hover:text-[#0f172a]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
                 >
-                  {show ? <Eye size={18} strokeWidth={1.5} /> : <EyeOff size={18} strokeWidth={1.5} />}
+                  {show ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
-              {err.pass && <p className="mt-1.5 text-sm text-[#dc2626]">{err.pass}</p>}
+              {err.pass && <p className="mt-1 text-xs text-red-600">{err.pass}</p>}
             </div>
 
-            {err.general && (
-              <div className="rounded-lg border border-[#dc2626]/25 bg-[#dc2626]/5 px-4 py-3 text-sm text-[#dc2626]">{err.general}</div>
-            )}
-
-            <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-lg text-[#475569]">
+            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
               <input
                 type="checkbox"
                 checked={remember}
                 onChange={(e) => setRemember(e.target.checked)}
-                className="h-4 w-4 cursor-pointer rounded accent-primary"
+                className="h-4 w-4 rounded border-slate-300 accent-[#0284c7] cursor-pointer"
               />
-              <span>{isVi ? 'Ghi nhớ đăng nhập' : 'Remember me'}</span>
+              <span>{isVi ? 'Ghi nhớ tài khoản' : 'Remember me'}</span>
             </label>
 
             <button
               type="submit"
               disabled={busy}
-              className="mt-2 flex h-[58px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-primary text-xl font-medium text-white transition-[background-color,transform] duration-150 hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+              className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#041b33] hover:bg-[#072a4d] disabled:opacity-60 text-sm font-semibold text-white transition-colors cursor-pointer"
+              style={{ boxShadow: `0 2px 0 ${cyanHex}` }}
             >
-              <LogIn size={22} strokeWidth={1.5} />
-              <span>{busy ? (isVi ? 'Đang xác thực' : 'Signing in') : (isVi ? 'Đăng nhập' : 'Sign in')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowHelp(true)}
-              className="mx-auto mt-2 flex cursor-pointer items-center gap-2 py-1 text-lg text-[#475569] transition-colors hover:text-[#0f172a]"
-            >
-              <HelpCircle size={16} strokeWidth={1.5} />
-              <span>{isVi ? 'Trợ giúp' : 'Help'}</span>
+              <ArrowRight size={16} />
+              <span>{busy ? (isVi ? 'Đang đăng nhập…' : 'Signing in…') : (isVi ? 'Đăng nhập' : 'Sign in')}</span>
             </button>
           </form>
-        </div>
-      </section>
 
-      {showHelp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-6 text-ink shadow-[0_8px_24px_rgb(0_0_0/0.35)]">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2 text-base font-medium">
-                <HelpCircle size={18} strokeWidth={1.5} className="text-muted" />
-                <span>{isVi ? 'Hỗ trợ đăng nhập' : 'Sign-in support'}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowHelp(false)}
-                aria-label={isVi ? 'Đóng' : 'Close'}
-                className="cursor-pointer rounded p-1 text-muted transition-colors hover:text-ink"
-              >
-                <X size={18} strokeWidth={1.5} />
-              </button>
-            </div>
-            <div className="mt-3 space-y-2 text-sm leading-relaxed text-ink-2">
-              <p>
-                {isVi
-                  ? 'Hệ thống Forensic Investigation chỉ dành cho điều tra viên và cán bộ được cấp quyền.'
-                  : 'Forensic Investigation is restricted to authorized investigators and personnel.'}
-              </p>
-              <p>
-                {isVi
-                  ? 'Quên mật khẩu hoặc cần tài khoản mới, liên hệ quản trị viên hệ thống.'
-                  : 'For a forgotten password or a new account, contact your system administrator.'}
-              </p>
-            </div>
+          <div className="mt-5 flex justify-center">
             <button
               type="button"
-              onClick={() => setShowHelp(false)}
-              className="mt-5 h-10 w-full cursor-pointer rounded-lg bg-primary text-sm font-medium text-white transition-colors hover:bg-primary-hover"
+              onClick={() => setShowHelp((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
             >
-              {isVi ? 'Đã hiểu' : 'Got it'}
+              <HelpCircle size={14} />
+              <span>{isVi ? 'Trợ giúp' : 'Help'}</span>
             </button>
           </div>
+
+          {showHelp && (
+            <div className="mt-3 flex items-start justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+              <span>
+                {isVi
+                  ? 'Sử dụng tài khoản quản trị hoặc điều tra viên được cấp để truy cập hệ thống.'
+                  : 'Use your authorized investigator credentials to access the system.'}
+              </span>
+              <button type="button" onClick={() => setShowHelp(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X size={14} />
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </section>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { ErrorToast } from '../components/ErrorToast'
+import { ForensicLoader } from '../components/ForensicLoader'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -2079,7 +2080,7 @@ export default function CaseDetail() {
           {/* Vùng hiển thị bảng dữ liệu chứng cứ */}
           <div className="flex-1 overflow-auto">
             {(srvMode ? (!srv && srvBusy) : loading) ? (
-              <div className="p-12 text-center text-xs text-slate-400">{t('Loading case data...')}</div>
+              <div className="flex h-full items-center justify-center"><ForensicLoader label={L('Đang nạp dữ liệu chứng cứ…', 'Loading case evidence…')} /></div>
             ) : selectedCategory === 'devinfo' ? (
               <div className="p-4 sm:p-6 space-y-4 bg-white min-h-full">
                 {(devs && 'items' in devs ? devs.items : []).filter((d) => !activeDevice || d.name === activeDevice).length === 0 ? (
@@ -3365,7 +3366,7 @@ export default function CaseDetail() {
 
           <div className="max-h-72 overflow-y-auto rounded-lg border border-slate-200">
             {syncLoading ? (
-              <p className="p-6 text-center text-slate-500">{L('Đang tải danh sách tệp…', 'Loading files…')}</p>
+              <ForensicLoader variant="compact" label={L('Đang tải danh sách tệp…', 'Loading files…')} />
             ) : syncFiles.length === 0 ? (
               <p className="p-6 text-center text-slate-500">{L('Không có tệp phù hợp.', 'No matching files.')}</p>
             ) : (

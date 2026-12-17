@@ -6,6 +6,7 @@ import type { Case, Kind, SyncState } from '../api'
 import { SyncRing } from '../components/SyncRing'
 import { useI18n } from '../i18n'
 import { CaseShell } from '../components/CaseRail'
+import { ForensicLoader } from '../components/ForensicLoader'
 
 const ddmmyyyy = (iso: string) => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
 
@@ -218,7 +219,7 @@ export default function CasesListPage() {
 
         {/* Bảng Hồ sơ vụ án (kiểu app 2, nền sáng gọn nhẹ) */}
         {loading ? (
-          <div className="py-16 text-center text-base opacity-60">{L('Đang tải...', 'Loading...')}</div>
+          <ForensicLoader label={L('Đang tải danh sách vụ án…', 'Loading cases…')} />
         ) : filtered.length === 0 ? (
           <div className={`rounded-xl border py-14 text-center ${statCls}`}>
             <Briefcase size={32} className="mx-auto mb-2 opacity-40" />

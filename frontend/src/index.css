@@ -299,3 +299,56 @@ select option { background-color: #ffffff; color: #111827; }
 .text-\[\#15803d\] { color: #15803d; }
 .border-\[\#111827\]\/8 { border-color: var(--color-line); }
 .ring-white { --tw-ring-color: var(--color-card); }
+
+/* ForensicLoader: smooth GPU-composited orbital & scan animations */
+@keyframes mfOrbitCw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes mfOrbitCcw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+@keyframes mfCorePulse {
+  0%, 100% { transform: scale(0.88); opacity: 0.72; }
+  50% { transform: scale(1.12); opacity: 1; }
+}
+@keyframes mfHaloBreath {
+  0%, 100% { transform: scale(0.92); opacity: 0.35; }
+  50% { transform: scale(1.06); opacity: 0.75; }
+}
+@keyframes mfScanFlow {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(220%); }
+}
+.mf-loader-orbit-cw {
+  animation: mfOrbitCw 2.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+.mf-loader-orbit-ccw {
+  animation: mfOrbitCcw 3.6s linear infinite;
+  will-change: transform;
+}
+.mf-loader-core {
+  animation: mfCorePulse 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.mf-loader-halo {
+  background: radial-gradient(circle, rgba(2, 132, 199, 0.14) 0%, rgba(2, 132, 199, 0) 70%);
+  animation: mfHaloBreath 2.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.mf-loader-scan {
+  background: linear-gradient(90deg, transparent 0%, #0284c7 50%, #38bdf8 80%, transparent 100%);
+  animation: mfScanFlow 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mf-loader-orbit-cw,
+  .mf-loader-orbit-ccw,
+  .mf-loader-core,
+  .mf-loader-halo,
+  .mf-loader-scan {
+    animation: none !important;
+  }
+}

@@ -5,6 +5,7 @@ import { useSessionUser } from '../hooks/use-session-user'
 import { api, type CaseRow, type SourceRow } from '../features/forensic/api'
 import { Ctx, type ForensicCtx, type Selection } from '../features/forensic/context'
 import { DetailPanel } from '../features/forensic/DetailPanel'
+import { ForensicLoader } from '../components/ForensicLoader'
 import { LocalOverview } from '../components/LocalOverview'
 import { OverviewTab } from '../features/forensic/tabs/OverviewTab'
 import { ProjectOverview } from '../features/forensic/tabs/ProjectOverview'
@@ -167,7 +168,7 @@ export default function CaseForensicTab({
               {tab === 'overview' ? (
                 <LocalOverview caseName={isAll ? undefined : caseName} />
               ) : !casesLoaded && !isAll ? (
-                <div className="py-16 text-center text-sm text-slate-500">Đang tải dữ liệu vụ án…</div>
+                <div className="flex h-full items-center justify-center"><ForensicLoader label="Đang tải dữ liệu vụ án…" /></div>
               ) : !isAll && !current ? (
                 <div className="rounded-xl border border-slate-200 bg-white p-6 text-center space-y-3 shadow-sm">
                   <div className="text-sm text-slate-700">
