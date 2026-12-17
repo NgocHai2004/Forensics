@@ -35,7 +35,8 @@ const CaseDashboard = lazyWithRetry(() => import('./pages/CaseDashboard'))
 const CaseSubjects = lazyWithRetry(() => import('./pages/CaseSubjects'))
 const CaseDetail = lazyWithRetry(() => import('./pages/CaseDetail'))
 const Devices = lazyWithRetry(() => import('./pages/Devices'))
-const ForensicPage = lazyWithRetry(() => import('./pages/ForensicPage'))
+const CasesListPage = lazyWithRetry(() => import('./pages/CasesListPage'))
+const CaseForensicTab = lazyWithRetry(() => import('./pages/CaseForensicTab'))
 const isViSaved = () => { try { return localStorage.getItem('mf_lang') === 'vi' } catch { return false } }
 const Loading = <div className="h-screen w-screen bg-[#071530] flex items-center justify-center text-white text-sm">{isViSaved() ? 'Đang tải...' : 'Loading...'}</div>
 
@@ -102,21 +103,37 @@ export default function App() {
         }
       />
       <Route
-        path="/forensic"
+        path="/cases"
         element={
           <RequireAuth>
-            <Suspense fallback={Loading}><ForensicPage /></Suspense>
+            <Suspense fallback={Loading}><CasesListPage /></Suspense>
           </RequireAuth>
         }
       />
-      <Route
-        path="/forensic/:tab"
-        element={
-          <RequireAuth>
-            <Suspense fallback={Loading}><ForensicPage /></Suspense>
-          </RequireAuth>
-        }
-      />
+      {(['search', 'faces', 'entities', 'reports', 'assistant'] as const).map((t) => (
+        <Route
+          key={`g-${t}`}
+          path={`/${t}`}
+          element={
+            <RequireAuth>
+              <Suspense fallback={Loading}><CaseForensicTab tab={t} overrideCaseName="__all__" /></Suspense>
+            </RequireAuth>
+          }
+        />
+      ))}
+      {(['overview', 'search', 'faces', 'entities', 'reports', 'assistant'] as const).map((t) => (
+        <Route
+          key={`c-${t}`}
+          path={`/cases/:name/${t}`}
+          element={
+            <RequireAuth>
+              <Suspense fallback={Loading}><CaseForensicTab tab={t} /></Suspense>
+            </RequireAuth>
+          }
+        />
+      ))}
+      <Route path="/forensic" element={<Navigate to="/" replace />} />
+      <Route path="/forensic/:tab" element={<Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
     </NotificationProvider>
