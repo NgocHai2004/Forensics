@@ -24,8 +24,8 @@ export type RailKey =
   | 'reports'
   | 'assistant'
 
-// Thanh icon bên trái (hover vào mới hiện tên), dùng chung cho toàn app
-export function CaseRail({ caseName, active, onSubjects, deviceParam, className }: {
+// Thanh 8 icon cố định bên trái — không bao giờ dịch chuyển kể cả khi vào chi tiết vụ án
+export function CaseRail({ caseName, active, deviceParam, className }: {
   caseName: string
   active?: RailKey
   onSubjects?: () => void
@@ -45,10 +45,10 @@ export function CaseRail({ caseName, active, onSubjects, deviceParam, className 
 
   const items: { key: RailKey; icon: ReactNode; label: string; go: () => void }[] = [
     {
-      key: hasCase ? 'overview' : 'home',
+      key: 'home',
       icon: <LayoutDashboard size={18} />,
-      label: hasCase ? L('Tổng quan vụ án', 'Case Overview') : L('Tổng quan', 'Overview'),
-      go: () => navigate(hasCase ? `/cases/${c}/overview` : '/'),
+      label: L('Tổng quan', 'Overview'),
+      go: () => navigate('/'),
     },
     {
       key: 'cases',
@@ -56,20 +56,6 @@ export function CaseRail({ caseName, active, onSubjects, deviceParam, className 
       label: L('Vụ án', 'Cases'),
       go: () => navigate('/cases'),
     },
-    ...(hasCase ? [
-      {
-        key: 'subjects' as RailKey,
-        icon: <Users size={18} />,
-        label: L('Đối tượng & thiết bị', 'Subjects & devices'),
-        go: onSubjects ?? (() => navigate(`/cases/${c}/subjects`)),
-      },
-      {
-        key: 'evidence' as RailKey,
-        icon: <Files size={18} />,
-        label: L('Chứng cứ', 'Evidence'),
-        go: () => navigate(dq ? `/cases/${c}?${dq}` : `/cases/${c}`),
-      },
-    ] : []),
     {
       key: 'search',
       icon: <Search size={18} />,
@@ -108,10 +94,14 @@ export function CaseRail({ caseName, active, onSubjects, deviceParam, className 
     },
   ]
 
+  // Khi đang ở 1 trong 3 tab chi tiết vụ án (overview/subjects/evidence), highlight mục Vụ án trên rail
+  const activeRail: RailKey | undefined =
+    active === 'overview' || active === 'subjects' || active === 'evidence' ? 'cases' : active
+
   return (
     <nav aria-label={L('Điều hướng', 'Navigation')} className={`shrink-0 flex items-center gap-1 rounded-xl border p-1.5 shadow-sm ${panelCls} ${className}`}>
       {items.map(m => {
-        const isOn = m.key === active || (active === 'overview' && m.key === 'home') || (active === 'home' && m.key === 'overview')
+        const isOn = m.key === activeRail
         return (
           <button
             key={m.key}
@@ -134,7 +124,7 @@ export function CaseRail({ caseName, active, onSubjects, deviceParam, className 
   )
 }
 
-// Khung chung của app: header xanh-trắng + rail icon bên trái
+// Khung chung của app: header xanh-trắng + rail 8 icon cố định + tab ngang khi vào chi tiết vụ án
 export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLabel, children }: {
   caseName: string
   active?: RailKey
@@ -151,11 +141,15 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
   const isAll = caseName === '__all__'
   const hasCase = Boolean(caseName)
   const caseLabel = isAll ? L('Toàn hệ thống', 'All system') : caseName
+  const enc = encodeURIComponent(caseName || '__all__')
+  const dq = deviceParam ? `?device=${encodeURIComponent(deviceParam)}` : ''
 
   useEffect(() => {
     if (!caseName || caseName === '__all__') { setCode(''); return }
     api.subjects(caseName).then(r => setCode(r.case?.code || '')).catch(() => setCode(''))
   }, [caseName])
+
+  const showCaseTabs = hasCase && (active === 'overview' || active === 'subjects' || active === 'evidence')
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
@@ -182,7 +176,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
                   <>
                     <button
                       type="button"
-                      onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}/subjects`)}
+                      onClick={() => navigate(`/cases/${enc}/subjects`)}
                       title={L('Quay lại vụ án', 'Back to case')}
                       className="font-semibold text-sm text-[#0284c7] hover:underline truncate cursor-pointer"
                     >
@@ -194,7 +188,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
                     </span>
                     <button
                       type="button"
-                      onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}/subjects`)}
+                      onClick={() => navigate(`/cases/${enc}/subjects`)}
                       title={L('Quay lại danh sách thiết bị', 'Back to devices')}
                       className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer shrink-0 bg-slate-100 hover:bg-slate-200 text-[#111827]"
                     >
@@ -244,7 +238,45 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
 
       <main className="flex-1 min-h-0 w-full p-3 sm:p-4 flex flex-col lg:flex-row gap-3">
         <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="lg:flex-col" />
-        {children}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2.5">
+          {showCaseTabs && (
+            <div className="shrink-0 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm w-fit">
+              <button
+                type="button"
+                onClick={() => navigate(`/cases/${enc}/overview`)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active === 'overview' ? 'bg-[#0284c7] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <LayoutDashboard size={14} />
+                <span>{L('Tổng quan vụ án', 'Case Overview')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onSubjects ?? (() => navigate(`/cases/${enc}/subjects`))}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active === 'subjects' ? 'bg-[#0284c7] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Users size={14} />
+                <span>{L('Đối tượng & thiết bị', 'Subjects & Devices')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/cases/${enc}${dq}`)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  active === 'evidence' ? 'bg-[#0284c7] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Files size={14} />
+                <span>{L('Chứng cứ', 'Evidence')}</span>
+              </button>
+            </div>
+          )}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+            {children}
+          </div>
+        </div>
       </main>
     </div>
   )
