@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronRight, FileCheck, Files, Folders, Globe,
+  ArrowLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileCheck, Files, Folders, Globe,
   LayoutDashboard, LogOut, MapPin, Network, ScanFace, Search, Sparkles, Users,
 } from 'lucide-react'
 import { api } from '../api'
@@ -33,6 +33,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
   className: string
 }) {
   const navigate = useNavigate()
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('mf_nav_collapsed') === '1' } catch { return false } })
   const { lang, theme } = useI18n()
   const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
   const panelCls = theme === 'dark'
@@ -99,7 +100,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
     active === 'overview' || active === 'subjects' || active === 'evidence' ? 'cases' : active
 
   return (
-    <nav aria-label={L('Điều hướng', 'Navigation')} className={`shrink-0 flex items-center gap-1 rounded-xl border p-1.5 shadow-sm ${panelCls} ${className}`}>
+    <nav aria-label={L('Điều hướng', 'Navigation')} className={`shrink-0 flex items-stretch gap-1 overflow-x-auto rounded-xl border p-1.5 shadow-sm lg:overflow-visible ${panelCls} ${className}`}>
       {items.map(m => {
         const isOn = m.key === activeRail
         return (
@@ -109,17 +110,21 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
             onClick={m.go}
             aria-label={m.label}
             aria-current={isOn ? 'page' : undefined}
-            className={`group/rail relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors cursor-pointer ${
+            className={`group/rail relative flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors cursor-pointer ${collapsed ? 'lg:w-10 lg:justify-center lg:px-0' : 'lg:w-48'} ${
               isOn ? 'bg-[#0284c7] text-white shadow-sm' : 'opacity-75 hover:opacity-100 hover:bg-slate-100 hover:text-[#0284c7]'
             }`}
           >
             {m.icon}
-            <span className="pointer-events-none absolute z-50 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover/rail:opacity-100 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:left-full lg:mt-0 lg:ml-2 lg:translate-x-0 lg:-translate-y-1/2">
+            <span className={`whitespace-nowrap ${collapsed ? 'lg:hidden' : ''}`}>{m.label}</span>
+            <span className={`hidden ${collapsed ? 'lg:block' : ''} pointer-events-none absolute z-50 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover/rail:opacity-100 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:left-full lg:mt-0 lg:ml-2 lg:translate-x-0 lg:-translate-y-1/2`}>
               {m.label}
             </span>
           </button>
         )
       })}
+      <button type="button" onClick={() => { const next = !collapsed; setCollapsed(next); try { localStorage.setItem('mf_nav_collapsed', next ? '1' : '0') } catch {} }} aria-label={collapsed ? L('Mở rộng menu', 'Expand menu') : L('Thu gọn menu', 'Collapse menu')} className="hidden lg:flex h-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">
+        {collapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
+      </button>
     </nav>
   )
 }
@@ -149,7 +154,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
     api.subjects(caseName).then(r => setCode(r.case?.code || '')).catch(() => setCode(''))
   }, [caseName])
 
-  const showCaseTabs = false
+  const showCaseTabs = hasCase && !isAll
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
@@ -240,7 +245,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
         <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="lg:flex-col" />
         <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2.5">
           {showCaseTabs && (
-            <div className="shrink-0 flex items-center gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm w-fit">
+            <div className="shrink-0 flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm max-w-full w-fit">
               <button
                 type="button"
                 onClick={() => navigate(`/cases/${enc}/overview`)}

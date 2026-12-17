@@ -837,7 +837,7 @@ export default function CaseSubjects() {
             </div>
           )}
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3">
+          <div className="device-grid-container flex-1 min-h-0 overflow-y-auto p-3">
             {loading ? (
               <div className="h-full flex items-center justify-center text-sm opacity-60">{L('Đang tải...', 'Loading...')}</div>
             ) : visibleDevices.length === 0 && plugged.length === 0 ? (
@@ -846,7 +846,7 @@ export default function CaseSubjects() {
                 <div className="text-sm font-medium">{L('Chưa có thiết bị nào', 'No devices found')}</div>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2.5">
+              <div className="device-grid grid gap-2.5">
                 {plugged.map(({ u, name: devName }) => {
                   const acq = states[devName]
                   const ready = !!(u.ios || u.adb === 'device' || (u.type === 'hdd' && u.size))
