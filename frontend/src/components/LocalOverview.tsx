@@ -452,7 +452,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
                     return (
                       <tr
                         key={c.name}
-                        onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/overview`)}
+                        onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}`)}
                         className="hover:bg-sky-50/60 cursor-pointer"
                       >
                         <td className="py-2 pr-2 max-w-[150px]">

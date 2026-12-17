@@ -252,7 +252,7 @@ export default function CasesListPage() {
                   return (
                     <tr
                       key={c.name}
-                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/overview`)}
+                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}`)}
                       className="cursor-pointer transition-colors hover:bg-sky-50/70"
                     >
                       <td className="py-3 px-3 whitespace-nowrap">

@@ -15,6 +15,7 @@ import {
   Play,
   Download,
   FileText,
+  FolderOpen,
   Film,
   Headphones,
   Link2,
@@ -189,6 +190,9 @@ export default function CaseDetail() {
 
   // Dữ liệu vụ án
   const [devs, setDevs] = useState<{ items: Device[]; unassigned: number } | null>(() => api.peekDevices(name) ?? null)
+  const [subjects, setSubjects] = useState<{ id: number; name: string; role?: string | null }[]>(() => api.peekSubjects(name)?.subjects ?? [])
+  const [treeQ, setTreeQ] = useState('')
+  const [treeClosed, setTreeClosed] = useState<Record<string, boolean>>({})
   const activeDevice = useMemo(() => {
     if (!rawDeviceParam) return ''
     if (/^\d+$/.test(rawDeviceParam)) return devs?.items.find((d) => String(d.id) === rawDeviceParam)?.name ?? ''
@@ -377,8 +381,9 @@ export default function CaseDetail() {
   const loadData = async () => {
     try {
       if (files.length === 0) setLoading(true)
-      const d = await api.devices(name)
+      const [d, subRes] = await Promise.all([api.devices(name), api.subjects(name).catch(() => null)])
       setDevs(d)
+      if (subRes?.subjects) setSubjects(subRes.subjects)
       const devName = rawDeviceParam
         ? (/^\d+$/.test(rawDeviceParam) ? (d.items.find((x) => String(x.id) === rawDeviceParam)?.name ?? '') : rawDeviceParam)
         : ''
@@ -1623,22 +1628,112 @@ export default function CaseDetail() {
         {/* =====================================================================
             CỘT 1 (TRÁI): ARTIFACTS CATEGORIES TREE
             ===================================================================== */}
-        <aside className="w-48 lg:w-52 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
-          {/* Header Cột trái */}
-          <button
-            type="button"
-            title={L('Xem tất cả chứng cứ', 'Show all evidence')}
-            onClick={() => { setSelectedCategory('all'); setSelectedSubCategory('all'); setSrc('') }}
-            className="h-9 w-full px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-[#111827] hover:bg-slate-100 cursor-pointer"
-          >
-            <span className="flex items-center gap-1.5">
-              <Layers size={14} className="text-[#0284c7]" />
-              <span>{L('Danh mục', 'Categories')}</span>
-            </span>
-            <span className="text-xs px-1.5 py-0.2 rounded bg-slate-200 text-slate-700 font-medium">
-              {shownTotal}
-            </span>
-          </button>
+        <aside className="w-60 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
+          {/* Tìm nút trong cây & nút quản lý thu thập */}
+          <div className="p-2 border-b border-slate-200 bg-slate-50 space-y-1.5">
+            <div className="relative">
+              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={treeQ}
+                onChange={(e) => setTreeQ(e.target.value)}
+                placeholder={L('Tìm nút trong cây…', 'Search tree…')}
+                className="h-7 w-full rounded-md border border-slate-300 bg-white pl-7 pr-2 text-xs text-slate-800 outline-none focus:border-[#0284c7]"
+              />
+            </div>
+            <div className="flex items-center justify-between gap-1 text-[11px]">
+              <button
+                type="button"
+                onClick={() => { navigate(`/cases/${encodeURIComponent(name)}`); setSelectedCategory('all'); setSelectedSubCategory('all'); setSrc('') }}
+                className="inline-flex items-center gap-1 font-semibold text-[#0284c7] hover:underline truncate cursor-pointer"
+                title={name}
+              >
+                <FolderOpen size={13} className="shrink-0" />
+                <span className="truncate">{name} ({shownTotal.toLocaleString('vi')})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(`/cases/${encodeURIComponent(name)}/subjects`)}
+                className="shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:border-[#0284c7] hover:text-[#0284c7] cursor-pointer"
+              >
+                {L('+ Thu thập', '+ Acquire')}
+              </button>
+            </div>
+          </div>
+
+          {/* Cây phân cấp: Hồ sơ -> Đối tượng -> Thiết bị */}
+          {(() => {
+            const devList = devs && 'items' in devs ? devs.items : []
+            const needle = treeQ.trim().toLowerCase()
+            const toggleNode = (k: string) => setTreeClosed(prev => ({ ...prev, [k]: !prev[k] }))
+            const pickDevice = (dName: string, cat = 'devinfo') => {
+              setSrc('')
+              setSelectedCategory(cat)
+              setSelectedSubCategory('all')
+              navigate(`/cases/${encodeURIComponent(name)}?device=${encodeURIComponent(dName)}`)
+            }
+            const unassignedDevs = devList.filter(d => !(d as any).subject_id)
+            const renderDevNode = (d: Device) => {
+              const dLabel = (d as any).label || d.name
+              if (needle && !dLabel.toLowerCase().includes(needle) && !d.name.toLowerCase().includes(needle)) return null
+              const isOn = activeDevice === d.name
+              return (
+                <button
+                  key={d.name}
+                  type="button"
+                  onClick={() => pickDevice(d.name, 'devinfo')}
+                  className={`flex h-7 w-full items-center gap-1.5 rounded-md pl-6 pr-2 text-left text-xs transition-colors cursor-pointer ${
+                    isOn ? 'bg-sky-50 text-[#0284c7] font-semibold' : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Smartphone size={13} className="shrink-0 text-[#0284c7]" />
+                  <span className="truncate flex-1">{dLabel}</span>
+                  <span className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0">{(d.count ?? 0).toLocaleString('vi')}</span>
+                </button>
+              )
+            }
+            return (
+              <div className="border-b border-slate-200 px-1.5 py-1.5 space-y-0.5 max-h-56 overflow-y-auto text-xs">
+                {subjects.map(s => {
+                  const sDevs = devList.filter(d => (d as any).subject_id === s.id)
+                  const sMatch = !needle || s.name.toLowerCase().includes(needle) || sDevs.some(d => ((d as any).label || d.name).toLowerCase().includes(needle))
+                  if (!sMatch) return null
+                  const sKey = `sub:${s.id}`
+                  const isOpen = !treeClosed[sKey]
+                  return (
+                    <div key={sKey}>
+                      <button
+                        type="button"
+                        onClick={() => toggleNode(sKey)}
+                        className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <ChevronRight size={12} className={`shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+                        <User size={13} className="shrink-0 text-amber-600" />
+                        <span className="truncate flex-1">{s.name}</span>
+                        <span className="font-mono text-[10px] text-slate-400">{sDevs.length}</span>
+                      </button>
+                      {isOpen && sDevs.map(renderDevNode)}
+                    </div>
+                  )
+                })}
+                {unassignedDevs.length > 0 && (
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => toggleNode('sub:unassigned')}
+                      className="flex h-7 w-full items-center gap-1.5 rounded-md px-1.5 text-left font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <ChevronRight size={12} className={`shrink-0 text-slate-400 transition-transform ${!treeClosed['sub:unassigned'] ? 'rotate-90' : ''}`} />
+                      <HardDrive size={13} className="shrink-0 text-slate-400" />
+                      <span className="truncate flex-1">{L('Thiết bị độc lập', 'Devices')}</span>
+                      <span className="font-mono text-[10px] text-slate-400">{unassignedDevs.length}</span>
+                    </button>
+                    {!treeClosed['sub:unassigned'] && unassignedDevs.map(renderDevNode)}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
 
           {/* Danh sách các cây danh mục */}
           <div className="flex-1 overflow-y-auto p-1.5 space-y-1 text-xs">

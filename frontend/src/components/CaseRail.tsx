@@ -149,7 +149,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
     api.subjects(caseName).then(r => setCode(r.case?.code || '')).catch(() => setCode(''))
   }, [caseName])
 
-  const showCaseTabs = hasCase && (active === 'overview' || active === 'subjects' || active === 'evidence')
+  const showCaseTabs = false
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>

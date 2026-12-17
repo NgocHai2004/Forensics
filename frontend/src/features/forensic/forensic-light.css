@@ -124,3 +124,55 @@
   background: #ffffff !important;
   border-left: 1px solid #e2e8f0 !important;
 }
+
+/* Search image/video tiles: smaller size + light gray background instead of dark #0b0b10 */
+.veronica-os.mf-light .cview.fx .fx-mgal-grid {
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)) !important;
+  gap: 6px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-sx-grid {
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)) !important;
+  gap: 8px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-mgal-tile {
+  background: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-mgal-ph {
+  color: #475569 !important;
+  background: #f1f5f9 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-mgal-day {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+.veronica-os.mf-light .cview.fx .fx-sx-tile,
+.veronica-os.mf-light .cview.fx .fx-sx-hit,
+.veronica-os.mf-light .cview.fx .fx-sx-kind,
+.veronica-os.mf-light .cview.fx .fx-sx-pill,
+.veronica-os.mf-light .cview.fx .fx-sx-falb-tabs button {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+.veronica-os.mf-light .cview.fx .fx-sx-kind.is-on,
+.veronica-os.mf-light .cview.fx .fx-sx-falb-tabs button.is-on {
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  color: #0369a1 !important;
+}
+
+/* Search section headers (Hình ảnh, Video, Tài liệu...): compact height + light gray-white background */
+.veronica-os.mf-light .cview.fx .fx-panel--flush.fx-ba-sec > .fx-panel-head {
+  top: 0 !important;
+  min-height: 38px !important;
+  padding: 6px 14px !important;
+  background: #f1f5f9 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-ba-sec > .fx-panel-head .fx-h3 {
+  font-size: 13.5px !important;
+  color: #0f172a !important;
+  gap: 8px !important;
+}
