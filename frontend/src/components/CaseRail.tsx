@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronRight, FileCheck, Files, Fingerprint, Folders, Globe,
+  ArrowLeft, ChevronRight, FileCheck, Files, Folders, Globe,
   LayoutDashboard, LogOut, MapPin, Network, ScanFace, Search, Sparkles, Users,
 } from 'lucide-react'
 import { api } from '../api'
@@ -81,12 +81,6 @@ export function CaseRail({ caseName, active, onSubjects, deviceParam, className 
       icon: <ScanFace size={18} />,
       label: L('Khuôn mặt', 'Faces'),
       go: () => navigate(hasCase ? `/cases/${c}/faces` : '/faces'),
-    },
-    {
-      key: 'entities',
-      icon: <Fingerprint size={18} />,
-      label: L('Thực thể', 'Entities'),
-      go: () => navigate(hasCase ? `/cases/${c}/entities` : '/entities'),
     },
     {
       key: 'map',

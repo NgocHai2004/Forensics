@@ -9,6 +9,7 @@ import type { Device, DeviceAcqState, Subject, SubjectRole, SyncState } from '..
 import { SyncRing } from '../components/SyncRing'
 import { trAcqMsg, trDeviceName, useI18n } from '../i18n'
 import { CaseShell } from '../components/CaseRail'
+import { BrandArt } from '../features/forensic/brandArt'
 import { AppCountGrid } from '../components/AppCountGrid'
 import { useNotify } from '../notify'
 
@@ -395,7 +396,15 @@ export default function CaseSubjects() {
               <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
             </div>
 
-            <div className="flex items-center justify-between gap-1 min-w-0">
+            <div className="flex items-center justify-between gap-1.5 min-w-0">
+              <div className="shrink-0 flex items-center justify-center rounded-md bg-white/80 border border-slate-200/70 p-0.5">
+                <BrandArt
+                  kind={/iphone|ipad|ios/i.test(String(inf.os || d.name)) ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'}
+                  text={[(inf as any).brand, (inf as any).manufacturer, inf.name, inf.model, d.name].filter(Boolean).join(' ')}
+                  size={26}
+                  light={!isDark}
+                />
+              </div>
               <div className="min-w-0 flex-1">
                 {devRename?.oldName === d.name ? (
                   <input
@@ -859,7 +868,17 @@ export default function CaseSubjects() {
                           <div className="mx-auto flex h-2 w-12 shrink-0 items-center justify-center gap-1 rounded-full bg-slate-900">
                             <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
                           </div>
-                          <div className="text-[11px] font-bold truncate" title={devName}>{devName}</div>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <div className="shrink-0 flex items-center justify-center rounded-md bg-white/80 border border-slate-200/70 p-0.5">
+                              <BrandArt
+                                kind={u.ios ? 'ios' : u.type === 'hdd' ? 'disk' : 'android'}
+                                text={[devName, u.serial].filter(Boolean).join(' ')}
+                                size={24}
+                                light={!isDark}
+                              />
+                            </div>
+                            <div className="text-[11px] font-bold truncate min-w-0 flex-1" title={devName}>{devName}</div>
+                          </div>
                           <div className="flex items-center justify-between gap-1 text-[10px] opacity-85 tabular-nums whitespace-nowrap">
                             <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">
                               <Usb size={9} aria-hidden="true" />

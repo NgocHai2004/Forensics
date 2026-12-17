@@ -29,6 +29,7 @@ import {
   Network,
   PhoneCall,
   QrCode,
+  ShieldCheck,
   Smartphone,
   Tag,
   Upload,
@@ -1784,11 +1785,39 @@ export default function CaseDetail() {
                 k === 'archive' ? <Archive {...ic} /> :
                 <Layers {...ic} />
               const head = (t: string) => <div className="px-2 pb-1 pt-4 text-xs font-medium text-slate-500 first:pt-2">{t}</div>
+              const devItems = (devs && 'items' in devs ? devs.items : [])
+              const visibleDevs = devItems.filter((d) => !activeDevice || d.name === activeDevice)
+              const recByKey = Object.fromEntries(records.map((r) => [r.key, r]))
+              const storeByKey = Object.fromEntries(stores.map((s) => [s.key, s]))
+              const trCnt = artifacts.filter((a) => {
+                if (activeDevice && a.raw?.device !== activeDevice) return false
+                const p = (a.raw?.path || '').toLowerCase()
+                const tg = a.raw?.tags
+                const hasTr = Array.isArray(tg) ? (tg as string[]).includes('trashed') : typeof tg === 'string' && tg.includes('trashed')
+                return hasTr || /(\/\.trashed-|\/\.trash|\/\.thumbnails\/)/.test(p)
+              }).length
+              const renderStore = (k: StoreKey, customLabel?: string) => {
+                const st = storeByKey[k]
+                if (!st) return null
+                const fullLabel = customLabel || (isVi ? st.label : st.en)
+                const label = st.key === 'document' && !customLabel ? L('Tài liệu', 'Documents') : fullLabel
+                return row(st.key, storeIcon(st.key), label, storeStats.by[st.key]?.n ?? 0, selectedCategory === `store:${st.key}` && selectedSubCategory !== '__trashed__' && !src,
+                  () => { setSrc(''); setSelectedCategory(`store:${st.key}`); setSelectedSubCategory('all') })
+              }
               return (
                 <div className="flex flex-col gap-0.5" style={sideDone.st && sideDone.loc && !!devs && !loading ? undefined : { visibility: 'hidden' }}>
-                  {records.length > 0 && head(L('Bản ghi trích xuất', 'Extracted records'))}
-                  {records.map((it) => row(it.key, it.icon, it.label, it.cnt, selectedCategory === it.key && !src, it.go))}
-                  {/* ứng dụng trên thẻ thiết bị; loại đã có dòng riêng (ảnh, video, cuộc gọi, bản đồ…) không lặp lại */}
+                  {head(L('01. Thông tin thiết bị', '01. Device Information'))}
+                  {row('devinfo', <Smartphone {...ic} />, L('Thông tin thiết bị', 'Device Info'), visibleDevs.length, selectedCategory === 'devinfo' && !src, () => { setSrc(''); setSelectedCategory('devinfo'); setSelectedSubCategory('all') })}
+
+                  {(recByKey.contact || storeByKey.appdata) && head(L('02. Dữ liệu người dùng', '02. User Data'))}
+                  {recByKey.contact && row('contact', recByKey.contact.icon, recByKey.contact.label, recByKey.contact.cnt, selectedCategory === 'contact' && !src, recByKey.contact.go)}
+                  {renderStore('appdata')}
+
+                  {(recByKey.chat || recByKey.call) && head(L('03. Liên lạc', '03. Communication'))}
+                  {recByKey.chat && row('chat', recByKey.chat.icon, recByKey.chat.label, recByKey.chat.cnt, selectedCategory === 'chat' && !src, recByKey.chat.go)}
+                  {recByKey.call && row('call', recByKey.call.icon, recByKey.call.label, recByKey.call.cnt, selectedCategory === 'call' && !src, recByKey.call.go)}
+
+                  {head(L('04. Ứng dụng & mạng xã hội', '04. Applications & OTT'))}
                   <AppCountGrid
                     tiles
                     hide={['photo', 'video', 'audio', 'doc', 'archive', 'call', 'map', 'sms']}
@@ -1797,23 +1826,25 @@ export default function CaseDetail() {
                     picked={selectedCategory.startsWith('app:') ? selectedCategory.slice(4) : ''}
                     onPick={(k, label) => { setSrc(''); setAppLabel(label); setSelectedCategory(`app:${k}`); setSelectedSubCategory('all') }}
                   />
-                  {stores.length > 0 && head(L('Loại tệp', 'File types'))}
-                  {stores.map((st) => {
-                    const fullLabel = isVi ? st.label : st.en
-                    const label = st.key === 'document' ? L('Tài liệu', 'Documents') : fullLabel
-                    return row(st.key, storeIcon(st.key), label, storeStats.by[st.key]?.n ?? 0, selectedCategory === `store:${st.key}` && selectedSubCategory !== '__trashed__' && !src,
-                      () => { setSrc(''); setSelectedCategory(`store:${st.key}`); setSelectedSubCategory('all') })
-                  })}
-                  {(() => {
-                    const trCnt = artifacts.filter((a) => {
-                      if (activeDevice && a.raw?.device !== activeDevice) return false
-                      const p = (a.raw?.path || '').toLowerCase()
-                      const tg = a.raw?.tags
-                      const hasTr = Array.isArray(tg) ? (tg as string[]).includes('trashed') : typeof tg === 'string' && tg.includes('trashed')
-                      return hasTr || /(\/\.trashed-|\/\.trash|\/\.thumbnails\/)/.test(p)
-                    }).length
-                    return trCnt > 0 ? row('trashed', <Trash2 {...ic} />, L('Đã xóa gần đây', 'Recently deleted'), trCnt, selectedSubCategory === '__trashed__', () => { setSrc(''); setSelectedCategory('all'); setSelectedSubCategory('__trashed__') }) : null
-                  })()}
+                  {renderStore('apk')}
+
+                  {(storeByKey.image || storeByKey.video || storeByKey.audio) && head(L('05. Hình ảnh, video, âm thanh', '05. Media'))}
+                  {renderStore('image')}
+                  {renderStore('video')}
+                  {renderStore('audio')}
+
+                  {recByKey.map && head(L('06. Dữ liệu vị trí', '06. Location'))}
+                  {recByKey.map && row('map', recByKey.map.icon, recByKey.map.label, recByKey.map.cnt, selectedCategory === 'map' && !src, recByKey.map.go)}
+
+                  {(storeByKey.document || storeByKey.archive || storeByKey.system || storeByKey.other) && head(L('07. Hệ thống & tệp tin', '07. System & Files'))}
+                  {renderStore('document')}
+                  {renderStore('archive')}
+                  {renderStore('system')}
+                  {renderStore('other')}
+
+                  {head(L('08. Bảo mật & chứng cứ', '08. Security & Evidence'))}
+                  {row('all-ev', <ShieldCheck {...ic} />, L('Toàn bộ chứng cứ', 'All Evidence'), shownTotal, selectedCategory === 'all' && selectedSubCategory !== '__trashed__' && !src, () => { setSrc(''); setSelectedCategory('all'); setSelectedSubCategory('all') })}
+                  {trCnt > 0 && row('trashed', <Trash2 {...ic} />, L('Đã xóa gần đây', 'Recently deleted'), trCnt, selectedSubCategory === '__trashed__', () => { setSrc(''); setSelectedCategory('all'); setSelectedSubCategory('__trashed__') })}
                 </div>
               )
             })()}
@@ -1954,6 +1985,63 @@ export default function CaseDetail() {
           <div className="flex-1 overflow-auto">
             {(srvMode ? (!srv && srvBusy) : loading) ? (
               <div className="p-12 text-center text-xs text-slate-400">{t('Loading case data...')}</div>
+            ) : selectedCategory === 'devinfo' ? (
+              <div className="p-4 sm:p-6 space-y-4 bg-white min-h-full">
+                {(devs && 'items' in devs ? devs.items : []).filter((d) => !activeDevice || d.name === activeDevice).length === 0 ? (
+                  <div className="p-12 text-center text-xs text-slate-400">{L('Chưa có thiết bị nào', 'No devices')}</div>
+                ) : (
+                  (devs && 'items' in devs ? devs.items : []).filter((d) => !activeDevice || d.name === activeDevice).map((d) => {
+                    const info = (d.info || {}) as Record<string, any>
+                    const rows: [string, string][] = [
+                      [L('Tên thiết bị', 'Device Name'), info.name || (d as any).label || d.name],
+                      [L('Hãng sản xuất', 'Brand'), info.brand || info.manufacturer || '—'],
+                      ['Model', info.model || '—'],
+                      [L('Hệ điều hành', 'OS'), info.os || '—'],
+                      ['SDK / API', info.sdk ? String(info.sdk) : '—'],
+                      [L('Bản vá bảo mật', 'Security Patch'), info.patch || '—'],
+                      ['Build ID', info.build || '—'],
+                      ['Serial', info.serial || '—'],
+                      ['IMEI', info.imei || '—'],
+                      [L('Số điện thoại', 'Phone'), info.phone || '—'],
+                      [L('Nhà mạng / SIM', 'Carrier'), info.sim || '—'],
+                      [L('Kiến trúc CPU', 'CPU ABI'), info.cpu_abi || '—'],
+                      ['Board / Hardware', [info.board, info.hardware].filter(Boolean).join(' / ') || '—'],
+                      [L('Mã hóa (Crypto)', 'Encryption'), info.crypto || '—'],
+                      [L('Ngôn ngữ / Múi giờ', 'Locale / Timezone'), [info.locale, info.timezone].filter(Boolean).join(' · ') || '—'],
+                      ['Wi-Fi MAC', info.wifi_mac || '—'],
+                      ['Bluetooth MAC', info.bt_mac || '—'],
+                      ['Baseband', info.baseband || '—'],
+                      ['UDID / ICCID', [info.udid, info.iccid].filter(Boolean).join(' / ') || '—'],
+                      [L('Dung lượng lưu trữ', 'Storage'), info.storage_total ? `${fmtSize(info.storage_free || 0)} ${L('trống', 'free')} / ${fmtSize(info.storage_total)}` : fmtSize(d.size || 0)],
+                      [L('Tổng tệp đã trích xuất', 'Extracted Files'), (d.count ?? 0).toLocaleString('vi')],
+                    ]
+                    return (
+                      <div key={d.name} className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <Smartphone size={18} className="text-[#0284c7] shrink-0" />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-base text-slate-900 truncate">{info.name || (d as any).label || d.name}</div>
+                              <div className="text-xs text-slate-500">{d.name} · {DEVICE_LABELS[d.type] || d.type}</div>
+                            </div>
+                          </div>
+                          <span className="rounded-full bg-sky-500/10 text-[#0284c7] px-2.5 py-0.5 text-xs font-mono font-semibold">
+                            {(d.count ?? 0).toLocaleString('vi')} {L('tệp', 'files')} · {fmtSize(d.size || 0)}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 divide-y md:divide-y-0 md:gap-px bg-slate-100">
+                          {rows.map(([k, v]) => (
+                            <div key={k} className="bg-white px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+                              <span className="text-slate-500 shrink-0">{k}</span>
+                              <span className="font-mono text-slate-900 font-medium text-right truncate" title={v}>{v}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
             ) : selectedCategory.startsWith('app:') ? (
               <AppFileList key={`${selectedCategory}|${activeDevice}`} collection={name ?? ''} device={activeDevice} app={selectedCategory.slice(4)} label={appLabel} lang={lang} selectedId={appFile?.id ?? null} onSelect={setAppFile} />
             ) : selectedCategory === 'map' ? (

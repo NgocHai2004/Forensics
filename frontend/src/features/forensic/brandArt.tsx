@@ -58,14 +58,14 @@ function inkFor(hex: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.12 ? "#e7eef8" : `#${hex}`;
 }
 
-export function BrandArt({ kind, text, size = 56 }: { kind: DevKind; text: string; size?: number }) {
+export function BrandArt({ kind, text, size = 56, light = false }: { kind: DevKind; text: string; size?: number; light?: boolean }) {
   const brand = brandOf(text);
   if (!brand) return <DeviceArt kind={kind} size={size} />;
   const badge = Math.max(14, Math.round(size * 0.34));
   return (
     <span className="fx-brand" style={{ width: size, height: size, ["--dv" as string]: DEV_COLOR[kind] }} title={brand.name}>
       {brand.icon ? (
-        <svg viewBox="0 0 24 24" width={Math.round(size * 0.72)} height={Math.round(size * 0.72)} fill={inkFor(brand.icon.hex)} aria-hidden>
+        <svg viewBox="0 0 24 24" width={Math.round(size * 0.72)} height={Math.round(size * 0.72)} fill={light && inkFor(brand.icon.hex) === '#e7eef8' ? '#0f172a' : inkFor(brand.icon.hex)} aria-hidden>
           <path d={brand.icon.path} />
         </svg>
       ) : (

@@ -118,12 +118,25 @@ def _android_info(aqf: str, _mtime: float) -> dict:
     model = p.get("ro.product.model", "")
     info = {
         "name": p.get("ro.product.marketname") or market_name(model) or f"{p.get('ro.product.brand', '')} {model}".strip() or None,
+        "brand": p.get("ro.product.brand") or p.get("ro.product.manufacturer") or None,
+        "manufacturer": p.get("ro.product.manufacturer") or None,
         "model": model or None,
         "os": f"Android {p['ro.build.version.release']}" if p.get("ro.build.version.release") else None,
+        "sdk": p.get("ro.build.version.sdk") or None,
         "patch": p.get("ro.build.version.security_patch") or None,
         "build": p.get("ro.build.display.id") or None,
-        "serial": p.get("ro.serialno") or None,
+        "serial": p.get("ro.serialno") or p.get("ro.boot.serialno") or None,
+        "imei": p.get("persist.radio.imei") or p.get("ro.ril.oem.imei") or None,
         "sim": p.get("gsm.sim.operator.alpha") or p.get("gsm.operator.alpha") or None,
+        "cpu_abi": p.get("ro.product.cpu.abilist") or p.get("ro.product.cpu.abi") or None,
+        "board": p.get("ro.product.board") or None,
+        "hardware": p.get("ro.hardware") or None,
+        "crypto": p.get("ro.crypto.type") or p.get("ro.crypto.state") or None,
+        "timezone": p.get("persist.sys.timezone") or None,
+        "locale": p.get("persist.sys.locale") or p.get("ro.product.locale") or None,
+        "baseband": p.get("gsm.version.baseband") or None,
+        "wifi_mac": p.get("ro.boot.wifimacaddr") or None,
+        "root_state": p.get("ro.boot.verifiedbootstate") or None,
     }
     ds = Path(aqf) / "dumpsys.txt"
     if ds.exists():
@@ -141,11 +154,21 @@ def _ios_info(path: str, _mtime: float) -> dict:
     pt = d.get("ProductType", "")
     return {
         "name": IPHONE_PT.get(pt) or IPAD_PT.get(pt) or d.get("DeviceName") or pt or None,
+        "brand": "Apple",
         "model": d.get("ModelNumber") or pt or None,
+        "product_type": pt or None,
         "os": f"iOS {d['ProductVersion']}" if d.get("ProductVersion") else None,
+        "build": d.get("BuildVersion") or None,
         "serial": d.get("SerialNumber") or None,
+        "udid": d.get("UniqueDeviceID") or None,
         "imei": d.get("InternationalMobileEquipmentIdentity") or None,
+        "iccid": d.get("IntegratedCircuitCardIdentity") or None,
         "phone": d.get("PhoneNumber") or None,
+        "cpu_abi": d.get("CPUArchitecture") or None,
+        "hardware": d.get("HardwareModel") or None,
+        "wifi_mac": d.get("WiFiAddress") or None,
+        "bt_mac": d.get("BluetoothAddress") or None,
+        "timezone": d.get("TimeZone") or None,
     }
 
 
