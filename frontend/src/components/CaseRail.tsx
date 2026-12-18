@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileCheck, Folders, Globe,
-  LayoutDashboard, LogOut, MapPin, Network, ScanFace, Search, Sparkles, Users,
+  LayoutDashboard, LogOut, MapPin, Network, Search, Sparkles,
 } from 'lucide-react'
 import { api } from '../api'
 import { getUser, logout } from '../auth'
@@ -64,12 +64,6 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
       go: () => navigate(hasCase ? `/cases/${c}/search` : '/search'),
     },
     {
-      key: 'faces',
-      icon: <ScanFace size={18} />,
-      label: L('Khuôn mặt', 'Faces'),
-      go: () => navigate(hasCase ? `/cases/${c}/faces` : '/faces'),
-    },
-    {
       key: 'map',
       icon: <MapPin size={18} />,
       label: L('Bản đồ GPS', 'GPS Map'),
@@ -111,7 +105,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
             aria-label={m.label}
             aria-current={isOn ? 'page' : undefined}
             className={`group/rail relative flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors cursor-pointer ${collapsed ? 'lg:w-10 lg:justify-center lg:px-0' : 'lg:w-48'} ${
-              isOn ? 'bg-[#0284c7] text-white shadow-sm' : 'opacity-75 hover:opacity-100 hover:bg-slate-100 hover:text-[#0284c7]'
+              isOn ? 'bg-gradient-to-r from-[#071530] to-[#0b2554] text-white shadow-sm' : 'opacity-75 hover:opacity-100 hover:bg-slate-100 hover:text-[#0284c7]'
             }`}
           >
             {m.icon}
@@ -153,7 +147,6 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
     api.subjects(caseName).then(r => setCode(r.case?.code || '')).catch(() => setCode(''))
   }, [caseName])
 
-  const showCaseTabs = hasCase && !isAll
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
@@ -243,30 +236,6 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
       <main className="flex-1 min-h-0 w-full p-3 sm:p-4 flex flex-col lg:flex-row gap-3">
         <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="lg:flex-col" />
         <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2.5">
-          {showCaseTabs && (
-            <div className="shrink-0 flex items-center gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm max-w-full w-fit">
-              <button
-                type="button"
-                onClick={() => navigate(`/cases/${enc}/overview`)}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  active === 'overview' ? 'bg-[#0284c7] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <LayoutDashboard size={14} />
-                <span>{L('Tổng quan vụ án', 'Case Overview')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={onSubjects ?? (() => navigate(`/cases/${enc}/subjects`))}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                  active === 'subjects' ? 'bg-[#0284c7] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
-              >
-                <Users size={14} />
-                <span>{L('Đối tượng & thiết bị', 'Subjects & Devices')}</span>
-              </button>
-            </div>
-          )}
           <div className="flex-1 min-w-0 min-h-0 flex flex-col">
             {children}
           </div>

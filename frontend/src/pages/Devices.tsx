@@ -968,21 +968,21 @@ export default function Devices() {
         <div className={railView ? 'flex flex-1 min-h-0 min-w-0' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-[1px] p-1.5'}>
           <style>{`@keyframes mfCrossPulse { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239,68,68,0.85), 0 0 14px #ef4444; } 50% { transform: scale(1.14); box-shadow: 0 0 0 10px rgba(239,68,68,0), 0 0 22px #ef4444; } }`}</style>
           <div className={`${railView ? 'h-full w-full' : 'h-[95vh] w-[97vw]'} flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-800 shadow-2xl`}>
-            <div className="flex flex-wrap items-center gap-3 border-b border-[rgb(56_189_248/0.22)] bg-[rgb(4_13_33/0.94)] min-h-9 px-3 py-1 text-xs text-[#eaf4ff]" style={{ fontFamily: "'Source Sans 3', ui-sans-serif, system-ui, sans-serif" }}>
+            <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50 min-h-9 px-3 py-1 text-xs text-slate-700" style={{ fontFamily: "'Source Sans 3', ui-sans-serif, system-ui, sans-serif" }}>
               <div className="flex items-baseline gap-3 whitespace-nowrap">
                 <b className="font-semibold">{L('Bản đồ GPS', 'GPS Map')}</b>
-                <span className="text-[#8eb4db] first-letter:uppercase">{mapNow.toLocaleDateString(lang === 'en' ? 'en-US' : 'vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
-                <span className="border-l border-[rgb(56_189_248/0.32)] pl-3 font-bold text-[#0ea5e9]">{mapNow.toLocaleTimeString(lang === 'en' ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
+                <span className="text-slate-500 first-letter:uppercase">{mapNow.toLocaleDateString(lang === 'en' ? 'en-US' : 'vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
+                <span className="border-l border-slate-200 pl-3 font-bold text-slate-700">{mapNow.toLocaleTimeString(lang === 'en' ? 'en-US' : 'vi-VN', { hour: '2-digit', minute: '2-digit' })}</span>
               </div>
-              <div className="flex flex-1 items-center justify-center gap-3.5 whitespace-nowrap text-[11px] text-[#8eb4db]">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-px font-semibold text-emerald-400">
+              <div className="flex flex-1 items-center justify-center gap-3.5 whitespace-nowrap text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-px font-semibold text-emerald-700">
                   <i className={`h-1.5 w-1.5 rounded-full ${mapLoading ? 'bg-amber-500' : 'bg-emerald-500'}`} />
                   {mapLoading ? L('Đang tải', 'Loading') : L('Sẵn sàng', 'Ready')}
                 </span>
-                <span><b className="text-xs text-[#0ea5e9]">{mapPoints.length.toLocaleString()}</b> {L('Điểm tọa độ', 'Points')}</span>
-                <span><b className="text-xs text-[#0ea5e9]">{mapDevices.length}</b> {L('Thiết bị', 'Devices')}</span>
-                <span><b className="text-xs text-[#0ea5e9]">{mapCross.length}</b> {L('Giao nhau', 'Cross-Links')}</span>
-                <span><b className="text-xs text-[#0ea5e9]">{mapLoc1Options.length}</b> {L('Tỉnh / Thành', 'Provinces')}</span>
+                <span><b className="text-xs text-slate-700">{mapPoints.length.toLocaleString()}</b> {L('Điểm tọa độ', 'Points')}</span>
+                <span><b className="text-xs text-slate-700">{mapDevices.length}</b> {L('Thiết bị', 'Devices')}</span>
+                <span><b className="text-xs text-slate-700">{mapCross.length}</b> {L('Giao nhau', 'Cross-Links')}</span>
+                <span><b className="text-xs text-slate-700">{mapLoc1Options.length}</b> {L('Tỉnh / Thành', 'Provinces')}</span>
               </div>
               <div className="ml-auto flex flex-wrap items-center gap-1.5 text-xs">
                 {/* Lọc địa điểm 2 cấp dạng select: Tỉnh / Thành phố -> Quận / Huyện */}

@@ -210,7 +210,7 @@ export default function CaseDetail() {
   }, [devs, activeDevice])
   const [appLabel, setAppLabel] = useState('')
   const _initSig = devs ? devs.items.map((x) => `${x.name}:${x.count}:${x.size ?? 0}`).join('|') : ''
-  const _initFiles = _initSig ? api.peekFiles(name, 2000, activeDevice || undefined, _initSig) : undefined
+  const _initFiles = _initSig && (!rawDeviceParam || activeDevice) ? api.peekFiles(name, 2000, activeDevice || undefined, _initSig) : undefined
   const [files, setFiles] = useState<FileItem[]>(() => _initFiles?.items ?? [])
   const [fileTotal, setFileTotal] = useState(() => _initFiles?.total ?? 0)
   const [loading, setLoading] = useState(() => !_initFiles)
@@ -388,6 +388,13 @@ export default function CaseDetail() {
       const devName = rawDeviceParam
         ? (/^\d+$/.test(rawDeviceParam) ? (d.items.find((x) => String(x.id) === rawDeviceParam)?.name ?? '') : rawDeviceParam)
         : ''
+      if (rawDeviceParam && !devName) {
+        setFiles([])
+        setFileTotal(0)
+        setErr(L('Không tìm thấy thiết bị trong vụ án', 'Device not found in this case'))
+        return
+      }
+      setErr('')
       const sig = d.items.map((x) => `${x.name}:${x.count}:${x.size ?? 0}`).join('|')
       const f = await api.allFiles(
         name,
@@ -1664,7 +1671,7 @@ export default function CaseDetail() {
 
           {/* Cây phân cấp: Hồ sơ -> Đối tượng -> Thiết bị */}
           {(() => {
-            const devList = devs && 'items' in devs ? devs.items : []
+            const devList = (devs && 'items' in devs ? devs.items : []).filter(d => !rawDeviceParam || (activeDevice && d.name === activeDevice))
             const needle = treeQ.trim().toLowerCase()
             const toggleNode = (k: string) => setTreeClosed(prev => ({ ...prev, [k]: !prev[k] }))
             const pickDevice = (dName: string, cat = 'devinfo') => {

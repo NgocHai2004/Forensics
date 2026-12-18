@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  Cpu, Filter, HardDrive, Inbox, Layers,
+  ArrowLeft, Cpu, Filter, HardDrive, Inbox, Layers,
   Download, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
 } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
@@ -60,6 +60,7 @@ export default function CaseSubjects() {
   const [devRename, setDevRename] = useState<{ oldName: string; value: string } | null>(null)
   const [devDel, setDevDel] = useState<string | null>(null)
   const [devBusy, setDevBusy] = useState(false)
+  const [assigningDevice, setAssigningDevice] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!caseName) return
@@ -564,6 +565,29 @@ export default function CaseSubjects() {
                         <Download size={12} />
                       </a>
                     )}
+                    <label className={`relative inline-flex p-1 rounded cursor-pointer ${d.subject_id != null ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'text-slate-400 hover:bg-current/10'}`} title={d.subject_id != null ? `${L('Đối tượng', 'Subject')}: ${subjects.find(subject => subject.id === d.subject_id)?.name ?? ''}` : L('Gán đối tượng sở hữu', 'Assign subject')}>
+                      <UserPlus size={12} aria-hidden="true" />
+                      <select
+                        aria-label={L('Gán đối tượng sở hữu', 'Assign subject')}
+                        value={d.subject_id == null ? '' : String(d.subject_id)}
+                        disabled={assigningDevice === d.name}
+                        onChange={async e => {
+                          const value = e.currentTarget.value
+                          setAssigningDevice(d.name)
+                          try {
+                            await api.assignDeviceSubject(caseName, d.name, value ? Number(value) : null)
+                            await load()
+                            notify(L('Đã cập nhật đối tượng của thiết bị', 'Device subject updated'))
+                          } catch (error) {
+                            notify(error instanceof Error ? error.message : L('Không thể gán đối tượng', 'Could not assign subject'), true)
+                          } finally { setAssigningDevice(null) }
+                        }}
+                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
+                      >
+                        <option value="">{L('Chưa gán đối tượng', 'Unassigned')}</option>
+                        {subjects.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
+                      </select>
+                    </label>
                     <button
                       type="button"
                       onClick={() => setDevDel(d.name)}
@@ -623,9 +647,9 @@ export default function CaseSubjects() {
 
   return (
     <CaseShell caseName={caseName} active="subjects">
-      <div className={`flex-1 min-w-0 min-h-0 flex flex-col lg:flex-row rounded-xl border overflow-hidden ${panelCls}`}>
-        <aside className={`w-full lg:w-56 xl:w-60 shrink-0 flex flex-col min-h-0 border-b lg:border-b-0 lg:border-r ${isDark || isLightHud ? "border-current/10" : "border-slate-200"}`}>
-          <div className={`shrink-0 h-9 flex items-center justify-between px-3 border-b ${hdrCls}`}>
+      <div className={`flex-1 min-w-0 min-h-0 flex flex-col rounded-xl border overflow-hidden ${panelCls}`}>
+        <aside className={`w-full shrink-0 flex items-center gap-1 border-b ${isDark || isLightHud ? "border-current/10" : "border-slate-200"}`}>
+          <div className={`shrink-0 flex items-center gap-3 pl-3 ${hdrCls}`}>
             <div className="flex items-center gap-2">
               <Users size={15} className="text-amber-500" />
               <h2 className="font-sans text-xs font-semibold">{L('Đối tượng', 'Subjects')}</h2>
@@ -643,11 +667,11 @@ export default function CaseSubjects() {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+          <div className="min-w-0 flex items-center gap-2 overflow-x-auto p-2">
             <button
               type="button"
               onClick={() => setActiveTab('all')}
-              className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+              className={`shrink-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'all'
                   ? 'bg-[#0284c7] text-white'
                   : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
@@ -664,7 +688,7 @@ export default function CaseSubjects() {
             <button
               type="button"
               onClick={() => setActiveTab('unassigned')}
-              className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+              className={`shrink-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
                 activeTab === 'unassigned'
                   ? 'bg-[#0284c7] text-white'
                   : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
@@ -678,7 +702,7 @@ export default function CaseSubjects() {
               </span>
             </button>
 
-            {subjects.length > 0 && <div className="my-1.5 border-t border-current/10" />}
+            
 
             {subjects.map(sub => {
               const active = activeTab === String(sub.id)
@@ -699,7 +723,7 @@ export default function CaseSubjects() {
                 <div
                   key={sub.id}
                   onClick={() => setActiveTab(String(sub.id))}
-                  className={`group relative rounded-xl px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
+                  className={`group relative shrink-0 rounded-xl px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
                     active
                       ? 'bg-[#0284c7] text-white'
                       : isDark ? 'hover:bg-white/5 text-white' : 'hover:bg-slate-100 text-slate-800'
@@ -765,13 +789,12 @@ export default function CaseSubjects() {
               )
             })}
           </div>
+          <button type="button" onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}/overview`)} className="ml-auto mr-3 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-current/15 px-3 py-2 text-xs font-semibold hover:bg-current/5 cursor-pointer">
+            <ArrowLeft size={14} /> {L('Quay lại tổng quan', 'Back to overview')}
+          </button>
         </aside>
 
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
-          <div className={`shrink-0 border-b px-4 py-3 ${hdrCls}`}>
-            <h1 className="text-base font-bold">{L('Đối tượng & thiết bị', 'Subjects & devices')}</h1>
-            <p className="mt-0.5 text-xs opacity-70">{L('Chọn đối tượng bên trái, sau đó thu thập thiết bị hoặc mở chứng cứ đã thu thập.', 'Choose a subject on the left, then acquire a device or open collected evidence.')}</p>
-          </div>
           <div className={`shrink-0 h-9 px-3 border-b flex items-center justify-between gap-2 ${hdrCls}`}>
             <div className="relative flex-1 max-w-xs">
               <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />

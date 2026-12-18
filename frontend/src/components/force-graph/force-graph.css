@@ -627,3 +627,14 @@ select option { background: var(--panel); color: var(--text); }
 }
 .fg-root .app.vr .panel h3, .fg-root .app.vr .panel .collapse.head { color: var(--text); }
 .fg-root .app.vr .panel .date-range input { background: rgb(6 18 42 / 0.6); color: var(--text); color-scheme: dark; border-color: var(--border-2); }
+
+/* Thanh công cụ nhẹ, đồng nhất với giao diện ứng dụng. */
+.fg-root .app.vr .vbar, .fg-root .app.vr.vr-dark .vbar {
+  --text: #334155; --muted: #64748b; --accent: #16396e;
+  --border: #e2e8f0; --border-2: #cbd5e1; --panel-2: #eef2f6;
+  background: #f8fafc; color: #334155; border-color: #e2e8f0;
+}
+.fg-root .app.vr .vbar .icon-btn, .fg-root .app.vr.vr-dark .vbar .icon-btn { background: transparent; color: #475569; }
+.fg-root .app.vr .vbar .icon-btn:hover, .fg-root .app.vr.vr-dark .vbar .icon-btn:hover { background: #e8edf5; color: #16396e; }
+.fg-root .app.vr .vbar .vsearch input, .fg-root .app.vr.vr-dark .vbar .vsearch input { background: #fff; color: #334155; border-color: #cbd5e1; color-scheme: light; }
+.fg-root .app.vr .vbar .vstats .ready, .fg-root .app.vr.vr-dark .vbar .vstats .ready { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }

@@ -10,9 +10,9 @@
   --font-display: 'Lexend', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  --color-primary: #0284c7;
-  --color-primary-hover: #0369a1;
-  --color-primary-soft: #e0f2fe;
+  --color-primary: #0b2554;
+  --color-primary-hover: #173b73;
+  --color-primary-soft: #e8edf5;
   --color-navy: #0a1f44;
   --color-ink: #111827;
   --color-ink-2: #4b5563;
@@ -22,7 +22,7 @@
   --color-hover: #eef2f6;
   --color-card: #ffffff;
   --color-chrome: #0a1f44;
-  --color-accent-text: #0284c7;
+  --color-accent-text: #16396e;
 
   /* Thang xám chuẩn nền sáng */
   --color-slate-50: #f8fafc; --color-slate-100: #f1f5f9; --color-slate-200: #e2e8f0; --color-slate-300: #cbd5e1;
@@ -54,11 +54,11 @@
   --color-success: #16a34a;
   --color-warning: #d97706;
   --color-danger: #dc2626;
-  --color-ai: #0284c7;
-  --color-ai-soft: #e0f2fe;
-  --color-accent-10: rgb(2 132 199 / 0.08);
-  --color-accent-15: rgb(2 132 199 / 0.15);
-  --color-accent-45: rgb(2 132 199 / 0.45);
+  --color-ai: #0b2554;
+  --color-ai-soft: #e8edf5;
+  --color-accent-10: rgb(11 37 84 / 0.08);
+  --color-accent-15: rgb(11 37 84 / 0.15);
+  --color-accent-45: rgb(11 37 84 / 0.45);
 
   --radius-card: 12px;
   --shadow-card: 0 1px 2px rgb(15 23 42 / 0.06), 0 4px 12px rgb(15 23 42 / 0.05);
@@ -94,7 +94,7 @@
     to { opacity: 1; transform: none; }
   }
   .card-hover { transition: border-color 160ms var(--ease); }
-  .card-hover:hover { border-color: rgb(2 132 199 / 0.45); }
+  .card-hover:hover { border-color: rgb(11 37 84 / 0.45); }
 }
 
 /* Giao diện trên màu xanh, dưới màu trắng */
@@ -165,14 +165,14 @@
 .case-hud-light input:focus,
 .case-hud-light textarea:focus {
   border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgb(2 132 199 / 0.15);
+  box-shadow: 0 0 0 3px rgb(11 37 84 / 0.15);
 }
 select option { background-color: #ffffff; color: #111827; }
 
 /* Trang đăng nhập */
 .login-light { color-scheme: light; background-color: #eef1f5; color: #0f172a; }
 .app-bg-light .login-light input:not([type='checkbox']) { background-color: #fefefe; color: #0f172a; border-color: #cbd5e1; }
-.app-bg-light .login-light input:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgb(2 132 199 / 0.15); }
+.app-bg-light .login-light input:focus { border-color: #0284c7; box-shadow: 0 0 0 3px rgb(11 37 84 / 0.15); }
 .app-bg-light .login-light input.border-\[\#dc2626\] { border-color: #dc2626; }
 
 /* Mục đang chọn ở cây bên trái */
@@ -356,12 +356,12 @@ select option { background-color: #ffffff; color: #111827; }
 /* Size device cards from their available panel, including when the navigation changes width. */
 .device-grid-container { container-type: inline-size; }
 .device-grid {
-  min-height: 100%;
+  align-content: start;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: minmax(276px, 1fr);
+  grid-auto-rows: minmax(300px, auto);
 }
 @container (min-width: 480px) { .device-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container (min-width: 680px) { .device-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (min-width: 960px) {
-  .device-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(276px, 1fr)); }
+  .device-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
