@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useI18n } from '../i18n'
 import { CaseShell, type RailKey } from '../components/CaseRail'
 import { useSessionUser } from '../hooks/use-session-user'
@@ -34,6 +34,7 @@ export default function CaseForensicTab({
   const { name = '' } = useParams()
   const caseName = overrideCaseName !== undefined ? overrideCaseName : name
   const navigate = useNavigate()
+  const { state, key } = useLocation()
   const {lang} = useI18n()
   const [sp, setSp] = useSearchParams()
   const user = useSessionUser()
@@ -210,7 +211,7 @@ export default function CaseForensicTab({
                 </div>
               ) : (
                 <>
-                  {tab === 'search' && <SearchTab key={sp.get('src') || 'all'} />}
+                  {tab === 'search' && <SearchTab key={caseName + key} sample={current && state?.evidenceCase === caseName ? state.sample : undefined} thumb={state?.thumb} />}
                   {tab === 'faces' && <FacesTab />}
                   {tab === 'entities' && <EntitiesTab />}
                   {tab === 'reports' && <ReportsTab />}

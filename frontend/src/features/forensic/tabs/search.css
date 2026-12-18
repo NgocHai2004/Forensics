@@ -461,3 +461,23 @@
 .veronica-os .cview.fx .fx-sx-noface-head { cursor: default; }
 .veronica-os .cview.fx .fx-sx-noface-ico { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 10px; border: 1px dashed var(--fx-line); color: var(--text3, #9a9ab6); }
 .veronica-os .cview.fx .fx-sx-noface .fx-mgal-more { display: flex; justify-content: center; padding-top: 4px; }
+
+.veronica-os .df-search-layout { display:grid; grid-template-columns:190px minmax(0,1fr); gap:18px; align-items:start }
+.df-search-layout > .fx-page { grid-column:2; grid-row:1 }
+.veronica-os .df-search-side { grid-column:1; grid-row:1; position:sticky; top:0; max-height:calc(100dvh - 180px); overflow:auto; border-right:1px solid #dce3ed; padding-right:10px }
+.veronica-os .df-search-side .fx-sx-kinds { display:grid; gap:3px }
+.veronica-os .df-search-side .fx-sx-kind, .veronica-os .df-photo-topics button { display:flex; align-items:center; justify-content:flex-start; text-align:left; width:100%; border-radius:5px; padding:6px 9px; font-size:13px; cursor:pointer }
+.veronica-os .df-search-side .fx-sx-kind-l { display:inline }
+.veronica-os .df-photo-topics { margin:3px 0 4px 15px; border-left:1px solid #cbd5e1; padding-left:5px }
+.veronica-os .df-photo-topics button { font-size:12px; color:#394b65; line-height:16px }
+.veronica-os .df-photo-topics button:hover, .veronica-os .df-photo-topics button[aria-pressed=true] { background:#e6effb; color:#16396e; font-weight:600 }
+.veronica-os .df-search-layout .fx-sx-bar { flex-wrap:wrap; align-items:center }
+.veronica-os .df-search-layout .fx-sx-input { flex:1 1 240px; min-width:0 }
+.veronica-os .df-search-layout .fx-isx-cam { width:auto; padding:0 10px; gap:6px; font-size:13px; font-weight:600; color:#16396e; border:1px solid #cbd5e1; border-radius:6px }
+@media(max-width:760px){
+ .veronica-os .df-search-layout { display:flex; flex-direction:column; align-items:stretch }
+ .veronica-os .df-search-side { order:-1; position:static; max-height:150px; border:0 }
+ .veronica-os .df-search-side .fx-sx-kinds { display:flex }
+ .veronica-os .df-search-side .fx-sx-kind { width:auto }
+ .veronica-os .df-photo-topics { display:flex; overflow-x:auto; max-width:75vw; white-space:nowrap }
+}

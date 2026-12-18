@@ -47,7 +47,6 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
   const popup = useRef<HTMLDivElement>(null)
   const base = `/cases/${c}`
   const tools = [
-    {key:'search', icon: Search, label:L('Tìm kiếm', 'Search'), url:base + '/search'},
     {key:'map', icon:MapPin, label:L('Bản đồ GPS','GPS Map'), url:`/devices?case=${c}&open=map${dq ? '&'+dq : ''}`},
     {key:'graph', icon:Network, label:L('Đồ thị quan hệ','Relationship Graph'), url:`/devices?case=${c}&open=graph${dq ? '&'+dq : ''}`},
     {key:'assistant', icon:Sparkles, label:L('Trợ lý AI','AI Assistant'), url:base + '/assistant'},
@@ -76,6 +75,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
         {link('overview', L('Tổng quan','Overview'), <LayoutDashboard size={16}/>, base + '/overview')}
         {link('subjects', L('Thiết bị','Devices'), <Smartphone size={16}/>, base + '/subjects')}
         {link('evidence', L('Chứng cứ','Evidence'), <Files size={16}/>, base)}
+        {link('search', L('Tìm kiếm','Search'), <Search size={16}/>, base + '/search')}
         <button type="button" ref={trigger} aria-expanded={open} aria-controls="analysis-tools"
           aria-current={tools.some(t => t.key === active) ? 'page' : undefined} onClick={() => setOpen(!open)}>
           <Network size={16}/>{L('Phân tích','Analysis')}<ChevronDown size={14}/>

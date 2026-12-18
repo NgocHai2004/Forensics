@@ -249,6 +249,15 @@ function EvidenceWorkspace() {
   // Danh sách vụ án để chọn đổi dự án (app giờ chỉ có 1 trang Magnet).
   const [caseList, setCaseList] = useState<{ name: string }[]>([])
   const navigate = useNavigate()
+  const similarButton = (file?: FileItem | null) => file?.kind === 'image' && (
+    <button type="button" className="my-2 flex items-center justify-center gap-2 rounded bg-[#16396e] px-3 py-2 text-xs font-semibold text-white hover:bg-[#244e8b]"
+      onClick={e => {
+        e.stopPropagation()
+        navigate(`/cases/${encodeURIComponent(name)}/search`, { state: { evidenceCase: name, sample: file.file_url, thumb: file.thumb_url } })
+      }}>
+      <Search size={15}/>{L('Tìm ảnh tương tự','Find similar images')}
+    </button>
+  )
   const { lang, t, theme } = useI18n()
   const isVi = lang === 'vi'
   const L = (vi: string, en: string) => (isVi ? vi : en)
@@ -2954,7 +2963,7 @@ function EvidenceWorkspace() {
                     })}
                   </dl>
 
-                  {/* Nút tải về tệp gốc */}
+                  {similarButton(selectedArtifact.raw)}
                   {selectedArtifact.raw?.file_url && (
                     <div className="mt-4 pt-3 border-t border-slate-200">
                       <a
@@ -3227,6 +3236,7 @@ function EvidenceWorkspace() {
                 ) : null,
               )}
             </dl>
+            {similarButton(lbItem.raw)}
             <a href={lbItem.raw.file_url} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-[#7aa2ff] hover:underline">
               <Download size={13} />
               <span>{L('Tải gốc', 'Download')}</span>
@@ -3605,6 +3615,7 @@ function EvidenceWorkspace() {
     {contextAt && selectedArtifact && <div className="df-popup flex flex-col text-left" style={{top:contextAt.y,left:contextAt.x}}>
       {li >= 0 && <button className="p-2 text-left hover:bg-slate-100" onClick={()=>setLightbox(true)}>{L('Toàn màn hình','Full screen')}</button>}
       <button className="p-2 text-left hover:bg-slate-100" onClick={()=>setShowTagsDrawer(true)}>{L('Nhãn và ghi chú','Tags and notes')}</button>
+      {similarButton(selectedArtifact.raw)}
       {selectedArtifact.raw?.file_url && <a className="p-2 hover:bg-slate-100" href={selectedArtifact.raw.file_url} download>{L('Tải bản gốc','Download original')}</a>}
     </div>}
     </CaseShell>

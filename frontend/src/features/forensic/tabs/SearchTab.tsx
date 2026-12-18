@@ -127,7 +127,9 @@ const toMedia = (it: Item): MediaLite => ({
 });
 const keyOf = (it: Item) => (it.ref?.artifact ? `${it.file_id}#${it.ref.artifact}` : `${it.file_id}#${it.ref?.page ?? ""}#${it.ref?.start ?? ""}`);
 
-export function SearchTab() {
+export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
+  const [topic, setTopic] = useState("");
+  const [advanced, setAdvanced] = useState(false);
   const fx = useFx();
   const initial = fx.param("q") ?? "";
   const [q, setQ] = useState(initial);
@@ -162,7 +164,28 @@ export function SearchTab() {
     setRes(null);
     void img.byFile(f);
   };
-  const { byFileId } = img;
+  const { byFileId, byFile } = img;
+  useEffect(() => {
+    if (!sample || !fx.caseId) return;
+    const ctrl = new AbortController();
+    const load = async () => {
+      for (const url of [sample, thumb]) {
+        if (!url || !/^\/(?:api\/)?(?:file|thumb)\/[\w.-]+$/.test(url)) continue;
+        try {
+          const r = await fetch(url, {signal: ctrl.signal, mode:"same-origin"});
+          if (!r.ok) continue;
+          const blob = await r.blob();
+          const bitmap = await createImageBitmap(blob);
+          bitmap.close();
+          if (!ctrl.signal.aborted) await byFile(blob, url === sample ? "Ảnh từ chứng cứ" : "Ảnh thu nhỏ từ chứng cứ");
+          return;
+        } catch { if (ctrl.signal.aborted) return; }
+      }
+      setErr("Không đọc được ảnh chứng cứ. Hãy chọn ảnh JPG hoặc PNG.");
+    };
+    void load();
+    return () => ctrl.abort();
+  }, [sample, thumb, fx.caseId, byFile]);
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<SearchSimilarDetail>).detail;
@@ -246,6 +269,7 @@ export function SearchTab() {
     setRes(null);
     setAsked("");
     setKind("");
+    setTopic("");
     inputRef.current?.focus();
   };
   const resetToStart = () => {
@@ -273,6 +297,7 @@ export function SearchTab() {
   };
 
   return (
+    <div className="df-search-layout">
     <div className="fx-page fx-sx">
       <form
         className={`fx-sx-bar ${busy ? "is-busy" : ""}`}
@@ -317,6 +342,11 @@ export function SearchTab() {
               <X size={15} aria-hidden />
             </button>
           )}
+          <InfoTip label="Cách tìm">
+            Tìm cùng lúc theo <b>từ khoá</b> (không phân biệt dấu) và theo <b>ý nghĩa</b> — viết như nói chuyện cũng được. Dấu phẩy = “hoặc”. Phạm vi: mô tả ảnh, chữ AI đọc trong
+            ảnh, toàn văn tài liệu, phiên âm ghi âm / video, khung hình video, tin nhắn, email, lịch sử web.
+          </InfoTip>
+        </label>
           <button
             type="button"
             className={`fx-isx-cam ${camOpen || imgOn ? "is-on" : ""}`}
@@ -325,13 +355,9 @@ export function SearchTab() {
             aria-expanded={camOpen}
             onClick={() => setCamOpen((o) => !o)}
           >
-            <Camera size={19} aria-hidden />
+            <Camera size={17} aria-hidden /> Tìm bằng ảnh
           </button>
-          <InfoTip label="Cách tìm">
-            Tìm cùng lúc theo <b>từ khoá</b> (không phân biệt dấu) và theo <b>ý nghĩa</b> — viết như nói chuyện cũng được. Dấu phẩy = “hoặc”. Phạm vi: mô tả ảnh, chữ AI đọc trong
-            ảnh, toàn văn tài liệu, phiên âm ghi âm / video, khung hình video, tin nhắn, email, lịch sử web.
-          </InfoTip>
-        </label>
+        <button type="button" className="fx-isx-cam df-advanced" aria-expanded={advanced} onClick={() => (setCamOpen(false),setAdvanced(!advanced))}>Bộ lọc nâng cao{filtersOn ? " •" : ""}</button>
         {camOpen && <ImageSearchPanel onPick={pickImage} onClose={() => setCamOpen(false)} />}
         <button type="submit" className="fx-sx-go" disabled={busy || !q.trim()} aria-label="Tìm">
           <span>Tìm</span>
@@ -339,38 +365,7 @@ export function SearchTab() {
         </button>
       </form>
 
-      <div className="fx-sx-filters">
-        <div className="fx-sx-kinds" role="group" aria-label="Lọc theo loại dữ liệu">
-          <button type="button" className={`fx-sx-kind ${!kind ? "is-on" : ""}`} aria-pressed={!kind} id="fx-sx-kind-all" onClick={() => setKind("")}>
-            Tất cả{res ? <b>{fmtNum(total + res.files.length)}</b> : null}
-          </button>
-          {KINDS.map((x) => {
-            const n = counts[x.k] ?? 0;
-            return (
-              <button
-                key={x.k}
-                type="button"
-                className={`fx-sx-kind ${kind === x.k ? "is-on" : ""}`}
-                aria-pressed={kind === x.k}
-                disabled={Boolean(res) && !n}
-                onClick={() => setKind(kind === x.k ? "" : x.k)}
-                style={{ ["--k" as string]: x.color }}
-                title={x.label}
-              >
-                <x.icon size={14} aria-hidden />
-                <span className="fx-sx-kind-l">{x.label}</span>
-                {res ? <b>{fmtNum(n)}</b> : null}
-              </button>
-            );
-          })}
-          {res && res.files.length > 0 && (
-            <button type="button" className={`fx-sx-kind ${kind === "files" ? "is-on" : ""}`} aria-pressed={kind === "files"} onClick={() => setKind(kind === "files" ? "" : "files")} title="Khớp theo tên / đường dẫn tệp">
-              <FileSearch size={14} aria-hidden />
-              <span className="fx-sx-kind-l">Tên tệp</span>
-              <b>{fmtNum(res.files.length)}</b>
-            </button>
-          )}
-        </div>
+      {(advanced) && <div className="fx-sx-filters">
         <div className="fx-sx-opts">
           <span className={`fx-sx-range ${from || to ? "is-on" : ""}`} role="group" aria-label="Khoảng thời gian ghi nhận">
             <CalendarRange size={14} aria-hidden />
@@ -420,7 +415,7 @@ export function SearchTab() {
             </button>
           )}
         </div>
-      </div>
+      </div>}
       <ErrorBox error={err} />
       {imgOn && <ImageResults st={img.st} onClear={img.clear} onRetry={() => (img.clear(), setCamOpen(true))} />}
 
@@ -432,7 +427,9 @@ export function SearchTab() {
             ) : (
               <p className="fx-muted fx-sx-all-note">{KIND[kind]?.label} không lưu thành tệp riêng — gõ từ khoá để tìm trong {KIND[kind]?.label.toLowerCase()}.</p>
             )
-          ) : kind === "image" ? (
+          ) : kind === "image" && IMAGE_LABEL_FILTERS.some(f => f.key === topic) ? (
+            <FilteredImages key={topic} mode="label" labelKey={topic} title={IMAGE_LABEL_FILTERS.find(f => f.key === topic)?.label} immediate />
+          ) : kind === "image" && topic === "faces" ? (
             album ? (
               <>
                 <FaceAlbumHead p={album} onBack={() => setAlbum(null)} />
@@ -595,6 +592,50 @@ export function SearchTab() {
           </div>
         </>
       )}
+    </div>
+    <aside className="df-search-side">
+        <div className="fx-sx-kinds" role="group" aria-label="Lọc theo loại dữ liệu">
+          <button type="button" className={`fx-sx-kind ${!kind ? "is-on" : ""}`} aria-pressed={!kind} id="fx-sx-kind-all" onClick={() => (img.clear(), setTopic(""), setKind(""))}>
+            Tất cả dữ liệu{res ? <b>{fmtNum(total + res.files.length)}</b> : null}
+          </button>
+          {KINDS.map((x) => {
+            const n = counts[x.k] ?? 0;
+            return (
+              <div key={x.k}>
+              <button
+                type="button"
+                className={`fx-sx-kind ${kind === x.k ? "is-on" : ""}`}
+                aria-pressed={kind === x.k}
+                disabled={Boolean(res) && !n}
+                onClick={() => (img.clear(), setTopic(""), setAlbum(null), setKind(x.k))}
+                style={{ ["--k" as string]: x.color }}
+                title={x.label}
+              >
+                <x.icon size={14} aria-hidden />
+                <span className="fx-sx-kind-l">{x.label}</span>
+                {res ? <b>{fmtNum(n)}</b> : null}
+              </button>
+              {x.k === "image" && fx.caseId && <div className="df-photo-topics">
+                {[{key:"faces",label:"Người và khuôn mặt"}, ...IMAGE_LABEL_FILTERS, {key:"weapon",label:"Vũ khí · từ khóa"}].map(t =>
+                  <button type="button" key={t.key} aria-pressed={kind==="image" && topic===t.key} disabled={busy}
+                    onClick={() => {
+                      img.clear(); setErr(null); setAlbum(null); setKind("image"); setTopic(t.key);
+                      setRes(null); setAsked(""); setQ("");
+                      if (t.key==="weapon") pick("vũ khí, súng, dao");
+                    }}>{t.label}</button>)}
+              </div>}
+              </div>
+            );
+          })}
+          {res && res.files.length > 0 && (
+            <button type="button" className={`fx-sx-kind ${kind === "files" ? "is-on" : ""}`} aria-pressed={kind === "files"} onClick={() => setKind(kind === "files" ? "" : "files")} title="Khớp theo tên / đường dẫn tệp">
+              <FileSearch size={14} aria-hidden />
+              <span className="fx-sx-kind-l">Tên tệp</span>
+              <b>{fmtNum(res.files.length)}</b>
+            </button>
+          )}
+        </div>
+    </aside>
     </div>
   );
 }
@@ -776,7 +817,6 @@ function ImagesByFace({ onOpen }: { onOpen: (p: FacePerson) => void }) {
   const [term, setTerm] = useState("");
   const [group, setGroup] = useState("all");
   const [noFaceCount, setNoFaceCount] = useState<number | null>(null);
-  const [labelCounts, setLabelCounts] = useState<Record<string, number> | null>(null);
   useEffect(() => {
     if (!fx.caseId) return;
     let alive = true;
@@ -785,16 +825,6 @@ function ImagesByFace({ onOpen }: { onOpen: (p: FacePerson) => void }) {
     api<{ counts: { category: string; n: number }[] }>(`/cases/${fx.caseId}/files?${u}`)
       .then((r) => alive && setNoFaceCount(r.counts.find((c) => c.category === "image")?.n ?? 0))
       .catch(() => alive && setNoFaceCount(null));
-    const lu = new URLSearchParams({ category: "image", labelCounts: "1" });
-    if (fx.sourceFilter) lu.set("sourceId", fx.sourceFilter);
-    api<{ labels: { label: string; n: number }[] }>(`/cases/${fx.caseId}/files?${lu}`)
-      .then((r) => {
-        if (!alive) return;
-        const m: Record<string, number> = {};
-        for (const x of r.labels) m[x.label] = x.n;
-        setLabelCounts(m);
-      })
-      .catch(() => alive && setLabelCounts(null));
     return () => {
       alive = false;
     };
@@ -817,10 +847,6 @@ function ImagesByFace({ onOpen }: { onOpen: (p: FacePerson) => void }) {
     { k: "all", label: "Tất cả", n: total, disabled: false, loading: false },
     ...groups.map((g) => ({ k: g.k, label: g.label, n: g.items.length, disabled: !g.items.length, loading: false })),
     { k: "other", label: "Khác", n: noFaceCount ?? 0, disabled: noFaceCount === 0, loading: noFaceCount === null },
-    ...IMAGE_LABEL_FILTERS.map((f) => {
-      const n = labelCounts ? (labelCounts[f.key] ?? 0) : 0;
-      return { k: `label:${f.key}`, label: f.label, n, disabled: labelCounts !== null && n === 0, loading: labelCounts === null };
-    }),
   ];
   const isFaceTab = group !== "other" && !activeLabel;
   return (
