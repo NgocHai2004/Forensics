@@ -228,9 +228,9 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
   const recentSubjects = useMemo(() => subjects.slice(0, 5), [subjects])
 
   return (
-    <div className="min-h-full flex flex-col gap-4 pb-2">
+    <div className="df-overview min-h-full flex flex-col gap-2 pb-2">
       {/* Banner chào / tiêu đề gọn nhẹ */}
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div className="rounded border border-slate-200 bg-white p-3  flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">
             {isCase ? (
@@ -239,7 +239,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
                 <span>Tổng quan vụ án: {caseName}</span>
               </span>
             ) : (
-              <>Xin chào, <span className="text-[#0284c7]">{user}</span></>
+              <>Tổng quan hệ thống · <span className="text-[#0284c7]">{user}</span></>
             )}
           </h2>
           <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
@@ -274,7 +274,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
           <div
             key={k.label}
             onClick={k.onClick}
-            className={`rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm flex items-start gap-3 ${k.onClick ? 'cursor-pointer hover:border-[#0284c7]' : ''}`}
+            className={`rounded border border-slate-200 bg-white p-2  flex items-start gap-3 ${k.onClick ? 'cursor-pointer hover:border-[#0284c7]' : ''}`}
           >
             <div className="h-9 w-9 rounded-lg bg-slate-100 border border-slate-200 text-[#0284c7] flex items-center justify-center shrink-0">
               {k.icon}
@@ -291,8 +291,8 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
       </div>
 
       {/* Hàng biểu đồ chính: Donut phân bố + Cột Đã phân tích (CDS) vs Chưa phân tích */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 shrink-0">
-        <div className="lg:col-span-5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 shrink-0">
+        <div className="lg:col-span-5 rounded border border-slate-200 bg-white p-3  flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-800">Phân bổ dữ liệu theo loại</h3>
             <span className="text-xs text-slate-500 font-mono tabular-nums">{stats.files.toLocaleString()} tệp</span>
@@ -343,7 +343,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
           </div>
         </div>
 
-        <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-3">
+        <div className="lg:col-span-7 rounded border border-slate-200 bg-white p-3  flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-800">
               {isCase ? 'Tiến độ dữ liệu theo thiết bị' : 'Thống kê đã phân tích (CDS) & chưa phân tích'}
@@ -380,9 +380,9 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
       </div>
 
       {/* Hàng dưới: 3 khối cân bằng đều trong 1 layer bao ngoài */}
-      <div className="flex-1 min-h-[270px] rounded-xl border border-slate-200 bg-slate-50/70 p-3 grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
+      <div className="flex-1 min-h-[270px] rounded border border-slate-200 bg-slate-50/70 p-3 grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch">
         {/* Khối 1: Thống kê hồ sơ */}
-        <div className="h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-3 min-w-0">
+        <div className="h-full rounded border border-slate-200 bg-white p-3  flex flex-col gap-3 min-w-0">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
             <h3 className="text-sm font-semibold text-slate-800 truncate">
               {isCase ? 'Chi tiết thiết bị trong vụ án' : 'Thống kê hồ sơ (Local & CDS)'}
@@ -474,7 +474,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
         </div>
 
         {/* Khối 2: 5 nguồn dữ liệu vụ án gần nhất */}
-        <div className="h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-2 min-w-0">
+        <div className="h-full rounded border border-slate-200 bg-white p-3  flex flex-col gap-2 min-w-0">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
             <h3 className="text-sm font-semibold text-slate-800 inline-flex items-center gap-1.5">
               <Smartphone size={14} className="text-[#0284c7]" />
@@ -510,7 +510,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
         </div>
 
         {/* Khối 3: 5 đối tượng vụ án gần nhất */}
-        <div className="h-full rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col gap-2 min-w-0">
+        <div className="h-full rounded border border-slate-200 bg-white p-3  flex flex-col gap-2 min-w-0">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
             <h3 className="text-sm font-semibold text-slate-800 inline-flex items-center gap-1.5">
               <Users size={14} className="text-[#0284c7]" />

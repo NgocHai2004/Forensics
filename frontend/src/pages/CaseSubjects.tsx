@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
-  ArrowLeft, Cpu, Filter, HardDrive, Inbox, Layers,
+  LayoutGrid, List, ArrowLeft, Cpu, Filter, HardDrive, Inbox, Layers,
   Download, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
 } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
@@ -330,7 +330,12 @@ export default function CaseSubjects() {
   // hàng tiêu đề cột giống trang Chứng cứ
   const hdrCls = !isDark && !isLightHud ? 'bg-slate-50 border-slate-200' : 'border-current/10'
 
-  const renderDeviceCard = (d: Device) => {
+  const [grid, setGrid] = useState(() => localStorage.getItem('df.deviceView') === 'grid')
+  const [selectedKey, selectDevice] = useState('')
+  const deviceKey = (d: Device) => JSON.stringify([(d as Device & {case_name?: string}).case_name || caseName, d.id ?? d.name])
+  const selected = visibleDevices.find(d => deviceKey(d) === selectedKey) ?? visibleDevices[0]
+
+  const renderDeviceCard = (d: Device, details = false) => {
     const st = stageLabel(d)
     // % hoàn thành giống trang Thu thập: xong/đã đóng gói = 100, dở dang = tệp đã trích / tệp thô đã thu (tối đa 99)
     const donePct = d.stage === 'done' || d.stage === 'imaged'
@@ -357,139 +362,7 @@ export default function CaseSubjects() {
     const sy = syncs[d.name]
     const syncing = sy?.state === 'sending'
     const syncPct = syncing && sy.total ? Math.min(100, Math.round((100 * sy.sent) / sy.total)) : 0
-    return (
-      <div
-        key={d.name}
-        onClick={() => {
-          if (canView) {
-            navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`)
-          }
-        }}
-        className={`group relative rounded-[24px] border-[3px] p-1.5 transition-all cursor-pointer flex flex-col shadow-sm ${
-          d.stage === 'done'
-            ? isDark
-              ? 'bg-[#071530] border-emerald-400/75 hover:border-emerald-300 text-white'
-              : 'bg-slate-900 border-emerald-500 hover:border-emerald-400 text-slate-800'
-            : isDark
-              ? 'bg-[#071530] border-sky-400/30 hover:border-[#0284c7] text-white'
-              : 'bg-slate-900 border-slate-700 hover:border-[#0284c7] text-slate-800'
-        }`}
-      >
-        <SyncRing
-          st={sy?.state ?? 'none'}
-          pct={syncPct}
-          pending={sy?.status === 'pending'}
-          label={sy?.state === 'sending'
-            ? (sy.status === 'pending' ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${syncPct}%`)
-            : sy?.state === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
-        />
-        <div className={`flex flex-1 flex-col justify-between gap-1 rounded-[18px] px-2 pt-1 pb-1 min-h-[258px] ${
-          d.stage === 'done'
-            ? isDark ? 'bg-[#081d38]' : 'bg-emerald-50/95'
-            : isDark ? 'bg-[#0b1b3a]' : 'bg-slate-50'
-        }`}>
-          <div className="flex flex-col gap-1">
-            <div className="mx-auto flex h-2 w-12 shrink-0 items-center justify-center gap-1 rounded-full bg-slate-900">
-              <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
-            </div>
-
-            <div className="flex items-center justify-between gap-1.5 min-w-0">
-              <div className="shrink-0 flex items-center justify-center rounded-md bg-white/80 border border-slate-200/70 p-0.5">
-                <BrandArt
-                  kind={/iphone|ipad|ios/i.test(String(inf.os || d.name)) ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'}
-                  text={[(inf as any).brand, (inf as any).manufacturer, inf.name, inf.model, d.name].filter(Boolean).join(' ')}
-                  size={26}
-                  light={!isDark}
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                {devRename?.oldName === d.name ? (
-                  <input
-                    type="text"
-                    autoFocus
-                    value={devRename.value}
-                    readOnly={devBusy}
-                    onFocus={e => e.currentTarget.select()}
-                    onClick={e => e.stopPropagation()}
-                    onChange={e => setDevRename({ oldName: d.name, value: e.target.value })}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') e.currentTarget.blur()
-                      if (e.key === 'Escape') { e.currentTarget.dataset.cancel = '1'; e.currentTarget.blur() }
-                    }}
-                    onBlur={e => {
-                      if (e.currentTarget.dataset.cancel) setDevRename(null)
-                      else void submitDevRename(d.name, e.currentTarget.value)
-                    }}
-                    className="block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-[11px] font-bold leading-4 outline-none ring-1 ring-[#0284c7]"
-                  />
-                ) : (
-                  <div
-                    onClick={e => {
-                      e.stopPropagation()
-                      setDevRename({ oldName: d.name, value: d.name })
-                    }}
-                    className="text-[11px] font-bold truncate cursor-text hover:underline decoration-dotted underline-offset-2"
-                    title={`${trDeviceName(d.name, lang)} (${L('Bấm để sửa tên', 'Click to rename')})`}
-                  >
-                    {trDeviceName(d.name, lang)}
-                  </div>
-                )}
-              </div>
-              {busy ? (
-                <span className="rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                  {acq?.pct ?? 0}%
-                </span>
-              ) : acq?.error ? (
-                <span className="rounded px-1 py-0.5 text-[10px] font-semibold shrink-0 bg-red-500/15 text-red-500" title={acq.error}>{L('Lỗi', 'Error')}</span>
-              ) : (
-                <span className={`rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${st.cls}`}>
-                  {donePct}%
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-1 text-[10px] opacity-85 tabular-nums min-w-0 whitespace-nowrap">
-              {(() => { const mb = MEDIA_BADGE[classifyDevice(d)]; return <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold ${mb.cls}`}>{mb.label}</span> })()}
-              <span className="truncate whitespace-nowrap" title={`${liveTotal ? `${fmtSize(liveBytes)} / ${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · ${liveCount.toLocaleString('vi')}`}>
-                {liveTotal ? `${fmtSize(liveBytes)}/${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · {liveCount.toLocaleString('vi')}
-              </span>
-              {u && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400" title={L('Thiết bị đang cắm vào máy chủ', 'Device plugged in')}>
-                  <Usb size={9} aria-hidden="true" />
-                </span>
-              )}
-            </div>
-
-            {(inf.os || inf.model || serialVal) && (
-              <div className="flex items-center justify-between gap-1 text-[9px] opacity-65 tabular-nums min-w-0 whitespace-nowrap">
-                <span className="truncate">{inf.os || inf.model || '-'}</span>
-                {serialVal && <span className="shrink-0 font-mono">{serialVal.slice(-6)}</span>}
-              </div>
-            )}
-
-            {busy && (
-              <div className="h-1 w-full overflow-hidden rounded-full bg-current/10">
-                <div className="h-full bg-[#0284c7] transition-all" style={{ width: `${Math.min(100, acq?.pct ?? 0)}%` }} />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-1 flex-col justify-start pt-0.5">
-            <div className={`mb-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${busy ? 'bg-amber-500/15 text-amber-600' : acq?.error ? 'bg-red-500/15 text-red-500' : st.cls}`}>
-              {busy ? L('Đang thu thập', 'Acquiring') : acq?.error ? L('Cần kiểm tra', 'Needs attention') : st.text}
-            </div>
-            {Object.values(d.app_counts ?? {}).some(v => v > 0) ? (
-              <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive phone />
-            ) : (
-              <div className={`rounded-lg border px-2 py-1.5 text-[10px] space-y-0.5 ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200/80 bg-white/80'}`}>
-                <div className="flex justify-between gap-1"><span className="opacity-60">{L('Trạng thái', 'Status')}:</span><span className="font-medium truncate">{st.text}</span></div>
-                {inf.model && <div className="flex justify-between gap-1"><span className="opacity-60">Model:</span><span className="truncate">{inf.model}</span></div>}
-                {d.subject_id != null && <div className="flex justify-between gap-1"><span className="opacity-60">{L('Đối tượng', 'Subject')}:</span><span className="truncate font-medium text-[#0284c7]">{subjects.find(x => x.id === d.subject_id)?.name ?? ''}</span></div>}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1">
+    const actions = grid || details ? <>
             {acq && (busy || acq.error) && (
               <div className={`text-[10px] truncate ${acq.error ? 'text-red-500' : 'opacity-70'}`} title={trAcqMsg(acq.error || acq.log, lang)}>
                 {trAcqMsg(acq.error || acq.log, lang)}
@@ -600,6 +473,177 @@ export default function CaseSubjects() {
                 </div>
               )
             })()}
+    </> : null
+    const deviceTitle = devRename?.oldName === d.name ? (
+                  <input
+                    type="text"
+                    autoFocus
+                    value={devRename.value}
+                    readOnly={devBusy}
+                    onFocus={e => e.currentTarget.select()}
+                    onClick={e => e.stopPropagation()}
+                    onChange={e => setDevRename({ oldName: d.name, value: e.target.value })}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') e.currentTarget.blur()
+                      if (e.key === 'Escape') { e.currentTarget.dataset.cancel = '1'; e.currentTarget.blur() }
+                    }}
+                    onBlur={e => {
+                      if (e.currentTarget.dataset.cancel) setDevRename(null)
+                      else void submitDevRename(d.name, e.currentTarget.value)
+                    }}
+                    className={details ? "w-full h-7 border px-2" : "block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-[11px] font-bold leading-4 outline-none ring-1 ring-[#0284c7]"}
+                  />
+                ) : (
+                  <div
+                    onClick={e => {
+                      e.stopPropagation()
+                      setDevRename({ oldName: d.name, value: d.name })
+                    }}
+                    className="text-[11px] font-bold truncate cursor-text hover:underline decoration-dotted underline-offset-2"
+                    title={`${trDeviceName(d.name, lang)} (${L('Bấm để sửa tên', 'Click to rename')})`}
+                  >
+                    {trDeviceName(d.name, lang)}
+                  </div>
+                )
+    if (details) return (
+      <section className="df-inspector">
+        <div className="min-w-0">
+          <div className="font-semibold break-all">{devRename?.oldName === d.name ? deviceTitle : d.name}</div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 mt-2">
+            <dt>Model</dt><dd>{inf.model || '—'}</dd>
+            <dt>Serial</dt><dd>{serialVal || '—'}</dd>
+            <dt>SHA-256</dt><dd className="break-all font-mono text-xs">{d.image_sha256 || acq?.image_sha256 || '—'}</dd>
+          </dl>
+        </div>
+        <div>{Object.values(d.app_counts ?? {}).some(v => v > 0) && <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive />}</div>
+        <div className="flex flex-col gap-1 min-w-0">
+          {actions}
+          <button type="button" className="border border-current/20 rounded py-1" onClick={() => setDevRename({oldName:d.name,value:d.name})}>{L('Đổi tên','Rename')}</button>
+        </div>
+      </section>
+    )
+    if (!grid) {
+      const source = (d as Device & { case_name?: string }).case_name
+      return (
+        <tr key={deviceKey(d)} aria-selected={selected === d} onClick={() => selectDevice(deviceKey(d))}>
+          <td><button type="button" className="flex items-center gap-2 font-semibold" onClick={() => selectDevice(deviceKey(d))}>
+            <Smartphone size={15} /><span className="truncate max-w-64" title={d.name}>{trDeviceName(d.name, lang)}</span>
+          </button>{caseName === '__all__' && source && <small>{source}</small>}</td>
+          <td>{inf.os || classifyDevice(d).toUpperCase()}</td>
+          <td>{subjects.find(x => x.id === d.subject_id)?.name || L('Chưa gán','Unassigned')}</td>
+          <td className="text-right">{liveCount.toLocaleString()}</td>
+          <td className="text-right">{fmtSize(liveBytes)}</td>
+          <td><span className={`rounded px-2 py-0.5 ${busy ? 'text-amber-700' : acq?.error ? 'text-red-600' : st.cls}`}>
+            {busy ? L('Đang thu thập','Acquiring') : acq?.error ? L('Cần kiểm tra','Needs attention') : st.text}
+          </span></td>
+          <td>{syncing ? syncPct + '%' : sy?.state === 'done' ? L('Đã đồng bộ','Synced') : L('Chưa đồng bộ','Not synced')}</td>
+        </tr>
+      )
+    }
+    return (
+      <div
+        key={d.name}
+        onClick={() => {
+          if (canView) {
+            navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`)
+          }
+        }}
+        className={`group relative rounded-[24px] border-[3px] p-1.5 transition-all cursor-pointer flex flex-col shadow-sm ${
+          d.stage === 'done'
+            ? isDark
+              ? 'bg-[#071530] border-emerald-400/75 hover:border-emerald-300 text-white'
+              : 'bg-slate-900 border-emerald-500 hover:border-emerald-400 text-slate-800'
+            : isDark
+              ? 'bg-[#071530] border-sky-400/30 hover:border-[#0284c7] text-white'
+              : 'bg-slate-900 border-slate-700 hover:border-[#0284c7] text-slate-800'
+        }`}
+      >
+        <SyncRing
+          st={sy?.state ?? 'none'}
+          pct={syncPct}
+          pending={sy?.status === 'pending'}
+          label={sy?.state === 'sending'
+            ? (sy.status === 'pending' ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${syncPct}%`)
+            : sy?.state === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
+        />
+        <div className={`flex flex-1 flex-col justify-between gap-1 rounded-[18px] px-2 pt-1 pb-1 min-h-[258px] ${
+          d.stage === 'done'
+            ? isDark ? 'bg-[#081d38]' : 'bg-emerald-50/95'
+            : isDark ? 'bg-[#0b1b3a]' : 'bg-slate-50'
+        }`}>
+          <div className="flex flex-col gap-1">
+            <div className="mx-auto flex h-2 w-12 shrink-0 items-center justify-center gap-1 rounded-full bg-slate-900">
+              <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5 min-w-0">
+              <div className="shrink-0 flex items-center justify-center rounded-md bg-white/80 border border-slate-200/70 p-0.5">
+                <BrandArt
+                  kind={/iphone|ipad|ios/i.test(String(inf.os || d.name)) ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'}
+                  text={[(inf as any).brand, (inf as any).manufacturer, inf.name, inf.model, d.name].filter(Boolean).join(' ')}
+                  size={26}
+                  light={!isDark}
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                {deviceTitle}
+              </div>
+              {busy ? (
+                <span className="rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                  {acq?.pct ?? 0}%
+                </span>
+              ) : acq?.error ? (
+                <span className="rounded px-1 py-0.5 text-[10px] font-semibold shrink-0 bg-red-500/15 text-red-500" title={acq.error}>{L('Lỗi', 'Error')}</span>
+              ) : (
+                <span className={`rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${st.cls}`}>
+                  {donePct}%
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-1 text-[10px] opacity-85 tabular-nums min-w-0 whitespace-nowrap">
+              {(() => { const mb = MEDIA_BADGE[classifyDevice(d)]; return <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold ${mb.cls}`}>{mb.label}</span> })()}
+              <span className="truncate whitespace-nowrap" title={`${liveTotal ? `${fmtSize(liveBytes)} / ${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · ${liveCount.toLocaleString('vi')}`}>
+                {liveTotal ? `${fmtSize(liveBytes)}/${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · {liveCount.toLocaleString('vi')}
+              </span>
+              {u && (
+                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400" title={L('Thiết bị đang cắm vào máy chủ', 'Device plugged in')}>
+                  <Usb size={9} aria-hidden="true" />
+                </span>
+              )}
+            </div>
+
+            {(inf.os || inf.model || serialVal) && (
+              <div className="flex items-center justify-between gap-1 text-[9px] opacity-65 tabular-nums min-w-0 whitespace-nowrap">
+                <span className="truncate">{inf.os || inf.model || '-'}</span>
+                {serialVal && <span className="shrink-0 font-mono">{serialVal.slice(-6)}</span>}
+              </div>
+            )}
+
+            {busy && (
+              <div className="h-1 w-full overflow-hidden rounded-full bg-current/10">
+                <div className="h-full bg-[#0284c7] transition-all" style={{ width: `${Math.min(100, acq?.pct ?? 0)}%` }} />
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-1 flex-col justify-start pt-0.5">
+            <div className={`mb-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${busy ? 'bg-amber-500/15 text-amber-600' : acq?.error ? 'bg-red-500/15 text-red-500' : st.cls}`}>
+              {busy ? L('Đang thu thập', 'Acquiring') : acq?.error ? L('Cần kiểm tra', 'Needs attention') : st.text}
+            </div>
+            {Object.values(d.app_counts ?? {}).some(v => v > 0) ? (
+              <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive phone />
+            ) : (
+              <div className={`rounded-lg border px-2 py-1.5 text-[10px] space-y-0.5 ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200/80 bg-white/80'}`}>
+                <div className="flex justify-between gap-1"><span className="opacity-60">{L('Trạng thái', 'Status')}:</span><span className="font-medium truncate">{st.text}</span></div>
+                {inf.model && <div className="flex justify-between gap-1"><span className="opacity-60">Model:</span><span className="truncate">{inf.model}</span></div>}
+                {d.subject_id != null && <div className="flex justify-between gap-1"><span className="opacity-60">{L('Đối tượng', 'Subject')}:</span><span className="truncate font-medium text-[#0284c7]">{subjects.find(x => x.id === d.subject_id)?.name ?? ''}</span></div>}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            {actions}
             <div className="mx-auto mt-0.5 h-1 w-10 shrink-0 rounded-full bg-current opacity-20" />
           </div>
         </div>
@@ -813,6 +857,16 @@ export default function CaseSubjects() {
 
             <div className="flex items-center gap-2 shrink-0">
 
+              <div className="flex border border-current/20 rounded">
+                {[false,true].map(mode => {
+                  const label = mode ? L('Lưới','Grid') : L('Danh sách','List')
+                  return <button key={label} type="button" aria-label={label} title={label} aria-pressed={grid === mode}
+                    className="px-2 h-7 aria-pressed:bg-[#195b96] aria-pressed:text-white"
+                    onClick={() => { setGrid(mode); localStorage.setItem('df.deviceView', mode ? 'grid' : 'list') }}>
+                    {mode ? <LayoutGrid size={15}/> : <List size={15}/>}
+                  </button>
+                })}
+              </div>
               {/* Icon lọc loại thiết bị góc phải: di chuột (hover) hiện danh sách phân loại */}
               <div className="relative group">
                 <button
@@ -882,6 +936,7 @@ export default function CaseSubjects() {
                 <p className="mt-1 text-xs">{L('Thử thay đổi bộ lọc, chọn đối tượng khác hoặc kết nối thiết bị với máy chủ.', 'Try a different filter or subject, or connect a device to the server.')}</p>
               </div>
             ) : (
+              <>
               <div className="device-grid grid gap-2.5">
                 {plugged.map(({ u, name: devName }) => {
                   const acq = states[devName]
@@ -957,8 +1012,22 @@ export default function CaseSubjects() {
                     </div>
                   )
                 })}
-                {visibleDevices.map(renderDeviceCard)}
+                {grid && visibleDevices.map(d => renderDeviceCard(d))}
               </div>
+              {!grid && selected && <div className="df-register">
+                <div className="overflow-auto max-h-[48dvh]">
+                  <table className="w-full text-left whitespace-nowrap">
+                    <thead><tr>
+                      <th>{L('Thiết bị','Device')} ({visibleDevices.length})</th><th>{L('Hệ điều hành','OS')}</th>
+                      <th>{L('Đối tượng','Subject')}</th><th className="text-right">{L('Tệp','Files')}</th>
+                      <th className="text-right">{L('Dung lượng','Size')}</th><th>{L('Trạng thái','Status')}</th><th>CDS</th>
+                    </tr></thead>
+                    <tbody>{visibleDevices.map(d => renderDeviceCard(d))}</tbody>
+                  </table>
+                </div>
+                {renderDeviceCard(selected, true)}
+              </div>}
+              </>
             )}
           </div>
         </section>

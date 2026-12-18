@@ -61,7 +61,7 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       {/* Dashboard Vụ án */}
       <Route
-        path="/"
+        path="/overview"
         element={
           <RequireAuth>
             <Suspense fallback={Loading}><CaseDashboard /></Suspense>
@@ -105,7 +105,8 @@ export default function App() {
         }
       />
       <Route
-        path="/cases"
+        path="/" element={<Navigate to="/cases" replace />} />
+      <Route path="/cases"
         element={
           <RequireAuth>
             <Suspense fallback={Loading}><CasesListPage /></Suspense>

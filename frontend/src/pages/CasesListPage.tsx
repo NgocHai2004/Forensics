@@ -179,12 +179,17 @@ export default function CasesListPage() {
       : 'bg-card border-line text-ink'
 
   return (
-    <CaseShell caseName="" active="cases">
-      <div className="flex-1 min-w-0 min-h-0 overflow-y-auto space-y-4">
+    <CaseShell caseName="" active="cases" status={<>
+      <span>{stats.cases} {L('vụ án','cases')}</span>
+      <span>{stats.devices} {L('thiết bị','devices')}</span>
+      <span>{stats.files.toLocaleString()} {L('tệp','files')}</span>
+      <span>{fmtSize(stats.bytes)}</span>
+    </>}>
+      <div className="flex-1 min-w-0 min-h-0 overflow-y-auto space-y-4 df-cases">
         {/* Danh sách vụ án */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold opacity-85">{L('Danh sách vụ án', 'Case List')}</h2>
+        <div className="space-y-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-2">
+            <h2 className="text-sm font-semibold opacity-85">{L('Hồ sơ vụ án', 'Case files')} ({filtered.length})</h2>
             <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
           <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
@@ -193,7 +198,7 @@ export default function CasesListPage() {
               value={q}
               onChange={e => setQ(e.target.value)}
               placeholder={L('Tìm vụ án, mã hồ sơ...', 'Search cases, code...')}
-              className={`h-9 w-full rounded-lg border pl-9 pr-3 text-base outline-none ${
+              className={`h-7 w-full rounded-lg border pl-9 pr-3 text-sm outline-none ${
                 isDark
                   ? 'bg-[#071530]/90 border-white/15 text-white placeholder:text-white/40 focus:border-[#0284c7]'
                   : 'bg-white border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#0284c7]'
@@ -203,7 +208,7 @@ export default function CasesListPage() {
               <button
                 type="button"
                 onClick={openCreate}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white px-3.5 text-base font-semibold transition-colors cursor-pointer shadow-sm"
+                className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white px-3.5 text-sm font-semibold transition-colors cursor-pointer shadow-sm"
               >
                 <FolderPlus size={15} />
                 <span>{L('Tạo vụ án', 'New Case')}</span>
@@ -212,7 +217,7 @@ export default function CasesListPage() {
           </div>
 
         {err && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-base text-red-500">
+          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
             {err}
           </div>
         )}
@@ -223,7 +228,7 @@ export default function CasesListPage() {
         ) : filtered.length === 0 ? (
           <div className={`rounded-xl border py-14 text-center ${statCls}`}>
             <Briefcase size={32} className="mx-auto mb-2 opacity-40" />
-            <div className="text-base font-semibold opacity-90">
+            <div className="text-sm font-semibold opacity-90">
               {q ? L('Không tìm thấy vụ án', 'No matching cases') : L('Chưa có vụ án nào', 'No cases yet')}
             </div>
           </div>
@@ -253,10 +258,10 @@ export default function CasesListPage() {
                   return (
                     <tr
                       key={c.name}
-                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}`)}
+                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/subjects`)}
                       className="cursor-pointer transition-colors hover:bg-sky-50/70"
                     >
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-1.5 px-3 whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
                           <span className="relative inline-flex items-center justify-center w-5 h-5">
                             <SyncRing
@@ -271,20 +276,20 @@ export default function CasesListPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap font-mono text-xs font-semibold text-[#0284c7]">
+                      <td className="py-1.5 px-3 whitespace-nowrap font-mono text-xs font-semibold text-[#0284c7]">
                         {c.code || '—'}
                       </td>
-                      <td className="py-3 px-3 max-w-md">
-                        <div className="font-semibold text-[15px] text-slate-900 truncate">{c.name}</div>
+                      <td className="py-1.5 px-3 max-w-md">
+                        <button type="button" className="block max-w-full font-semibold text-[13px] truncate hover:underline">{c.name}</button>
                         <div className="text-xs text-slate-500 truncate">
                           {[c.note, (c as any).officer, (c as any).place].filter(Boolean).join(' · ') || `${c.subject_count ?? 0} ${L('đối tượng', 'subjects')} · ${c.device_count} ${L('thiết bị', 'devices')}`}
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">{c.subject_count ?? 0}</td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">{c.device_count}</td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums">{(c.count ?? 0).toLocaleString()}</td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">{fmtSize(c.total_bytes ?? 0)}</td>
-                      <td className="py-3 px-3 whitespace-nowrap min-w-[120px]">
+                      <td className="py-1.5 px-3 text-right font-mono tabular-nums">{c.subject_count ?? 0}</td>
+                      <td className="py-1.5 px-3 text-right font-mono tabular-nums">{c.device_count}</td>
+                      <td className="py-1.5 px-3 text-right font-mono tabular-nums">{(c.count ?? 0).toLocaleString()}</td>
+                      <td className="py-1.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">{fmtSize(c.total_bytes ?? 0)}</td>
+                      <td className="py-1.5 px-3 whitespace-nowrap min-w-[120px]">
                         <div className="flex items-center gap-2">
                           <div className="h-1.5 flex-1 rounded-full overflow-hidden bg-slate-200">
                             <div
@@ -300,8 +305,8 @@ export default function CasesListPage() {
                           </span>
                         </div>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap text-xs text-slate-500 font-mono">{ddmmyyyy(c.created_at)}</td>
-                      <td className="py-3 px-3 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                      <td className="py-1.5 px-3 whitespace-nowrap text-xs text-slate-500 font-mono">{ddmmyyyy(c.created_at)}</td>
+                      <td className="py-1.5 px-3 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
@@ -366,7 +371,7 @@ export default function CasesListPage() {
                   value={fName}
                   onChange={e => setFName(e.target.value)}
                   placeholder={L('VD: Vụ án A', 'e.g. Case A')}
-                  className={`h-9 w-full rounded-lg border px-3 text-base outline-none ${
+                  className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
                     isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
@@ -378,7 +383,7 @@ export default function CasesListPage() {
                   value={fCode}
                   onChange={e => setFCode(e.target.value)}
                   placeholder={L('Tùy chọn', 'Optional')}
-                  className={`h-9 w-full rounded-lg border px-3 text-base outline-none ${
+                  className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
                     isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
@@ -391,7 +396,7 @@ export default function CasesListPage() {
                     value={fOfficer}
                     onChange={e => setFOfficer(e.target.value)}
                   placeholder={L('Họ tên cán bộ', 'Officer name')}
-                    className={`h-9 w-full rounded-lg border px-3 text-base outline-none ${
+                    className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
                       isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
@@ -402,7 +407,7 @@ export default function CasesListPage() {
                     type="date"
                     value={fSeized}
                     onChange={e => setFSeized(e.target.value)}
-                    className={`h-9 w-full rounded-lg border px-3 text-base outline-none ${
+                    className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
                       isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
@@ -415,7 +420,7 @@ export default function CasesListPage() {
                     value={fPlace}
                     onChange={e => setFPlace(e.target.value)}
                   placeholder={L('VD: 12 Lê Lợi, Q.1', 'e.g. 12 Main St')}
-                    className={`h-9 w-full rounded-lg border px-3 text-base outline-none ${
+                    className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
                       isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                     }`}
                   />
@@ -427,7 +432,7 @@ export default function CasesListPage() {
                   value={fNote}
                   onChange={e => setFNote(e.target.value)}
                   placeholder={L('Tùy chọn', 'Optional')}
-                  className={`w-full rounded-lg border px-3 py-2 text-base outline-none ${
+                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${
                     isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
                   }`}
                 />
@@ -438,14 +443,14 @@ export default function CasesListPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => setModal(null)}
-                  className="h-9 px-3.5 rounded-lg border border-current/15 text-sm font-semibold hover:bg-current/5 cursor-pointer"
+                  className="h-7 px-3.5 rounded-lg border border-current/15 text-sm font-semibold hover:bg-current/5 cursor-pointer"
                 >
                   {L('Hủy', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={busy}
-                  className="h-9 px-4 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                  className="h-7 px-4 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {busy ? L('Đang lưu...', 'Saving...') : L('Lưu', 'Save')}
                 </button>
@@ -465,7 +470,7 @@ export default function CasesListPage() {
             onClick={e => e.stopPropagation()}
           >
             <h3 className="text-lg font-semibold text-red-500 mb-2">{L('Xóa vụ án', 'Delete Case')}</h3>
-            <p className="text-base opacity-85 mb-4">
+            <p className="text-sm opacity-85 mb-4">
               {L(`Xóa vụ án "${delTarget.name}" và toàn bộ dữ liệu liên quan? Dữ liệu được chuyển vào thùng rác, chỉ mất hẳn khi dọn thùng rác.`, `Delete case "${delTarget.name}" and all its data? Data moves to trash and is only gone after emptying the trash.`)}
             </p>
             <div className="flex justify-end gap-2">
@@ -473,7 +478,7 @@ export default function CasesListPage() {
                 type="button"
                 disabled={delBusy}
                 onClick={() => setDelTarget(null)}
-                className="h-9 px-3.5 rounded-lg border border-current/15 text-sm font-semibold cursor-pointer"
+                className="h-7 px-3.5 rounded-lg border border-current/15 text-sm font-semibold cursor-pointer"
               >
                 {L('Hủy', 'Cancel')}
               </button>
@@ -481,7 +486,7 @@ export default function CasesListPage() {
                 type="button"
                 disabled={delBusy}
                 onClick={confirmDelete}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
+                className="h-7 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {delBusy ? L('Đang xóa...', 'Deleting...') : L('Xóa', 'Delete')}
               </button>

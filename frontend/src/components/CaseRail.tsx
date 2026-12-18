@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronRight, ChevronsLeft, ChevronsRight, FileCheck, Folders, Globe,
+  ArrowLeft, ChevronRight, Smartphone, Files, FileCheck, Folders, Globe,
   LayoutDashboard, LogOut, MapPin, Network, Search, Sparkles,
 } from 'lucide-react'
 import { api } from '../api'
@@ -24,7 +24,6 @@ export type RailKey =
   | 'reports'
   | 'assistant'
 
-// Thanh 8 icon cố định bên trái — không bao giờ dịch chuyển kể cả khi vào chi tiết vụ án
 export function CaseRail({ caseName, active, deviceParam, className }: {
   caseName: string
   active?: RailKey
@@ -33,7 +32,6 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
   className: string
 }) {
   const navigate = useNavigate()
-  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('mf_nav_collapsed') === '1' } catch { return false } })
   const { lang, theme } = useI18n()
   const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
   const panelCls = theme === 'dark'
@@ -49,7 +47,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
       key: 'home',
       icon: <LayoutDashboard size={18} />,
       label: L('Tổng quan', 'Overview'),
-      go: () => navigate('/'),
+      go: () => navigate('/overview'),
     },
     {
       key: 'cases',
@@ -57,6 +55,10 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
       label: L('Vụ án', 'Cases'),
       go: () => navigate('/cases'),
     },
+    ...(hasCase ? [
+      { key: 'subjects' as const, icon: <Smartphone size={16} />, label: L('Thiết bị', 'Devices'), go: () => navigate(`/cases/${c}/subjects`) },
+      { key: 'evidence' as const, icon: <Files size={16} />, label: L('Chứng cứ', 'Evidence'), go: () => navigate(`/cases/${c}${dq ? '?' + dq : ''}`) },
+    ] : []),
     {
       key: 'search',
       icon: <Search size={18} />,
@@ -89,47 +91,25 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
     },
   ]
 
-  // Khi đang ở 1 trong 3 tab chi tiết vụ án (overview/subjects/evidence), highlight mục Vụ án trên rail
-  const activeRail: RailKey | undefined =
-    active === 'overview' || active === 'subjects' || active === 'evidence' ? 'cases' : active
-
   return (
-    <nav aria-label={L('Điều hướng', 'Navigation')} className={`shrink-0 flex items-stretch gap-1 overflow-x-auto rounded-xl border p-1.5 shadow-sm lg:overflow-visible ${panelCls} ${className}`}>
-      {items.map(m => {
-        const isOn = m.key === activeRail
-        return (
-          <button
-            key={m.key}
-            type="button"
-            onClick={m.go}
-            aria-label={m.label}
-            aria-current={isOn ? 'page' : undefined}
-            className={`group/rail relative flex h-10 shrink-0 items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors cursor-pointer ${collapsed ? 'lg:w-10 lg:justify-center lg:px-0' : 'lg:w-48'} ${
-              isOn ? 'bg-gradient-to-r from-[#071530] to-[#0b2554] text-white shadow-sm' : 'opacity-75 hover:opacity-100 hover:bg-slate-100 hover:text-[#0284c7]'
-            }`}
-          >
-            {m.icon}
-            <span className={`whitespace-nowrap ${collapsed ? 'lg:hidden' : ''}`}>{m.label}</span>
-            <span className={`hidden ${collapsed ? 'lg:block' : ''} pointer-events-none absolute z-50 whitespace-nowrap rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity group-hover/rail:opacity-100 top-full mt-1.5 left-1/2 -translate-x-1/2 lg:top-1/2 lg:left-full lg:mt-0 lg:ml-2 lg:translate-x-0 lg:-translate-y-1/2`}>
-              {m.label}
-            </span>
-          </button>
-        )
-      })}
-      <button type="button" onClick={() => { const next = !collapsed; setCollapsed(next); try { localStorage.setItem('mf_nav_collapsed', next ? '1' : '0') } catch {} }} aria-label={collapsed ? L('Mở rộng menu', 'Expand menu') : L('Thu gọn menu', 'Collapse menu')} className="hidden lg:flex h-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer">
-        {collapsed ? <ChevronsRight size={17} /> : <ChevronsLeft size={17} />}
-      </button>
+    <nav aria-label={L('Điều hướng', 'Navigation')} className={`df-tools ${panelCls} ${className}`}>
+      {items.map(m => (
+        <button key={m.key} type="button" onClick={m.go}
+          aria-current={m.key === (active === 'overview' ? 'cases' : active) ? 'page' : undefined}>
+          {m.icon}{m.label}
+        </button>
+      ))}
     </nav>
   )
 }
 
-// Khung chung của app: header xanh-trắng + rail 8 icon cố định + tab ngang khi vào chi tiết vụ án
-export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLabel, children }: {
+export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLabel, status, children }: {
   caseName: string
   active?: RailKey
   onSubjects?: () => void
   deviceParam?: string
   deviceLabel?: string
+  status?: ReactNode
   children: ReactNode
 }) {
   const navigate = useNavigate()
@@ -149,21 +129,19 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
 
 
   return (
-    <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
+    <div className={`df-work ${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       <header className="relative z-30 shrink-0 bg-white text-[#111827] border-b border-slate-200">
-        <div className="flex h-11 items-center justify-between px-4">
+        <div className="flex h-10 items-center justify-between px-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/overview')}
               title={L('Tổng quan', 'Overview')}
-              className="inline-flex items-center gap-2 font-display font-semibold leading-none text-lg whitespace-nowrap cursor-pointer shrink-0"
+              className="inline-flex items-center gap-2 font-display font-semibold leading-none text-sm whitespace-nowrap cursor-pointer shrink-0"
             >
               <img src="/logo.png" width={30} height={30} alt="" aria-hidden="true" className="shrink-0" />
-              <span>
-                <span className="text-[#111827]">Forensic</span>{' '}
-                <span className="text-[#0284c7]">Investigation</span>
-              </span>
+              <span>DFIS</span>
+              <span className="hidden xl:inline border-l border-white/30 pl-3 text-xs font-normal">Digital Forensic Investigation System</span>
             </button>
 
             {hasCase && (
@@ -175,12 +153,12 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
                       type="button"
                       onClick={() => navigate(`/cases/${enc}/subjects`)}
                       title={L('Quay lại vụ án', 'Back to case')}
-                      className="font-semibold text-sm text-[#0284c7] hover:underline truncate cursor-pointer"
+                      className="font-semibold text-sm text-white hover:underline truncate cursor-pointer"
                     >
                       {caseLabel}
                     </button>
                     <ChevronRight size={14} className="opacity-45 shrink-0" />
-                    <span className="font-semibold text-sm truncate text-[#111827]" title={deviceLabel || deviceParam}>
+                    <span className="font-semibold text-sm truncate text-white" title={deviceLabel || deviceParam}>
                       {deviceLabel || deviceParam}
                     </span>
                     <button
@@ -195,7 +173,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
                   </>
                 ) : (
                   <>
-                    <span className="font-semibold text-sm text-[#0284c7] truncate">{caseLabel}</span>
+                    <span className="font-semibold text-sm text-white truncate">{caseLabel}</span>
                     {code && (
                       <span className="hidden sm:inline rounded px-1.5 py-0.5 text-xs font-mono shrink-0 bg-slate-100 text-[#111827]">
                         {code}
@@ -219,7 +197,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
               <span>{L('Hệ thống', 'System')}</span>
             </button>
             <NotificationBell />
-            {user && <span className="hidden sm:inline text-xs px-1.5 font-medium text-[#111827]">{user}</span>}
+
             <button
               type="button"
               onClick={() => { logout(); navigate('/login') }}
@@ -233,14 +211,17 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 w-full p-3 sm:p-4 flex flex-col lg:flex-row gap-3">
-        <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="lg:flex-col" />
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-2.5">
+      <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="" />
+      <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-w-0 min-h-0 flex flex-col">
             {children}
           </div>
-        </div>
       </main>
+      <footer className="df-status">
+        {status ?? <span>{!hasCase || isAll ? L('Toàn hệ thống', 'System-wide') : caseLabel}</span>}
+        {deviceLabel && <span>{deviceLabel}</span>}
+        <span className="ml-auto">{user}</span>
+      </footer>
     </div>
   )
 }

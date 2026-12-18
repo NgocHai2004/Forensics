@@ -254,7 +254,7 @@ export default function CaseDetail() {
   // Độ rộng cột phải: kéo thanh chia để chỉnh, lưu lại cho lần mở sau
   const [rightW, setRightW] = useState<number>(() => {
     const v = Number(localStorage.getItem('mf.rightW.v2'))
-    return v >= 260 ? v : 480
+    return v >= 260 ? v : Math.max(280, Math.round(window.innerWidth * 0.26))
   })
   const clampRight = (w: number) => Math.min(Math.max(w, 260), Math.max(320, window.innerWidth * 0.75))
   const saveRightW = (w: number) => {
@@ -1636,7 +1636,7 @@ export default function CaseDetail() {
         {/* =====================================================================
             CỘT 1 (TRÁI): ARTIFACTS CATEGORIES TREE
             ===================================================================== */}
-        <aside className="w-60 lg:w-72 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
+        <aside className="w-48 lg:w-1/5 lg:min-w-56 lg:max-w-80 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
           {/* Tìm nút trong cây & nút quản lý thu thập */}
           <div className="p-2 border-b border-slate-200 bg-slate-50 space-y-1.5">
             <div className="relative">
@@ -2693,7 +2693,7 @@ export default function CaseDetail() {
         >
           <span className="absolute inset-y-0 -left-1 -right-1" />
         </div>
-        <aside style={{ width: rightW, maxWidth: '75vw' }} className="shrink-0 bg-slate-50 flex flex-col overflow-hidden border-r border-slate-200">
+        <aside style={{ width: rightW, maxWidth: 'clamp(240px, 100% - 28rem, 75vw)' }} className="shrink-0 bg-slate-50 flex flex-col overflow-hidden border-r border-slate-200">
           {selectedCategory === 'map' ? (
             <>
               <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">

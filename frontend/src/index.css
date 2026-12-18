@@ -365,3 +365,87 @@ select option { background-color: #ffffff; color: #111827; }
 @container (min-width: 960px) {
   .device-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+
+/* DFIS desktop workspace */
+.df-work {
+  --font-sans: "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --color-line: #cdd4dc;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-md: 3px;
+  --shadow-sm: none;
+  font: 13px/1.45 var(--font-sans);
+}
+.df-work:not(.app-bg) { background: white; color: #202b38; }
+.df-work > header {
+  background: #142b46;
+  color: white;
+  box-shadow: none;
+  border: 0;
+}
+.df-work > header > div > div > button {color:white; background:transparent}
+.df-work > header > div > div > button:hover {background:#ffffff18}
+.df-tools,.df-status {
+  display:flex;
+  flex:none;
+  align-items:center;
+  overflow-x:auto;
+  white-space:nowrap;
+  padding:0 8px;
+  scrollbar-width:thin;
+}
+.df-tools {border-bottom:1px solid #cdd4dc}
+.df-work:not(.app-bg) :is(.df-tools,.df-status) {background:#f1f3f6;color:#35475b}
+.df-tools button {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:0 13px;
+  height:36px;
+  cursor:pointer;
+  border-bottom:2px solid transparent;
+  font-weight:500;
+}
+.df-tools svg {width:16px;height:16px}
+.df-tools button:hover {background:#195b9615}
+.df-tools button[aria-current] {background:#dcebfa;color:#123e68;border-color:#195b96}
+.df-tools button:focus-visible {outline:2px solid #195b96;outline-offset:-3px}
+.df-status {height:24px;border-top:1px solid #cdd4dc;font-size:12px}
+.df-status span {padding:0 12px;border-inline-end:1px solid #cdd4dc}
+.df-status span:last-child {border:0}
+.df-work main > div > .rounded-xl,.df-cases table,.df-cases > div:first-child > .overflow-x-auto {border-radius:0}
+.df-work :is(.df-cases,.df-inspector,.df-overview) button.bg-\[\#0284c7\] {background:#195b96}
+.df-work :is(.df-cases,.df-inspector,.df-overview) button.bg-\[\#0284c7\]:hover {background:#134775}
+.df-register {border:1px solid #cdd4dc;font-variant-numeric:tabular-nums}
+.df-register th,.df-register td,.df-cases :is(th,td) {padding:7px 12px;border-bottom:1px solid #cdd4dc}
+.df-register th,.df-cases th {
+  position:sticky;top:0;z-index:1;
+  font-size:12px;text-transform:none;letter-spacing:normal;
+  background:#edf1f5;color:#36485e;border-right:1px solid #cdd4dc;
+}
+.df-register tbody tr {cursor:pointer}
+.df-register tbody tr:hover,.df-cases tbody tr:hover {background:#195b9612}
+.df-work:not(.app-bg) .df-register tr[aria-selected=true] {background:#dcebfa;box-shadow:inset 3px 0 #195b96}
+.df-work.app-bg .df-register tr[aria-selected=true] {background:#195b96}
+.df-inspector {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 210px;gap:24px;padding:16px}
+.df-inspector dt {opacity:.75}
+.df-inspector button,.df-register button {cursor:pointer}
+.df-inspector button {font-size:13px}
+.df-inspector svg {flex-shrink:0}
+.df-inspector dd {overflow-wrap:anywhere}
+.df-work .df-register .text-emerald-500 {color:#177042}
+.df-work .df-cases table {font-size:13px}
+@media(max-width:850px) {
+  .df-inspector {grid-template-columns:1fr;gap:12px}
+  .df-tools button {padding:0 9px}
+}
+
+@media (max-width: 720px) {
+  .df-work > header > div {padding-inline:6px}
+  .df-work > header > div > div {gap:4px}
+  .df-work > header > div > div:last-child > button span {display:none}
+  .df-work .case-hud-light > .relative.flex {overflow-x:auto}
+  .df-work .case-hud-light > .relative.flex > section {min-width:280px}
+  .df-work .df-cases input {font-size:13px}
+}
