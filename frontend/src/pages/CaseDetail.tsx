@@ -92,6 +92,15 @@ const DEVICE_LABELS: Record<DeviceType, string> = {
   other: 'Other',
 }
 
+// Product references from https://fdn2.gsmarena.com/vv/bigpic/ (same filenames).
+function modelPhoto(d: Device) {
+  if (d.type !== 'phone' && d.type !== 'other') return
+  const model = [d.info?.model, d.info?.name, d.name].filter(Boolean).join(' ').replace(/_/g, ' ')
+  if (/\bSM-X133\b|\bGalaxy Tab A11\b(?!\s*(?:\+|plus))/i.test(model)) return 'samsung-galaxy-tab-a11'
+  if (/\bRMX1919\b|\brealme 5\b(?!\s*(?:pro|i\b|s\b))/i.test(model)) return 'realme-5'
+  if (/\biPhone 7\b(?!\s*(?:\+|plus))|\biPhone9,[13]\b/i.test(model)) return 'apple-iphone-7r4'
+}
+
 function deviceAppearance(d: Device) {
   const info = d.info as (Device['info'] & { brand?: string; manufacturer?: string }) | undefined
   const text = [info?.brand, info?.manufacturer, info?.name, info?.model, d.name].filter(Boolean).join(' ')
@@ -2136,6 +2145,7 @@ function EvidenceWorkspace() {
                   <div className="p-12 text-center text-xs text-slate-400">{L('Chưa có thiết bị nào', 'No devices')}</div>
                 ) : (
                   (devs && 'items' in devs ? devs.items : []).filter((d) => !activeDevice || d.name === activeDevice).map((d) => {
+                    const photo = modelPhoto(d)
                     const { Icon, text, ios, brand, label } = deviceAppearance(d)
                     const info = (d.info || {}) as Record<string, any>
                     const rows: [string, string][] = [
@@ -2165,12 +2175,19 @@ function EvidenceWorkspace() {
                       <div key={d.name} className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="flex shrink-0 items-center gap-1.5 text-[#16396e]" title={t(label)}>
-                              <Icon size={24} />
+                            {photo ? (
+                              <img className="h-24 w-[76px] shrink-0 object-contain mix-blend-multiply"
+                                src={`/device-models/${photo}.jpg`}
+                                alt={L('Ảnh minh họa mẫu máy', 'Model reference image')}
+                                title={L('Ảnh minh họa mẫu máy, màu thực tế có thể khác', 'Model reference image, actual color may vary')} />
+                            ) : (
+                              <div className="flex shrink-0 items-center gap-1.5 text-[#16396e]" title={t(label)}>
+                              <Icon size={42} />
                               {brand && <div className="grid place-items-center [&_.fx-brand]:grid [&_.fx-brand]:place-items-center">
                                 <BrandArt kind={ios ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'} text={text} size={36} light />
                               </div>}
                             </div>
+                            )}
                             <div className="min-w-0">
                               <div className="font-semibold text-base text-slate-900 truncate">{info.name || (d as any).label || d.name}</div>
                               <div className="text-xs text-slate-500">{d.name} · {label === 'Tablet' ? L('Máy tính bảng', 'Tablet') : t(label)}</div>
