@@ -1,3 +1,5 @@
+import { Tablet, Laptop, HardDrive as DiskIcon, Usb as UsbIcon, Camera as CameraIcon, Film as MediaIcon, Box as UnknownIcon, CardSim as CardIcon } from 'lucide-react'
+import { BrandArt, brandOf } from '../features/forensic/brandArt'
 import { ErrorToast } from '../components/ErrorToast'
 import { ForensicLoader } from '../components/ForensicLoader'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -88,6 +90,20 @@ const DEVICE_LABELS: Record<DeviceType, string> = {
   camera: 'Camera DVR',
   video: 'Video / Audio',
   other: 'Other',
+}
+
+function deviceAppearance(d: Device) {
+  const info = d.info as (Device['info'] & { brand?: string; manufacturer?: string }) | undefined
+  const text = [info?.brand, info?.manufacturer, info?.name, info?.model, d.name].filter(Boolean).join(' ')
+  const ios = /iphone|ipad|ios/i.test(text + ' ' + info?.os)
+  const mobile = d.type === 'phone' || d.type === 'other'
+  const tablet = mobile && /\b(ipad|tablet|galaxy[ _-]*tab|sm-[tx]\d{3}|xiaomi pad|redmi pad|matepad|oneplus pad)/i.test(text)
+  const storage = d.type === 'hdd' || d.type === 'other'
+  const usb = storage && /\busb\b/i.test(text.replaceAll('_', ' '))
+  const sd = storage && /\b(micro[ -]?)?sd( card)?\b/i.test(text.replaceAll('_', ' '))
+  const Icon = tablet ? Tablet : sd ? CardIcon : usb ? UsbIcon :
+    ({ phone: Smartphone, laptop: Laptop, hdd: DiskIcon, camera: CameraIcon, video: MediaIcon, other: UnknownIcon })[d.type] || UnknownIcon
+  return { Icon, text, ios, brand: brandOf(text), label: tablet ? 'Tablet' : sd ? 'SD Card' : usb ? 'USB' : DEVICE_LABELS[d.type] || d.type }
 }
 
 // Loại tệp kiểu màn Lưu trữ Samsung. Màu theo thứ tự cố định (bảng màu đã kiểm mù màu), "Khác" màu trung tính.
@@ -1707,6 +1723,7 @@ function EvidenceWorkspace() {
             }
             const unassignedDevs = devList.filter(d => !(d as any).subject_id)
             const renderDevNode = (d: Device) => {
+              const { Icon } = deviceAppearance(d)
               const dLabel = (d as any).label || d.name
               if (needle && !dLabel.toLowerCase().includes(needle) && !d.name.toLowerCase().includes(needle)) return null
               const isOn = activeDevice === d.name
@@ -1719,7 +1736,7 @@ function EvidenceWorkspace() {
                     isOn ? 'bg-sky-50 text-[#0284c7] font-semibold' : 'text-slate-700 hover:bg-slate-50'
                   }`}
                 >
-                  <Smartphone size={13} className="shrink-0 text-[#0284c7]" />
+                  <Icon size={13} className="shrink-0 text-[#0284c7]" />
                   <span className="truncate flex-1">{dLabel}</span>
                   <span className="font-mono text-[11px] text-slate-400 tabular-nums shrink-0">{(d.count ?? 0).toLocaleString('vi')}</span>
                 </button>
@@ -2119,6 +2136,7 @@ function EvidenceWorkspace() {
                   <div className="p-12 text-center text-xs text-slate-400">{L('Chưa có thiết bị nào', 'No devices')}</div>
                 ) : (
                   (devs && 'items' in devs ? devs.items : []).filter((d) => !activeDevice || d.name === activeDevice).map((d) => {
+                    const { Icon, text, ios, brand, label } = deviceAppearance(d)
                     const info = (d.info || {}) as Record<string, any>
                     const rows: [string, string][] = [
                       [L('Tên thiết bị', 'Device Name'), info.name || (d as any).label || d.name],
@@ -2147,10 +2165,15 @@ function EvidenceWorkspace() {
                       <div key={d.name} className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <Smartphone size={18} className="text-[#0284c7] shrink-0" />
+                            <div className="flex shrink-0 items-center gap-1.5 text-[#16396e]" title={t(label)}>
+                              <Icon size={24} />
+                              {brand && <div className="grid place-items-center [&_.fx-brand]:grid [&_.fx-brand]:place-items-center">
+                                <BrandArt kind={ios ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'} text={text} size={36} light />
+                              </div>}
+                            </div>
                             <div className="min-w-0">
                               <div className="font-semibold text-base text-slate-900 truncate">{info.name || (d as any).label || d.name}</div>
-                              <div className="text-xs text-slate-500">{d.name} · {DEVICE_LABELS[d.type] || d.type}</div>
+                              <div className="text-xs text-slate-500">{d.name} · {label === 'Tablet' ? L('Máy tính bảng', 'Tablet') : t(label)}</div>
                             </div>
                           </div>
                           <span className="rounded-full bg-sky-500/10 text-[#0284c7] px-2.5 py-0.5 text-xs font-mono font-semibold">
