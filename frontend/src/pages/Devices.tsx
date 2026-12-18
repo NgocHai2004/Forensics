@@ -86,7 +86,7 @@ export default function Devices() {
   const isVi = lang === 'vi'
   const L = (vi: string, en: string) => (isVi ? vi : en)
   const [cases, setCases] = useState<Case[] | null>(null)
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const urlCase = searchParams.get('case') || ''
   const urlSubject = searchParams.get('subject')
   const rawDeviceParam = searchParams.get('device') || ''
@@ -261,7 +261,8 @@ export default function Devices() {
     if (!mapOpen || !caseName || waitingDevice) return
     let alive = true
     setMapLoading(true)
-    api.mapLocations(caseName)
+    setMapPoints([]); setMapDevices([]); setMapDetail(null); setMapLoc1(''); setMapLoc2('')
+    api.mapLocations(caseName,activeDevice || undefined)
       .then((r) => {
         if (!alive) return
         const items = activeDevice ? r.items.filter(p => p.device === activeDevice) : r.items
@@ -511,12 +512,12 @@ export default function Devices() {
       .then((cs) => {
         setCases(cs)
         const saved = localStorage.getItem(CASE_KEY)
-        const picked = (urlCase && cs.find(c => c.name === urlCase)?.name) || cs.find(c => c.name === saved)?.name || cs[0]?.name || ''
+        const picked = urlCase || cs.find(c => c.name === saved)?.name || cs[0]?.name || ''
         setCaseName(picked)
-        if (picked) localStorage.setItem(CASE_KEY, picked)
+        if (picked && picked !== '__all__') localStorage.setItem(CASE_KEY, picked)
       })
       .catch((e: Error) => setErr(e.message))
-  }, [])
+  }, [urlCase])
 
   const pickCase = (name: string) => {
     setCaseName(name)
@@ -821,6 +822,13 @@ export default function Devices() {
 
   useEffect(() => {
     let alive = true
+    if (fromRail) {
+      if (caseName && caseName !== '__all__') {
+        api.devices(caseName).then(r => {if (alive) setDevs(r.items)})
+          .catch(() => {if (alive) setDevs([])})
+      }
+      return () => {alive = false}
+    }
     let busy = false // lượt trước chưa xong thì bỏ qua: tránh poll chồng chiếm hết 6 kết nối, ảnh bản đồ không tải được
     const tick = () => {
       if (busy) return
@@ -830,7 +838,7 @@ export default function Devices() {
           if (!alive) return
           setUsb(u.items.filter(d => d.type === 'phone' || d.type === 'hdd'))
           setStates(Object.fromEntries(s.items.map(x => [`${x.case}\n${x.device}`, x])))
-          setDevs(dv ? dv.items.filter(x => x.type === 'phone' || x.type === 'hdd') : [])
+          setDevs(dv ? dv.items : [])
         })
         .catch(() => {}) // lỗi poll (vd backend đang khởi động lại) không hiện banner; giữ dữ liệu cũ, lần poll sau tự cập nhật
         .finally(() => { busy = false })
@@ -839,7 +847,7 @@ export default function Devices() {
     tick()
     const id = setInterval(tick, 2000)
     return () => { alive = false; clearInterval(id) }
-  }, [caseName])
+  }, [caseName, fromRail])
 
   // Ước tính theo serial; khi trạng thái adb của máy đổi (vd. vừa bật Gỡ lỗi USB) thì hỏi lại, không cần tải lại trang
   const adbSeen = useRef<Record<string, string | null | undefined>>({})
@@ -886,7 +894,7 @@ export default function Devices() {
 
   const autoTried = useRef<Record<string, string>>({})
   useEffect(() => {
-    if (!caseName) return
+    if (!caseName || fromRail) return
     for (const c of cards) {
       const st = states[`${caseName}\n${c.name}`]
       const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
@@ -958,7 +966,7 @@ export default function Devices() {
             onClick={(e) => e.stopPropagation()}
           >
             <Suspense fallback={<div className="flex h-full items-center justify-center"><ForensicLoader label={L('Đang dựng đồ thị quan hệ…', 'Building relationship graph…')} /></div>}>
-              {waitingDevice ? <div className="flex h-full items-center justify-center"><ForensicLoader label={L('Đang dựng đồ thị quan hệ…', 'Building relationship graph…')} /></div> : <ForensicForceGraph caseName={caseName} deviceName={activeDevice} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />}
+              {waitingDevice ? <div className="flex h-full items-center justify-center"><ForensicLoader label={L('Đang dựng đồ thị quan hệ…', 'Building relationship graph…')} /></div> : <ForensicForceGraph key={activeDevice} caseName={caseName} deviceName={activeDevice} lang={lang} theme={theme} onClose={railView ? undefined : closeGraph} />}
             </Suspense>
           </div>
         </div>
@@ -1389,7 +1397,22 @@ export default function Devices() {
       )}
     </>
   )
-  if (railView) return <CaseShell caseName={urlCase} active={mapOpen ? 'map' : 'graph'} deviceParam={rawDeviceParam || undefined} deviceLabel={activeDevice || rawDeviceParam || undefined}>{caseViews}</CaseShell>
+  if (railView) return <CaseShell caseName={urlCase} active={mapOpen ? 'map' : 'graph'} deviceParam={rawDeviceParam || undefined} deviceLabel={activeDevice || rawDeviceParam || undefined}>
+    {urlCase !== '__all__' && <label className="df-scope">
+      <b>{L('Phạm vi','Scope')}</b>
+      <select aria-label={L('Thiết bị','Device')} value={activeDevice} onChange={e => {
+        const next = new URLSearchParams(searchParams)
+        const device = devs.find(d=>d.name===e.target.value)
+        if (device) next.set('device',String(device.id ?? device.name))
+        else next.delete('device')
+        setSearchParams(next)
+      }}>
+        <option value="">{L('Toàn bộ vụ án','Whole case')}</option>
+        {devs.map(d=><option key={d.name} value={d.name}>{d.name}</option>)}
+      </select>
+    </label>}
+    {caseViews}
+  </CaseShell>
 
   return (
     <div className={`${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>

@@ -449,3 +449,22 @@ select option { background-color: #ffffff; color: #111827; }
   .df-work .case-hud-light > .relative.flex > section {min-width:280px}
   .df-work .df-cases input {font-size:13px}
 }
+
+.df-popup {position:fixed;top:76px;z-index:100;width:224px;background:white;color:#203753;border:1px solid #bbc9d7;box-shadow:0 4px 12px #12325122;padding:4px}
+.df-popup button {width:100%;border-radius:3px}
+.df-scope {display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:6px 14px;border-bottom:1px solid #cdd4dc;background:#f7f9fc;color:#263b53;font-size:13px}
+.df-scope select,.df-form select {max-width:100%;background:white;border:1px solid #bfccda;border-radius:3px;padding:4px 8px;color:#263b53}
+.df-scope select {max-width:min(340px,65vw)}
+.df-action {display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:3px;color:white;background:#195b96;font-weight:600;cursor:pointer;font-size:13px}
+.df-action:hover {background:#124678}
+.df-action:disabled {opacity:.5;cursor:default}
+.df-summary {background:#f1f4f8;color:#20344b;overflow:auto;padding:clamp(8px,1.4vw,22px);height:100%}
+.df-summary section {border:1px solid #ced8e3;background:white;margin-bottom:14px}
+.df-summary header {display:flex;align-items:center;gap:10px;justify-content:space-between;border-bottom:1px solid #dbe3ec;padding:8px 14px;flex-wrap:wrap}
+.df-summary h2 {font-size:14px;font-weight:600}
+.df-summary table {width:100%;text-align:left;white-space:nowrap}
+.df-summary :is(td,th) {padding:8px 14px;border-bottom:1px solid #e6ebf0}
+.df-summary th {background:#f8fafc;color:#506479;font-size:12px;font-weight:600}
+.df-summary tr:hover td {background:#f3f8fc}
+.df-summary td button {color:#155d97;font-weight:600;cursor:pointer}
+.df-summary button:hover {text-decoration:underline}

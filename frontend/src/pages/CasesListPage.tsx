@@ -22,6 +22,8 @@ export default function CasesListPage() {
   const [loading, setLoading] = useState(() => !cachedCases)
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
+  const [sort, setSort] = useState('new')
+  const [syncFilter, setSyncFilter] = useState('all')
 
   // Modal tạo / sửa vụ án
   const [modal, setModal] = useState<{ mode: 'create' | 'edit'; target?: Case } | null>(null)
@@ -86,13 +88,17 @@ export default function CasesListPage() {
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase()
-    if (!s) return cases
-    return cases.filter(c =>
+    return cases.filter(c => {
+      if (syncFilter === 'all') return true
+      const rows = syncSt.filter(row=>row.case_name===c.name)
+      const synced = rows.length > 0 && rows.every(row=>row.state==='done')
+      return syncFilter === 'done' ? synced : !synced
+    }).filter(c =>
       c.name.toLowerCase().includes(s) ||
       (c.code || '').toLowerCase().includes(s) ||
       (c.note || '').toLowerCase().includes(s)
-    )
-  }, [cases, q])
+    ).sort((a,b) => sort === 'name' ? a.name.localeCompare(b.name) : b.created_at.localeCompare(a.created_at))
+  }, [cases, q, sort, syncFilter, syncSt])
 
   const openCreate = () => {
     setFName('')
@@ -129,6 +135,8 @@ export default function CasesListPage() {
       const extra = { officer: fOfficer, place: fPlace, seized_on: fSeized }
       if (modal?.mode === 'create') {
         await api.createCase(name, fNote.trim() || undefined, fCode.trim() || undefined, extra)
+        navigate(`/cases/${encodeURIComponent(name)}/overview`)
+        return
       } else if (modal?.mode === 'edit' && modal.target) {
         await api.updateCase(modal.target.name, name, fNote.trim(), fCode.trim() || undefined, extra)
       }
@@ -205,6 +213,15 @@ export default function CasesListPage() {
               }`}
             />
           </div>
+              <select className="h-7 rounded border border-slate-300 px-2" aria-label={L('Đồng bộ','Sync')} value={syncFilter} onChange={e=>setSyncFilter(e.target.value)}>
+                <option value="all">{L('Tất cả trạng thái','All sync states')}</option>
+                <option value="done">{L('Đã đồng bộ','Synced')}</option>
+                <option value="pending">{L('Chưa hoàn tất','Not fully synced')}</option>
+              </select>
+              <select className="h-7 rounded border border-slate-300 px-2" aria-label={L('Sắp xếp','Sort')} value={sort} onChange={e=>setSort(e.target.value)}>
+                <option value="new">{L('Mới nhất','Newest')}</option>
+                <option value="name">{L('Tên vụ án','Case name')}</option>
+              </select>
               <button
                 type="button"
                 onClick={openCreate}
@@ -229,7 +246,7 @@ export default function CasesListPage() {
           <div className={`rounded-xl border py-14 text-center ${statCls}`}>
             <Briefcase size={32} className="mx-auto mb-2 opacity-40" />
             <div className="text-sm font-semibold opacity-90">
-              {q ? L('Không tìm thấy vụ án', 'No matching cases') : L('Chưa có vụ án nào', 'No cases yet')}
+              {q || syncFilter !== 'all' ? L('Không tìm thấy vụ án', 'No matching cases') : L('Chưa có vụ án nào', 'No cases yet')}
             </div>
           </div>
         ) : (
@@ -258,7 +275,7 @@ export default function CasesListPage() {
                   return (
                     <tr
                       key={c.name}
-                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/subjects`)}
+                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/overview`)}
                       className="cursor-pointer transition-colors hover:bg-sky-50/70"
                     >
                       <td className="py-1.5 px-3 whitespace-nowrap">

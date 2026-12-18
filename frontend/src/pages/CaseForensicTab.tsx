@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useI18n } from '../i18n'
 import { CaseShell, type RailKey } from '../components/CaseRail'
 import { useSessionUser } from '../hooks/use-session-user'
 import { api, type CaseRow, type SourceRow } from '../features/forensic/api'
@@ -31,9 +32,10 @@ export default function CaseForensicTab({
   activeKey?: RailKey
 }) {
   const { name = '' } = useParams()
-  const caseName = overrideCaseName !== undefined ? overrideCaseName : decodeURIComponent(name)
+  const caseName = overrideCaseName !== undefined ? overrideCaseName : name
   const navigate = useNavigate()
-  const [sp] = useSearchParams()
+  const {lang} = useI18n()
+  const [sp, setSp] = useSearchParams()
   const user = useSessionUser()
   const me = user?.id ? { id: user.id, role: user.role ?? '' } : null
 
@@ -154,6 +156,21 @@ export default function CaseForensicTab({
 
   return (
     <CaseShell caseName={shellCaseName} active={activeKey ?? tab}>
+      {tab === 'search' && current && (
+        <label className="df-scope">
+          <b>{lang === 'vi' ? 'Tìm kiếm' : 'Search'}</b> {lang === 'vi' ? 'Phạm vi' : 'Scope'}
+          <select aria-label={lang === 'vi' ? 'Nguồn dữ liệu' : 'Data source'} value={sp.get('src') || ''} onChange={e => {
+            const next = new URLSearchParams(sp)
+            if (e.target.value) next.set('src',e.target.value)
+            else next.delete('src')
+            setSelection(null)
+            setSp(next)
+          }}>
+            <option value="">{lang === 'vi' ? 'Toàn bộ vụ án' : 'Whole case'}</option>
+            {sources.map(source => <option key={source.id} value={source.id}>{source.code} · {source.name}</option>)}
+          </select>
+        </label>
+      )}
       <Ctx.Provider value={ctx}>
         <div className="veronica-os in-console mf-light flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
           <section
@@ -172,7 +189,7 @@ export default function CaseForensicTab({
               ) : !isAll && !current ? (
                 <div className="rounded-xl border border-slate-200 bg-white p-6 text-center space-y-3 shadow-sm">
                   <div className="text-sm text-slate-700">
-                    Hồ sơ <b>{caseName}</b> chưa có trên máy chủ phân tích (50.21) hoặc đang chờ đồng bộ.
+                    Hồ sơ <b>{caseName}</b> chưa có trên máy chủ phân tích hoặc đang chờ đồng bộ.
                   </div>
                   <div className="flex items-center justify-center gap-2">
                     <button
@@ -193,7 +210,7 @@ export default function CaseForensicTab({
                 </div>
               ) : (
                 <>
-                  {tab === 'search' && <SearchTab />}
+                  {tab === 'search' && <SearchTab key={sp.get('src') || 'all'} />}
                   {tab === 'faces' && <FacesTab />}
                   {tab === 'entities' && <EntitiesTab />}
                   {tab === 'reports' && <ReportsTab />}

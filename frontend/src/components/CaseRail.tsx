@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronRight, Smartphone, Files, FileCheck, Folders, Globe,
+  ArrowLeft, ChevronDown, ChevronRight, Smartphone, Files, FileCheck, Folders, Globe,
   LayoutDashboard, LogOut, MapPin, Network, Search, Sparkles,
 } from 'lucide-react'
 import { api } from '../api'
@@ -42,63 +42,53 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
   const c = encodeURIComponent(hasCase ? caseName : '__all__')
   const dq = deviceParam ? `device=${encodeURIComponent(deviceParam)}` : ''
 
-  const items: { key: RailKey; icon: ReactNode; label: string; go: () => void }[] = [
-    {
-      key: 'home',
-      icon: <LayoutDashboard size={18} />,
-      label: L('Tổng quan', 'Overview'),
-      go: () => navigate('/overview'),
-    },
-    {
-      key: 'cases',
-      icon: <Folders size={18} />,
-      label: L('Vụ án', 'Cases'),
-      go: () => navigate('/cases'),
-    },
-    ...(hasCase ? [
-      { key: 'subjects' as const, icon: <Smartphone size={16} />, label: L('Thiết bị', 'Devices'), go: () => navigate(`/cases/${c}/subjects`) },
-      { key: 'evidence' as const, icon: <Files size={16} />, label: L('Chứng cứ', 'Evidence'), go: () => navigate(`/cases/${c}${dq ? '?' + dq : ''}`) },
-    ] : []),
-    {
-      key: 'search',
-      icon: <Search size={18} />,
-      label: L('Tìm kiếm', 'Search'),
-      go: () => navigate(hasCase ? `/cases/${c}/search` : '/search'),
-    },
-    {
-      key: 'map',
-      icon: <MapPin size={18} />,
-      label: L('Bản đồ GPS', 'GPS Map'),
-      go: () => navigate(`/devices?case=${c}&open=map${dq ? `&${dq}` : ''}`),
-    },
-    {
-      key: 'graph',
-      icon: <Network size={18} />,
-      label: L('Đồ thị quan hệ', 'Relationship Graph'),
-      go: () => navigate(`/devices?case=${c}&open=graph${dq ? `&${dq}` : ''}`),
-    },
-    {
-      key: 'reports',
-      icon: <FileCheck size={18} />,
-      label: L('Báo cáo', 'Reports'),
-      go: () => navigate(hasCase ? `/cases/${c}/reports` : '/reports'),
-    },
-    {
-      key: 'assistant',
-      icon: <Sparkles size={18} />,
-      label: L('Trợ lý AI', 'AI Assistant'),
-      go: () => navigate(hasCase ? `/cases/${c}/assistant` : '/assistant'),
-    },
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const base = `/cases/${c}`
+  const tools = [
+    {key:'search', icon: Search, label:L('Tìm kiếm', 'Search'), url:base + '/search'},
+    {key:'map', icon:MapPin, label:L('Bản đồ GPS','GPS Map'), url:`/devices?case=${c}&open=map${dq ? '&'+dq : ''}`},
+    {key:'graph', icon:Network, label:L('Đồ thị quan hệ','Relationship Graph'), url:`/devices?case=${c}&open=graph${dq ? '&'+dq : ''}`},
+    {key:'assistant', icon:Sparkles, label:L('Trợ lý AI','AI Assistant'), url:base + '/assistant'},
   ]
-
+  useEffect(() => {
+    if (!open) return
+    const close = (e: PointerEvent) => {
+      if (!popup.current?.contains(e.target as Node) && !trigger.current?.contains(e.target as Node)) setOpen(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); trigger.current?.focus() }
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  const link = (key: RailKey, label: string, icon: ReactNode, url: string) => (
+    <button type="button" onClick={() => navigate(url)} aria-current={key === active ? 'page' : undefined}>{icon}{label}</button>
+  )
   return (
     <nav aria-label={L('Điều hướng', 'Navigation')} className={`df-tools ${panelCls} ${className}`}>
-      {items.map(m => (
-        <button key={m.key} type="button" onClick={m.go}
-          aria-current={m.key === (active === 'overview' ? 'cases' : active) ? 'page' : undefined}>
-          {m.icon}{m.label}
+      {hasCase ? <>
+        {link('overview', L('Tổng quan','Overview'), <LayoutDashboard size={16}/>, base + '/overview')}
+        {link('subjects', L('Thiết bị','Devices'), <Smartphone size={16}/>, base + '/subjects')}
+        {link('evidence', L('Chứng cứ','Evidence'), <Files size={16}/>, base)}
+        <button type="button" ref={trigger} aria-expanded={open} aria-controls="analysis-tools"
+          aria-current={tools.some(t => t.key === active) ? 'page' : undefined} onClick={() => setOpen(!open)}>
+          <Network size={16}/>{L('Phân tích','Analysis')}<ChevronDown size={14}/>
         </button>
-      ))}
+        {open && <div id="analysis-tools" ref={popup} className="df-popup" style={{left: Math.max(4, Math.min(window.innerWidth - 228, trigger.current?.getBoundingClientRect().left || 0))}}>
+          {tools.map(({key,icon:Icon,label,url}) => <button key={key} type="button" aria-current={key === active ? 'page' : undefined}
+            onClick={() => { setOpen(false); navigate(url) }}><Icon size={15}/>{label}</button>)}
+        </div>}
+        {link('reports', L('Báo cáo','Reports'), <FileCheck size={16}/>, base + '/reports')}
+      </> : <>
+        {link('cases',L('Hồ sơ vụ án','Case files'),<Folders size={16}/>,'/cases')}
+        {link('home',L('Thống kê hệ thống','System overview'),<LayoutDashboard size={16}/>,'/overview')}
+      </>}
     </nav>
   )
 }
@@ -135,58 +125,31 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => navigate('/overview')}
-              title={L('Tổng quan', 'Overview')}
+              onClick={() => navigate('/cases')}
+              title={L('Hồ sơ vụ án', 'Case files')}
               className="inline-flex items-center gap-2 font-display font-semibold leading-none text-sm whitespace-nowrap cursor-pointer shrink-0"
             >
               <img src="/logo.png" width={30} height={30} alt="" aria-hidden="true" className="shrink-0" />
               <span>DFIS</span>
-              <span className="hidden xl:inline border-l border-white/30 pl-3 text-xs font-normal">Digital Forensic Investigation System</span>
+              <span className="hidden sm:inline border-l border-white/30 pl-3 text-xs">{L('Hồ sơ vụ án','Case files')}</span>
             </button>
-
-            {hasCase && (
-              <>
-                <ChevronRight size={14} className="opacity-45 shrink-0" />
-                {deviceParam ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/cases/${enc}/subjects`)}
-                      title={L('Quay lại vụ án', 'Back to case')}
-                      className="font-semibold text-sm text-white hover:underline truncate cursor-pointer"
-                    >
-                      {caseLabel}
-                    </button>
-                    <ChevronRight size={14} className="opacity-45 shrink-0" />
-                    <span className="font-semibold text-sm truncate text-white" title={deviceLabel || deviceParam}>
-                      {deviceLabel || deviceParam}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/cases/${enc}/subjects`)}
-                      title={L('Quay lại danh sách thiết bị', 'Back to devices')}
-                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium transition-colors cursor-pointer shrink-0 bg-slate-100 hover:bg-slate-200 text-[#111827]"
-                    >
-                      <ArrowLeft size={12} />
-                      <span>{L('Quay lại', 'Back')}</span>
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-semibold text-sm text-white truncate">{caseLabel}</span>
-                    {code && (
-                      <span className="hidden sm:inline rounded px-1.5 py-0.5 text-xs font-mono shrink-0 bg-slate-100 text-[#111827]">
-                        {code}
-                      </span>
-                    )}
-                  </>
-                )}
-              </>
-            )}
+            {hasCase && <>
+              <ChevronRight size={14} className="opacity-60 shrink-0"/>
+              <button type="button" className="truncate font-semibold" onClick={() => navigate(`/cases/${enc}/overview`)}>{caseLabel}</button>
+              {code && <span className="hidden md:block text-xs opacity-75">{code}</span>}
+              {deviceParam && <>
+                <ChevronRight size={14} className="opacity-60 shrink-0"/>
+                <span className="truncate">{deviceLabel || deviceParam}</span>
+                <button type="button" className="flex shrink-0 items-center gap-1 px-2 text-xs"
+                  onClick={() => window.history.state?.usr?.fromDevices ? navigate(-1) : navigate(`/cases/${enc}/subjects`)}>
+                  <ArrowLeft size={14}/>{L('Quay lại','Back')}
+                </button>
+              </>}
+            </>}
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
+            {!hasCase && <button
               type="button"
               onClick={() => navigate('/cases/__all__/subjects')}
               className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
@@ -195,7 +158,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
             >
               <Globe size={13} />
               <span>{L('Hệ thống', 'System')}</span>
-            </button>
+            </button>}
             <NotificationBell />
 
             <button

@@ -130,7 +130,7 @@ export default function App() {
           path={`/cases/:name/${t}`}
           element={
             <RequireAuth>
-              <Suspense fallback={Loading}><CaseForensicTab tab={t} /></Suspense>
+              <Suspense fallback={Loading}>{t === 'overview' ? <CaseSubjects overview /> : <CaseForensicTab tab={t} />}</Suspense>
             </RequireAuth>
           }
         />

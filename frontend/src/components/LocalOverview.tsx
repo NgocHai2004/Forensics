@@ -245,7 +245,7 @@ export function LocalOverview({ caseName }: { caseName?: string }) {
           <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1"><CalendarDays size={13} /> {nowStr}</span>
             {activeCase?.code && <span className="font-mono text-[#0284c7] font-semibold">Mã: {activeCase.code}</span>}
-            <span>Tổng hợp dữ liệu local (.159) &amp; kết quả phân tích CDS (50.21)</span>
+            <span>Dữ liệu thu thập và kết quả phân tích CDS</span>
           </div>
         </div>
         {isCase && (

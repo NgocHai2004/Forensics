@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import {
-  LayoutGrid, List, ArrowLeft, Cpu, Filter, HardDrive, Inbox, Layers,
+  LayoutGrid, List, Plus, Cpu, Filter, HardDrive, Inbox, Layers,
   Download, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
 } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
@@ -23,9 +23,15 @@ const ROLE_META: Record<SubjectRole, { vi: string; en: string; cls: string }> = 
 type MediaGroup = 'all' | 'android' | 'ios' | 'usb' | 'sdcard' | 'hdd' | 'nvme'
 type UsbItem = Awaited<ReturnType<typeof api.usb>>['items'][number]
 
-export default function CaseSubjects() {
+export default function CaseSubjects({ overview = false }: { overview?: boolean }) {
+  const location = useLocation()
+  const [params] = useSearchParams()
+  return <DeviceWorkspace key={location.pathname} overview={overview} initialSubject={params.get('subject') || 'all'} />
+}
+
+function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialSubject:string}) {
   const { name = '' } = useParams()
-  const caseName = decodeURIComponent(name)
+  const caseName = name
   const navigate = useNavigate()
   const { lang, theme } = useI18n()
   const { notify } = useNotify()
@@ -39,9 +45,12 @@ export default function CaseSubjects() {
   const [devices, setDevices] = useState<Device[]>(() => cachedDevs?.items ?? [])
   const [loading, setLoading] = useState(() => !(cachedSubj && cachedDevs))
   const [err, setErr] = useState('')
-  const [q, setQ] = useState('')
-  const [activeTab, setActiveTab] = useState<string>('all')
-  const [mediaFilter, setMediaFilter] = useState<MediaGroup>('all')
+  const base = '/cases/' + encodeURIComponent(caseName)
+  const [record, setRecord] = useState(cachedSubj?.case)
+  const restored = useRef(window.history.state?.usr?.deviceView).current
+  const [q, setQ] = useState<string>(restored?.q || '')
+  const [activeTab, setActiveTab] = useState<string>(restored?.activeTab || initialSubject)
+  const [mediaFilter, setMediaFilter] = useState<MediaGroup>(restored?.mediaFilter || 'all')
 
   const [modal, setModal] = useState<{ mode: 'create' | 'edit'; target?: Subject } | null>(null)
   const [fName, setFName] = useState('')
@@ -66,6 +75,7 @@ export default function CaseSubjects() {
     if (!caseName) return
     try {
       const [sRes, dRes] = await Promise.all([api.subjects(caseName), api.devices(caseName)])
+      setRecord(sRes.case)
       setSubjects(sRes.subjects)
       setDevices(dRes.items)
       setErr('')
@@ -87,6 +97,7 @@ export default function CaseSubjects() {
   const [syncs, setSyncs] = useState<Record<string, SyncState>>({})
   useEffect(() => {
     if (!caseName) return
+    if (overview) return
     let alive = true
     let busy = false // lượt trước chưa xong thì bỏ qua: poll chồng chiếm hết 6 kết nối, ảnh bản đồ không tải được
     const tick = () => { if (busy) return; busy = true; Promise.all([api.usb(), api.deviceStatus(), api.devices(caseName), api.syncState(caseName).catch(() => ({ items: [] as SyncState[] }))])
@@ -127,8 +138,9 @@ export default function CaseSubjects() {
       return
     }
     try {
-      if (subjectId != null) await api.createDevice(caseName, devName, u.type, subjectId).catch(() => {})
+      if (subjectId != null) await api.createDevice(caseName, devName, u.type, subjectId)
       await api.deviceImage(caseName, devName, u.serial)
+      return true
     } catch (e) {
       setErr((e as Error).message)
     }
@@ -141,6 +153,7 @@ export default function CaseSubjects() {
   // Đóng image xong thì tự trích xuất tiếp (mỗi máy thử 1 lần mỗi lần mở trang)
   const autoTried = useRef(new Set<string>())
   useEffect(() => {
+    if (overview || caseName === '__all__') return
     for (const d of devices) {
       if (states[d.name]?.running || stageOf(d) !== 'imaged' || autoTried.current.has(d.name)) continue
       autoTried.current.add(d.name)
@@ -297,6 +310,8 @@ export default function CaseSubjects() {
   }
 
   const stageLabel = (d: Device) => {
+    if (stageOf(d) === 'error') return {text:L('Lỗi','Error'), cls:'text-red-600'}
+    if (stageOf(d) === 'imaging' || stageOf(d) === 'extracting') return {text:L('Đang xử lý','Processing'), cls:'text-amber-700'}
     if (d.stage === 'done') return { text: L('Đã xong', 'Done'), cls: 'bg-emerald-500/15 text-emerald-500' }
     if (d.stage === 'partial') return { text: L('Dở dang', 'Partial'), cls: 'bg-amber-500/15 text-amber-500' }
     if (d.stage === 'imaged') return { text: L('Đã đóng gói', 'Imaged'), cls: 'bg-sky-500/15 text-sky-400' }
@@ -331,7 +346,38 @@ export default function CaseSubjects() {
   const hdrCls = !isDark && !isLightHud ? 'bg-slate-50 border-slate-200' : 'border-current/10'
 
   const [grid, setGrid] = useState(() => localStorage.getItem('df.deviceView') === 'grid')
-  const [selectedKey, selectDevice] = useState('')
+  const [params, setParams] = useSearchParams()
+  const [selectedKey, selectDevice] = useState<string>(restored?.selectedKey || '')
+  const tableRef = useRef<HTMLDivElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(false)
+  useEffect(() => {
+    if (loading || !visibleDevices.length || scrolled.current) return
+    scrolled.current = true
+    if (gridRef.current) gridRef.current.scrollTop = restored?.top || 0
+    if (tableRef.current) tableRef.current.scrollTop = restored?.row || 0
+  }, [loading, visibleDevices, restored])
+  const viewEvidence = (d:Device) => {
+    const state = window.history.state
+    const deviceView = {q, activeTab, mediaFilter, selectedKey:deviceKey(d), top:gridRef.current?.scrollTop, row:tableRef.current?.scrollTop}
+    window.history.replaceState({...state,usr:{...state?.usr,deviceView}}, '')
+    const source = (d as Device & {case_name?:string}).case_name || caseName
+    navigate(`/cases/${encodeURIComponent(source)}?device=${encodeURIComponent(d.id ?? d.name)}`,{state:{fromDevices:true}})
+  }
+  const [adding, setAdding] = useState(params.get('add') === '1')
+  const [serial, setSerial] = useState('')
+  const [owner, setOwner] = useState('')
+  const [starting, setStarting] = useState(false)
+  const candidate = plugged.find(x => x.u.serial === serial)
+  const closeAdd = () => {
+    setAdding(false)
+    if (params.has('add')) setParams({}, {replace:true})
+  }
+  const addDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (adding) addDialog.current?.showModal()
+    else addDialog.current?.close()
+  }, [adding])
   const deviceKey = (d: Device) => JSON.stringify([(d as Device & {case_name?: string}).case_name || caseName, d.id ?? d.name])
   const selected = visibleDevices.find(d => deviceKey(d) === selectedKey) ?? visibleDevices[0]
 
@@ -369,7 +415,7 @@ export default function CaseSubjects() {
               </div>
             )}
             {canView && (
-              <button type="button" onClick={e => { e.stopPropagation(); navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`) }} className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1.5 text-[11px] font-semibold text-white cursor-pointer">
+              <button type="button" onClick={e => { e.stopPropagation(); viewEvidence(d) }} className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1.5 text-[11px] font-semibold text-white cursor-pointer">
                 {L('Xem chứng cứ', 'View evidence')}
               </button>
             )}
@@ -545,7 +591,7 @@ export default function CaseSubjects() {
         key={d.name}
         onClick={() => {
           if (canView) {
-            navigate(`/cases/${encodeURIComponent((d as Device & { case_name?: string }).case_name || caseName)}?device=${d.id ?? encodeURIComponent(d.name)}`)
+            viewEvidence(d)
           }
         }}
         className={`group relative rounded-[24px] border-[3px] p-1.5 transition-all cursor-pointer flex flex-col shadow-sm ${
@@ -690,7 +736,47 @@ export default function CaseSubjects() {
   }
 
   return (
-    <CaseShell caseName={caseName} active="subjects">
+    <CaseShell caseName={caseName} active={overview ? 'overview' : 'subjects'}>
+      {overview ? (
+        <div className="df-summary">
+          {err && <p role="alert" className="p-3 text-red-700">{err}</p>}
+          <section>
+            <header><h1 className="text-base font-semibold break-all">{caseName}</h1>
+              <button className="df-action" onClick={() => navigate(base + '/subjects')}>{L('Quản lý thiết bị','Manage devices')}</button>
+            </header>
+            <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 p-4">
+              {[[L('Mã hồ sơ','Case code'),record?.code],[L('Cán bộ phụ trách','Officer'),record?.officer],
+                [L('Ngày tạo','Created'),record?.created_at && new Date(record.created_at).toLocaleDateString(lang)],
+                [L('Địa điểm thu giữ','Seizure location'),record?.place]].map(([label,value]) =>
+                <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold mt-1 break-words">{value || '—'}</dd></div>)}
+            </dl>
+            {record?.note && <p className="px-4 pb-4">{record.note}</p>}
+          </section>
+          <section>
+            <header><h2>{L('Đối tượng','Subjects')} ({subjects.length})</h2>
+              <button className="df-action" onClick={openCreate}><UserPlus size={15}/>{L('Thêm đối tượng','Add subject')}</button></header>
+            {subjects.length ? <div className="overflow-auto"><table>
+              <thead><tr><th>{L('Họ tên','Name')}</th><th>{L('Vai trò','Role')}</th><th>{L('Thiết bị','Devices')}</th><th>{L('Thao tác','Actions')}</th></tr></thead>
+              <tbody>{subjects.map(sub => <tr key={sub.id}>
+                <td>{sub.name}</td><td>{ROLE_META[sub.role]?.[lang === 'vi' ? 'vi' : 'en'] || sub.role}</td><td>{countByTab[sub.id] || 0}</td>
+                <td><button onClick={() => openEdit(sub)}>{L('Sửa','Edit')}</button>
+                  <button className="ml-6" onClick={() => navigate(base+'/subjects?subject='+sub.id)}>{L('Xem thiết bị','View devices')}</button></td>
+              </tr>)}</tbody></table></div> : <p className="p-4">{loading ? '…' : L('Chưa có đối tượng. Bạn có thể gán chủ sở hữu sau khi thêm thiết bị.','No subjects yet. You can assign owners later.')}</p>}
+          </section>
+          <section>
+            <header><h2>{L('Thiết bị','Devices')} ({devices.length})</h2>
+              <button className="df-action" onClick={() => navigate(base+'/subjects?add=1')}><Plus size={15}/>{L('Thêm thiết bị','Add device')}</button></header>
+            {devices.length ? <div className="overflow-auto"><table>
+              <thead><tr><th>{L('Thiết bị','Device')}</th><th>{L('Chủ sở hữu','Owner')}</th><th>{L('Dung lượng','Size')}</th><th>{L('Trạng thái','Status')}</th><th>{L('Thao tác','Actions')}</th></tr></thead>
+              <tbody>{devices.map(d => <tr key={deviceKey(d)}>
+                <td>{d.name}</td><td>{subjects.find(x=>x.id===d.subject_id)?.name || L('Chưa gán','Unassigned')}</td>
+                <td>{fmtSize(d.size || d.raw_size || 0)}</td><td>{stageLabel(d).text}</td>
+                <td>{d.count || d.raw_count || d.stage==='done' ? <button onClick={() => navigate(base+'?device='+encodeURIComponent(d.id ?? d.name), {state:{fromDevices:true}})}>{L('Xem chứng cứ','View evidence')}</button>
+                  : <button onClick={() => navigate(base+'/subjects')}>{L('Quản lý','Manage')}</button>}</td>
+              </tr>)}</tbody></table></div> : <p className="p-4">{loading ? '…' : L('Kết nối điện thoại hoặc ổ lưu trữ, sau đó chọn Thêm thiết bị.','Connect a phone or drive, then choose Add device.')}</p>}
+          </section>
+        </div>
+      ) : (
       <div className={`flex-1 min-w-0 min-h-0 flex flex-col rounded-xl border overflow-hidden ${panelCls}`}>
         <aside className={`w-full shrink-0 flex items-center gap-1 border-b ${isDark || isLightHud ? "border-current/10" : "border-slate-200"}`}>
           <div className={`shrink-0 flex items-center gap-3 pl-3 ${hdrCls}`}>
@@ -833,9 +919,9 @@ export default function CaseSubjects() {
               )
             })}
           </div>
-          <button type="button" onClick={() => navigate(`/cases/${encodeURIComponent(caseName)}/overview`)} className="ml-auto mr-3 inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-current/15 px-3 py-2 text-xs font-semibold hover:bg-current/5 cursor-pointer">
-            <ArrowLeft size={14} /> {L('Quay lại tổng quan', 'Back to overview')}
-          </button>
+          {caseName !== '__all__' && <button type="button" className="df-action ml-auto mr-3 shrink-0" onClick={() => {
+            setOwner(Number(activeTab) ? activeTab : ''); setSerial(''); setAdding(true)
+          }}><Plus size={15}/>{L('Thêm thiết bị','Add device')}</button>}
         </aside>
 
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
@@ -926,10 +1012,10 @@ export default function CaseSubjects() {
             </div>
           )}
 
-          <div className="device-grid-container flex-1 min-h-0 overflow-y-auto p-3">
+          <div ref={gridRef} className="device-grid-container flex-1 min-h-0 overflow-y-auto p-3">
             {loading ? (
               <div className="h-full flex items-center justify-center text-sm opacity-60">{L('Đang tải...', 'Loading...')}</div>
-            ) : visibleDevices.length === 0 && plugged.length === 0 ? (
+            ) : visibleDevices.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center py-12 opacity-60">
                 <Smartphone size={32} className="mb-2 opacity-50" />
                 <div className="text-sm font-medium">{L('Không tìm thấy thiết bị', 'No devices found')}</div>
@@ -938,84 +1024,10 @@ export default function CaseSubjects() {
             ) : (
               <>
               <div className="device-grid grid gap-2.5">
-                {plugged.map(({ u, name: devName }) => {
-                  const acq = states[devName]
-                  const ready = !!(u.ios || u.adb === 'device' || (u.type === 'hdd' && u.size))
-                  const hint = trAcqMsg(acq?.error || (acq?.running ? acq.log : ''), lang) || (ready ? L('Sẵn sàng thu thập', 'Ready to acquire') : u.type === 'hdd'
-                    ? L('Chưa có thẻ nhớ / ổ trong khe', 'No media inserted')
-                    : L('Chưa cấp quyền USB', 'USB not authorized'))
-                  const kindLabel = u.ios ? 'iOS' : u.type === 'hdd' ? L('Ổ cứng', 'Storage') : 'Android'
-                  return (
-                    <div
-                      key={`usb:${u.serial ?? devName}`}
-                      className={`rounded-[24px] border-[3px] border-dashed p-1.5 shadow-sm flex flex-col ${
-                        isDark ? 'bg-[#071530] border-emerald-400/70 text-white' : 'bg-slate-900 border-emerald-500 text-slate-800'
-                      }`}
-                    >
-                      <div className={`flex flex-1 flex-col justify-between gap-1 rounded-[18px] px-2 pt-1 pb-1 min-h-[258px] ${
-                        isDark ? 'bg-[#0b1b3a]' : 'bg-slate-50'
-                      }`}>
-                        <div className="flex flex-col gap-1">
-                          <div className="mx-auto flex h-2 w-12 shrink-0 items-center justify-center gap-1 rounded-full bg-slate-900">
-                            <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
-                          </div>
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <div className="shrink-0 flex items-center justify-center rounded-md bg-white/80 border border-slate-200/70 p-0.5">
-                              <BrandArt
-                                kind={u.ios ? 'ios' : u.type === 'hdd' ? 'disk' : 'android'}
-                                text={[devName, u.serial].filter(Boolean).join(' ')}
-                                size={24}
-                                light={!isDark}
-                              />
-                            </div>
-                            <div className="text-[11px] font-bold truncate min-w-0 flex-1" title={devName}>{devName}</div>
-                          </div>
-                          <div className="flex items-center justify-between gap-1 text-[10px] opacity-85 tabular-nums whitespace-nowrap">
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">
-                              <Usb size={9} aria-hidden="true" />
-                              <span>{L('Đang cắm', 'Plugged')}</span>
-                            </span>
-                            <span className="rounded bg-current/10 px-1 py-0.5 text-[9px] font-semibold">{kindLabel}</span>
-                          </div>
-                        </div>
-
-                        <div className={`rounded-lg border px-2 py-1.5 text-[10px] space-y-0.5 ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200/80 bg-white/80'}`}>
-                          {u.size ? (
-                            <div className="flex justify-between gap-1 tabular-nums">
-                              <span className="opacity-60">{L('Dung lượng', 'Storage')}:</span>
-                              <span className="font-medium truncate">{u.used != null ? `${fmtSize(u.used)}/${fmtSize(u.size)}` : fmtSize(u.size)}</span>
-                            </div>
-                          ) : null}
-                          {u.serial && (
-                            <div className="flex justify-between gap-1 font-mono">
-                              <span className="opacity-60 font-sans">Serial:</span>
-                              <span className="truncate">{u.serial.slice(-10)}</span>
-                            </div>
-                          )}
-                          <div className={`text-[10px] font-medium line-clamp-2 pt-0.5 ${acq?.error ? 'text-red-500' : ready ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-500'}`} title={hint}>
-                            {hint}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-col gap-1">
-                          <button
-                            type="button"
-                            disabled={!!acq?.running}
-                            onClick={() => void acquire(devName, u, activeTab !== 'all' && activeTab !== 'unassigned' ? Number(activeTab) : null)}
-                            className="w-full rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-60 py-1 text-[11px] font-semibold text-white cursor-pointer disabled:cursor-default tabular-nums"
-                          >
-                            {acq?.running ? `${acq.pct}%` : L('Thu thập', 'Acquire')}
-                          </button>
-                          <div className="mx-auto mt-0.5 h-1 w-10 shrink-0 rounded-full bg-current opacity-20" />
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
                 {grid && visibleDevices.map(d => renderDeviceCard(d))}
               </div>
               {!grid && selected && <div className="df-register">
-                <div className="overflow-auto max-h-[48dvh]">
+                <div ref={tableRef} className="overflow-auto max-h-[48dvh]">
                   <table className="w-full text-left whitespace-nowrap">
                     <thead><tr>
                       <th>{L('Thiết bị','Device')} ({visibleDevices.length})</th><th>{L('Hệ điều hành','OS')}</th>
@@ -1033,6 +1045,41 @@ export default function CaseSubjects() {
         </section>
       </div>
 
+      )}
+      <dialog ref={addDialog} onCancel={e => {e.preventDefault(); if (!starting) closeAdd()}}
+        className="df-form m-auto w-[min(440px,94vw)] rounded border border-slate-300 bg-white text-slate-800 backdrop:bg-slate-900/40">
+        <form className="flex flex-col gap-4 p-5" onSubmit={async e => {
+          e.preventDefault()
+          if (!candidate || starting) return
+          setStarting(true)
+          try {
+            if (await acquire(candidate.name,candidate.u,owner ? Number(owner) : null)) {
+              setActiveTab('all'); setQ(''); setMediaFilter('all'); closeAdd()
+              notify(L('Đã bắt đầu thu thập','Acquisition started'))
+            }
+          } finally { setStarting(false) }
+        }}>
+          <h2 className="text-base font-semibold">{L('Thu thập thiết bị','Acquire device')}</h2>
+          <p>{L('1. Kết nối thiết bị qua USB và cấp quyền truy cập.','1. Connect via USB and allow access.')}</p>
+          <label className="grid gap-1">{L('2. Chọn thiết bị','2. Select device')}
+            <select required value={serial} onChange={e=>setSerial(e.target.value)}>
+              <option value="">{plugged.length ? L('Chọn thiết bị','Select device') : L('Đang chờ thiết bị mới…','Waiting for a new device…')}</option>
+              {plugged.map(x=><option key={x.name} disabled={!x.u.serial} value={x.u.serial || ''}>{x.name} · {x.u.serial}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1">{L('3. Chủ sở hữu','3. Owner')}
+            <select value={owner} onChange={e=>setOwner(e.target.value)}>
+              <option value="">{L('Chưa gán','Unassigned')}</option>
+              {subjects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
+            </select>
+          </label>
+          {err && <p role="alert" className="text-red-700">{err}</p>}
+          <div className="flex justify-end gap-4">
+            <button type="button" disabled={starting} onClick={closeAdd}>{L('Hủy','Cancel')}</button>
+            <button className="df-action" disabled={!candidate || starting}>{L('Bắt đầu thu thập','Start acquisition')}</button>
+          </div>
+        </form>
+      </dialog>
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>
           <div

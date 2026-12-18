@@ -185,6 +185,11 @@ function parseTsParts(ts?: string): { key: string; y: number; mo: number; sort: 
 }
 
 export default function CaseDetail() {
+  const {name} = useParams()
+  const [params] = useSearchParams()
+  return <EvidenceWorkspace key={JSON.stringify([name,params.get('device')])} />
+}
+function EvidenceWorkspace() {
   const name = useParams().name ?? ''
   const [sp] = useSearchParams()
   const rawDeviceParam = sp.get('device') ?? ''
@@ -227,7 +232,7 @@ export default function CaseDetail() {
   }, [])
 
   // State bộ lọc và chế độ xem Magnet AXIOM
-  const [selectedCategory, setSelectedCategory] = useState<string>('all')
+  const [selectedCategory, setSelectedCategory] = useState<string>(sp.get('category') === 'devinfo' ? 'devinfo' : 'all')
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [activeSearch, setActiveSearch] = useState('')
@@ -248,6 +253,25 @@ export default function CaseDetail() {
   useEffect(() => { setAppFile(null) }, [selectedCategory, activeDevice, selectedArtifactId])
   const [viewMode, setViewMode] = useState<'column' | 'conversation' | 'grid'>('column')
   const [callSort, setCallSort] = useState<'desc' | 'asc'>('desc')
+  const [contextAt, setContextAt] = useState<{x:number;y:number} | null>(null)
+  useEffect(() => {
+    const close = () => setContextAt(null)
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !document.querySelector('dialog[open]')) {
+        const field = document.querySelector<HTMLInputElement>('[data-evidence-search]')
+        if (field) { e.preventDefault(); field.focus(); field.select() }
+      }
+    }
+    document.addEventListener('keydown', key)
+    document.addEventListener('click', close)
+    document.addEventListener('scroll', close, true)
+    return () => {
+      document.removeEventListener('keydown', key)
+      document.removeEventListener('click', close)
+      document.removeEventListener('scroll', close, true)
+    }
+  }, [])
   const [lightbox, setLightbox] = useState(false)
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null)
   const [showTagsDrawer, setShowTagsDrawer] = useState(false)
@@ -731,7 +755,7 @@ export default function CaseDetail() {
     api.fileStats(name, activeDevice || undefined, storeView === 'cloud').then((s) => setSrvStore(s as typeof srvStore)).catch(() => setSrvStore(null)).finally(() => markSide('st'))
   }, [name, activeDevice, storeView])
   const storeStats = useMemo(() => {
-    if (srvStore) return srvStore
+    if (srvStore?.by && STORE.every(s => srvStore.by[s.key])) return srvStore
     const by = Object.fromEntries(STORE.map((s) => [s.key, { n: 0, size: 0 }])) as Record<StoreKey, { n: number; size: number }>
     let n = 0
     let size = 0
@@ -1587,6 +1611,7 @@ export default function CaseDetail() {
               <input
                 type="text"
                 placeholder={t('Type a search term...')}
+                data-evidence-search
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="h-6 w-28 xl:w-36 rounded bg-white text-slate-900 placeholder:text-slate-400 px-2 text-xs border border-slate-300 focus:outline-none focus:ring-1 focus:ring-[#0284c7]"
@@ -1661,7 +1686,7 @@ export default function CaseDetail() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate(`/cases/${encodeURIComponent(name)}/subjects`)}
+                onClick={() => navigate(`/cases/${encodeURIComponent(name)}/subjects?add=1`)}
                 className="shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:border-[#0284c7] hover:text-[#0284c7] cursor-pointer"
               >
                 {L('+ Thu thập', '+ Acquire')}
@@ -1678,7 +1703,7 @@ export default function CaseDetail() {
               setSrc('')
               setSelectedCategory(cat)
               setSelectedSubCategory('all')
-              navigate(`/cases/${encodeURIComponent(name)}?device=${encodeURIComponent(dName)}`)
+              navigate(`/cases/${encodeURIComponent(name)}?device=${encodeURIComponent(dName)}&category=devinfo`)
             }
             const unassignedDevs = devList.filter(d => !(d as any).subject_id)
             const renderDevNode = (d: Device) => {
@@ -1705,7 +1730,7 @@ export default function CaseDetail() {
                 {subjects.map(s => {
                   const sDevs = devList.filter(d => (d as any).subject_id === s.id)
                   const sMatch = !needle || s.name.toLowerCase().includes(needle) || sDevs.some(d => ((d as any).label || d.name).toLowerCase().includes(needle))
-                  if (!sMatch) return null
+                  if (!sMatch || (rawDeviceParam && !sDevs.length)) return null
                   const sKey = `sub:${s.id}`
                   const isOpen = !treeClosed[sKey]
                   return (
@@ -2188,7 +2213,14 @@ export default function CaseDetail() {
                             key={item.id}
                             type="button"
                             title={`${item.displayName} • ${item.timestamp}`}
-                            onClick={() => { setSelectedArtifactId(item.id); setLightbox(true) }}
+                            onClick={() => setSelectedArtifactId(item.id)}
+                        onDoubleClick={() => { if (gridItems.some(g=>g.id===item.id)) setLightbox(true); else if (item.raw) setAppFile(item.raw) }}
+                        onContextMenu={e => {
+                          e.preventDefault()
+                          setSelectedArtifactId(item.id)
+                          setContextAt({x:Math.min(e.clientX,window.innerWidth-232),y:Math.min(e.clientY,window.innerHeight-130)})
+                        }}
+                            onKeyDown={e=>{if(e.key==='Enter'){setSelectedArtifactId(item.id);setLightbox(true)}}}
                             className={`relative aspect-square overflow-hidden bg-slate-200 cursor-pointer ${
                               selectedArtifact?.id === item.id ? 'outline-2 -outline-offset-2 outline-[#0284c7]' : ''
                             }`}
@@ -2593,6 +2625,12 @@ export default function CaseDetail() {
                       <tr
                         key={item.id}
                         onClick={() => setSelectedArtifactId(item.id)}
+                        onDoubleClick={() => { if (gridItems.some(g=>g.id===item.id)) setLightbox(true); else if (item.raw) setAppFile(item.raw) }}
+                        onContextMenu={e => {
+                          e.preventDefault()
+                          setSelectedArtifactId(item.id)
+                          setContextAt({x:Math.min(e.clientX,window.innerWidth-232),y:Math.min(e.clientY,window.innerHeight-130)})
+                        }}
                         className={`cursor-pointer transition-colors ${
                           isSelected
                             ? 'bg-[#0284c7] text-white hover:bg-[#0284c7]'
@@ -3524,6 +3562,11 @@ export default function CaseDetail() {
         </div>
       )}
     </div>
+    {contextAt && selectedArtifact && <div className="df-popup flex flex-col text-left" style={{top:contextAt.y,left:contextAt.x}}>
+      {li >= 0 && <button className="p-2 text-left hover:bg-slate-100" onClick={()=>setLightbox(true)}>{L('Toàn màn hình','Full screen')}</button>}
+      <button className="p-2 text-left hover:bg-slate-100" onClick={()=>setShowTagsDrawer(true)}>{L('Nhãn và ghi chú','Tags and notes')}</button>
+      {selectedArtifact.raw?.file_url && <a className="p-2 hover:bg-slate-100" href={selectedArtifact.raw.file_url} download>{L('Tải bản gốc','Download original')}</a>}
+    </div>}
     </CaseShell>
   )
 }
