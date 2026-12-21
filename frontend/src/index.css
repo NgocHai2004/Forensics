@@ -468,3 +468,7 @@ select option { background-color: #ffffff; color: #111827; }
 .df-summary tr:hover td {background:#f3f8fc}
 .df-summary td button {color:#155d97;font-weight:600;cursor:pointer}
 .df-summary button:hover {text-decoration:underline}
+
+.df-global-tool{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#16396e;font-size:12px;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.df-global-tool:hover{background:#eff6ff;border-color:#93b4df}
+.df-global-tool:focus-visible{outline:2px solid #0284c7;outline-offset:2px}

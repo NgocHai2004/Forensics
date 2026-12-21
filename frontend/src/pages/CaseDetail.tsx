@@ -1,3 +1,5 @@
+import {hint} from '../components/Hints'
+import { FileInput as AcquireIcon } from 'lucide-react'
 import { Tablet, Laptop, HardDrive as DiskIcon, Usb as UsbIcon, Camera as CameraIcon, Film as MediaIcon, Box as UnknownIcon, CardSim as CardIcon } from 'lucide-react'
 import { BrandArt, brandOf } from '../features/forensic/brandArt'
 import { ErrorToast } from '../components/ErrorToast'
@@ -1695,7 +1697,7 @@ function EvidenceWorkspace() {
         {/* =====================================================================
             CỘT 1 (TRÁI): ARTIFACTS CATEGORIES TREE
             ===================================================================== */}
-        <aside className="w-48 lg:w-1/5 lg:min-w-56 lg:max-w-80 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
+        <aside className="w-48 lg:w-[17%] lg:min-w-48 lg:max-w-64 shrink-0 bg-white border-r border-slate-200 flex flex-col overflow-hidden">
           {/* Tìm nút trong cây & nút quản lý thu thập */}
           <div className="p-2 border-b border-slate-200 bg-slate-50 space-y-1.5">
             <div className="relative">
@@ -1720,10 +1722,10 @@ function EvidenceWorkspace() {
               </button>
               <button
                 type="button"
-                onClick={() => navigate(`/cases/${encodeURIComponent(name)}/subjects?add=1`)}
+                {...hint(L('Thu thập','Acquire'))} onClick={() => navigate(`/cases/${encodeURIComponent(name)}/subjects?add=1`)}
                 className="shrink-0 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:border-[#0284c7] hover:text-[#0284c7] cursor-pointer"
               >
-                {L('+ Thu thập', '+ Acquire')}
+                <AcquireIcon size={16}/>
               </button>
             </div>
           </div>

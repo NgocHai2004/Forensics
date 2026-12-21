@@ -63,6 +63,7 @@ def login(req: UserReq, response: Response):
                 "INSERT INTO users(username, pw_hash, created_at) VALUES (%s, %s, %s) ON CONFLICT (username) DO NOTHING",
                 (name.lower() or "admin", pw_hash(req.password, os.urandom(16)), indexer.now()),
             )
+            set_auth(response, name.lower() or "admin")
             return {"username": name or "admin", "open": True}
         u = req.username.strip().lower()
         row = c.execute("SELECT username, pw_hash FROM users WHERE username=%s", (u,)).fetchone()

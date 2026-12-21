@@ -1,3 +1,5 @@
+from fastapi import Depends
+from .review import actor
 """System telemetry, audit log, sessions, packaging, CDS sync, and CSV export endpoints."""
 import json
 import os
@@ -191,9 +193,9 @@ def download_image(img_id: int = PathParam(ge=1)):
 
 
 @router.post("/api/images/{img_id}/verify")
-def verify_image(img_id: int = PathParam(ge=1)):
+def verify_image(img_id: int = PathParam(ge=1), operator=Depends(actor)):
     with get_conn() as c:
-        row = c.execute("SELECT name FROM packages WHERE id=%s", (img_id,)).fetchone()
+        row = c.execute("SELECT name,sha256,size,case_name FROM packages WHERE id=%s", (img_id,)).fetchone()
     if not row:
         raise HTTPException(404, "không tồn tại")
     name = row["name"]
@@ -202,13 +204,15 @@ def verify_image(img_id: int = PathParam(ge=1)):
     man = PACKAGES / f"{stem}.manifest.json"
     if not (arc.is_file() and man.is_file()):
         raise HTTPException(400, "chưa có file gói hoặc manifest")
-    ok, mism = packaging.verify_package(arc, man)
+    ok, mism = packaging.verify_package(arc, man, row['sha256'], row['size'])
     status = "verified" if ok else "corrupt"
     with get_conn() as c:
         c.execute(
             "UPDATE packages SET status=%s, error=%s WHERE id=%s",
-            (status, ", ".join(mism) if mism else None, img_id),
+            (status, ", ".join(mism[:50]) if mism else None, img_id),
         )
+        c.execute("INSERT INTO review_events(case_id,actor,action,detail) SELECT id,%s,'Xác minh',%s FROM cases WHERE name=%s",
+            (operator,name+" · "+status,row["case_name"]))
     return {"status": status, "mismatches": mism[:50], "count": len(mism)}
 
 

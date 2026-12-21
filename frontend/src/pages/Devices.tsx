@@ -23,7 +23,7 @@ const STAGE_CONFIG: Record<
 > = {
   // màu vạch trái của thẻ thay cho nhãn (viền ngoài để xám nhạt): vàng = đã có image, xanh dương = đang chạy, xanh lá = xong, đỏ = lỗi
   new: { label: 'Chưa image', enLabel: 'Not imaged', btn: 'Thu thập dữ liệu', enBtn: 'Collect Data', borderCls: 'border-l-line' },
-  imaging: { label: 'Đang image…', enLabel: 'Imaging…', btn: 'Đang đóng image…', enBtn: 'Creating image…', borderCls: 'border-l-blue-500' },
+  imaging: { label: 'Đang image…', enLabel: 'Imaging…', btn: 'Đang đóng gói…', enBtn: 'Creating image…', borderCls: 'border-l-blue-500' },
   imaged: { label: 'Đã image', enLabel: 'Imaged', btn: 'Bắt đầu trích xuất', enBtn: 'Start Extraction', borderCls: 'border-l-amber-400' },
   partial: { label: 'Thu dở', enLabel: 'Partial', btn: 'Tiếp tục trích xuất', enBtn: 'Resume Extraction', borderCls: 'border-l-amber-400' },
   extracting: { label: 'Đang thu…', enLabel: 'Extracting…', btn: 'Đang trích xuất…', enBtn: 'Extracting…', borderCls: 'border-l-blue-500' },
@@ -97,9 +97,9 @@ export default function Devices() {
   const [graphOpen, setGraphOpen] = useState(searchParams.get('open') === 'graph')
   // mở từ rail trang Đối tượng (?open=) thì đóng là quay về trang đó
   const backToSubjects = () => navigate(`/cases/${encodeURIComponent(urlCase)}/subjects`)
-  const closeMap = () => (searchParams.get('open') === 'map' && urlCase ? backToSubjects() : setMapOpen(false))
-  const closeGraph = () => (searchParams.get('open') === 'graph' && urlCase ? backToSubjects() : setGraphOpen(false))
-  const fromRail = !!(urlCase && searchParams.get('open'))
+  const closeMap = () => (searchParams.get('open') === 'map' && urlCase ? backToSubjects() : navigate('/cases'))
+  const closeGraph = () => (searchParams.get('open') === 'graph' && urlCase ? backToSubjects() : navigate('/cases'))
+  const fromRail = searchParams.get('open') === 'map' || searchParams.get('open') === 'graph'
   // chuyển map <-> graph trên rail chỉ đổi query, trang không mount lại
   useEffect(() => {
     const o = searchParams.get('open')
@@ -258,11 +258,11 @@ export default function Devices() {
   const waitingDevice = !!(rawDeviceParam && /^\d+$/.test(rawDeviceParam) && !activeDevice)
 
   useEffect(() => {
-    if (!mapOpen || !caseName || waitingDevice) return
+    if (!mapOpen || !caseName || caseName === '__all__' || waitingDevice) return
     let alive = true
     setMapLoading(true)
     setMapPoints([]); setMapDevices([]); setMapDetail(null); setMapLoc1(''); setMapLoc2('')
-    api.mapLocations(caseName,activeDevice || undefined)
+    api.mapLocations(caseName === '__all__' ? '__all__' : caseName,activeDevice || undefined)
       .then((r) => {
         if (!alive) return
         const items = activeDevice ? r.items.filter(p => p.device === activeDevice) : r.items
@@ -512,12 +512,12 @@ export default function Devices() {
       .then((cs) => {
         setCases(cs)
         const saved = localStorage.getItem(CASE_KEY)
-        const picked = urlCase || cs.find(c => c.name === saved)?.name || cs[0]?.name || ''
+        const picked = urlCase || (fromRail ? '__all__' : cs.find(c => c.name === saved)?.name || cs[0]?.name || '')
         setCaseName(picked)
         if (picked && picked !== '__all__') localStorage.setItem(CASE_KEY, picked)
       })
       .catch((e: Error) => setErr(e.message))
-  }, [urlCase])
+  }, [urlCase, fromRail])
 
   const pickCase = (name: string) => {
     setCaseName(name)
@@ -787,7 +787,7 @@ export default function Devices() {
       setSyncSel(new Set())
       const queued = r.items.filter(s => s.status !== 'skipped').length
       setSyncMsg(L(`Đã đưa ${queued} thiết bị vào hàng chờ đồng bộ`, `Queued ${queued} device(s) for sync`)
-        + (queued < r.items.length ? L(`; bỏ qua ${r.items.length - queued} máy chưa đóng image`, `; skipped ${r.items.length - queued} unimaged device(s)`) : ''))
+        + (queued < r.items.length ? L(`; bỏ qua ${r.items.length - queued} máy chưa đóng gói`, `; skipped ${r.items.length - queued} unimaged device(s)`) : ''))
     } catch (e) {
       setSyncMsg((e as Error).message)
     } finally {
@@ -889,12 +889,12 @@ export default function Devices() {
   const pages = Math.max(1, Math.ceil(cards.length / PAGE))
   const pg = Math.min(page, pages - 1)
 
-  // Đóng image chỉ khi bấm nút trên thẻ; máy đã có image (đóng xong) thì tự trích xuất tiếp
+  // Đóng gói chỉ khi bấm nút trên thẻ; máy đã có image (đóng xong) thì tự trích xuất tiếp
   // tin "hoàn tất / lỗi" do máy chủ ghi vào nhật ký, chuông đọc ở mọi trang (notify.tsx)
 
   const autoTried = useRef<Record<string, string>>({})
   useEffect(() => {
-    if (!caseName || fromRail) return
+    if (!caseName || caseName === '__all__' || fromRail) return
     for (const c of cards) {
       const st = states[`${caseName}\n${c.name}`]
       const stage: Stage = (st && st.stage !== 'new' ? st.stage : c.dev?.stage) ?? 'new'
@@ -1667,7 +1667,7 @@ export default function Devices() {
             const serialDisplay = c.dev?.info?.serial || c.serial || c.usb?.serial || c.dev?.serial || null
             const isIos = c.usb ? !!c.usb.ios : (c.name.toLowerCase().includes('iphone') || c.name.toLowerCase().includes('ipad'))
             const cfg = STAGE_CONFIG[stage]
-            // đóng image lỗi (stage quay về 'new' kèm lỗi) cũng viền đỏ như trích xuất lỗi
+            // đóng gói lỗi (stage quay về 'new' kèm lỗi) cũng viền đỏ như trích xuất lỗi
             // lần chạy gần nhất lỗi (vd không kết nối được thiết bị) thì viền đỏ, kể cả máy đã trích xuất xong từ trước
             const border = st?.error ? STAGE_CONFIG.error.borderCls : isBusy ? 'border-l-amber-400' : cfg.borderCls
             const statusText = (st?.phase === 'ai' && stage === 'done' ? L(`Đã trích xuất · AI phân tích nền ${st.pct}%`, `Extracted · AI background ${st.pct}%`) : (isVi ? cfg.label : cfg.enLabel)) +
@@ -2108,7 +2108,7 @@ export default function Devices() {
                     {inf.model && inf.model !== inf.name && <span className="font-sans text-xs font-normal text-muted"> · {inf.model}</span>}
                   </p>
                   <p className="text-xs font-semibold text-ink">{statusText}</p>
-                  {!inf.name && <p className="text-xs italic text-muted">{L("Có thông tin sau image", "Info after imaging")}</p>}
+                  {!inf.name && <p className="text-xs italic text-muted">{L("Có thông tin sau thu thập", "Info after imaging")}</p>}
                   {infoRows.filter(([, v]) => v).map(([k, v]) => (
                     <div key={k} className="flex items-start justify-between gap-2 text-muted">
                       <span className="shrink-0">{k}</span>
@@ -2173,7 +2173,7 @@ export default function Devices() {
                       <p className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs leading-snug text-amber-800">
                         {!c.dev.image_id
                           ? `Đã thu về ${fmtSize(c.dev.raw_size)}${estB > 0 ? ` / ~${fmtSize(estB)} (còn ~${fmtSize(remainB)})` : ''} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp. Bấm Tiếp tục thu thập để kéo phần còn lại.`
-                          : `Đã thu về ${fmtSize(c.dev.raw_size)} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (image nguyên vẹn). Lần trích xuất trước bị ngắt${c.dev.index_run?.message ? ` (${c.dev.index_run.message})` : ''}; bấm Tiếp tục để lập chỉ mục phần còn lại.`}
+                          : `Đã thu về ${fmtSize(c.dev.raw_size)} · ${(c.dev.raw_count ?? 0).toLocaleString('vi')} tệp (đã đóng gói, kiểm tra SHA-256 để xác minh). Lần trích xuất trước bị ngắt${c.dev.index_run?.message ? ` (${c.dev.index_run.message})` : ''}; bấm Tiếp tục để lập chỉ mục phần còn lại.`}
                       </p>
                     )
                   })() : null}
@@ -2186,7 +2186,7 @@ export default function Devices() {
                   <hr className="border-line" />
                   {imageName && (
                     <div className="flex items-center justify-between gap-2 text-muted">
-                      <span className="flex shrink-0 items-center gap-1"><HardDrive className="h-3 w-3 text-slate-400" aria-hidden="true" /> {L('Tệp image', 'Image File')}</span>
+                      <span className="flex shrink-0 items-center gap-1"><HardDrive className="h-3 w-3 text-slate-400" aria-hidden="true" /> {L('Gói chứng cứ logic', 'Logical evidence package')}</span>
                       <span className="truncate font-mono text-xs text-ink" title={imageName}>{imageName}</span>
                     </div>
                   )}
@@ -2219,7 +2219,7 @@ export default function Devices() {
           <div className="flex items-center justify-between border-b border-line/60 pb-2">
             <h3 className={`flex items-center gap-2 font-display text-sm font-semibold ${theme === 'dark' ? 'text-white' : 'text-navy'}`}>
               <Activity size={15} className="text-[#0284c7]" aria-hidden="true" />
-              <span>{L('Kết nối & Tiến trình', 'Live Activity')}</span>
+              <span>{L('Trung tâm tác vụ', 'Live Activity')}</span>
             </h3>
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${usb.length ? 'bg-emerald-500/15 text-emerald-500' : 'bg-slate-500/15 text-muted'}`}>
               {usb.length} USB
@@ -2478,7 +2478,7 @@ export default function Devices() {
         </div>
       </dialog>
 
-      {/* Đồng bộ vụ án: chọn thiết bị đã đóng image -> hàng chờ gửi lên hệ thống trung tâm */}
+      {/* Đồng bộ vụ án với máy chủ phân tích: chọn thiết bị đã đóng gói -> hàng chờ gửi lên hệ thống trung tâm */}
       <dialog ref={syncDlg} aria-labelledby="sync-title" onClick={closeOnBackdrop} className="m-auto w-[min(60rem,calc(100vw-2rem))] max-h-[90vh] rounded-xl bg-card p-0 text-ink shadow-xl backdrop:bg-navy/40">
         {(() => {
           const inCase = cards.filter(c => c.dev)
@@ -2488,7 +2488,7 @@ export default function Devices() {
               <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
                 <h2 id="sync-title" className="flex min-w-0 items-center gap-2 font-display text-base font-semibold text-navy">
                   <RefreshCw className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="truncate">{L("Đồng bộ vụ án", "Sync Case")} {caseName}</span>
+                  <span className="truncate">{L("Đồng bộ vụ án với máy chủ phân tích", "Sync Case")} {caseName}</span>
                 </h2>
                 <button type="button" onClick={() => syncDlg.current?.close()} aria-label="Đóng" className={CLOSE}>
                   <X className="h-4 w-4" />
@@ -2535,7 +2535,7 @@ export default function Devices() {
                         >
                           <span className="block truncate font-medium text-ink">{name}</span>
                           <span className="block truncate text-xs text-muted">
-                            {c.dev?.image_name ? c.dev.image_name : (c.dev?.count ? L('Đã trích xuất (chưa đóng gói)', 'Extracted (unpackaged)') : L('Chưa đóng image', 'Not imaged yet'))}
+                            {c.dev?.image_name ? c.dev.image_name : (c.dev?.count ? L('Đã trích xuất (chưa đóng gói)', 'Extracted (unpackaged)') : L('Chưa đóng gói', 'Not imaged yet'))}
                             {c.dev?.count ? ` · ${c.dev.count.toLocaleString(isVi ? 'vi' : 'en')} ${L('tài liệu', 'files')}` : ''}
                             {fsel?.size ? ` (${L('lọc chọn', 'filtered')} ${fsel.size})` : (c.dev?.count ? ` (${L('gửi toàn bộ', 'send all')})` : '')}
                           </span>

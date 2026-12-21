@@ -1,6 +1,7 @@
+import {hint} from '../components/Hints'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, Database, FileText, FolderPlus, HardDrive, Image, Music, Pencil, Search, Smartphone, Trash2, Users, Video, X } from 'lucide-react'
+import { Briefcase, Database, FileText, FolderPlus, HardDrive, Image, Music, Pencil, Search, Smartphone, Trash2, Users, Video, X, MapPin, Network, Sparkles } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
 import type { Case, Kind, SyncState } from '../api'
 import { SyncRing } from '../components/SyncRing'
@@ -197,7 +198,7 @@ export default function CasesListPage() {
         {/* Danh sách vụ án */}
         <div className="space-y-0">
           <div className="flex flex-wrap items-center justify-between gap-3 p-2">
-            <h2 className="text-sm font-semibold opacity-85">{L('Hồ sơ vụ án', 'Case files')} ({filtered.length})</h2>
+            <h2 className="text-sm font-semibold opacity-85">{L('Hồ sơ vụ án', 'Case files')} ({filtered.length})</h2><div className="flex gap-1">          <button type="button" onClick={() => navigate('/search')} className="df-global-tool" {...hint(L('Tìm kiếm','Search'))}><Search size={15}/></button>          <button type="button" onClick={() => navigate('/devices?open=map')} className="df-global-tool" {...hint(L('Bản đồ','Map'))}><MapPin size={15}/></button>          <button type="button" onClick={() => navigate('/devices?open=graph')} className="df-global-tool" {...hint(L('Đồ thị','Graph'))}><Network size={15}/></button>          <button type="button" onClick={() => navigate('/assistant')} className="df-global-tool" {...hint(L('Trợ lý AI','AI Assistant'))}><Sparkles size={15}/></button></div>
             <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
           <div className="relative flex-1 min-w-[220px] max-w-md">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
@@ -224,11 +225,11 @@ export default function CasesListPage() {
               </select>
               <button
                 type="button"
-                onClick={openCreate}
+                onClick={openCreate} {...hint(L('Tạo vụ án','New case'))}
                 className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white px-3.5 text-sm font-semibold transition-colors cursor-pointer shadow-sm"
               >
                 <FolderPlus size={15} />
-                <span>{L('Tạo vụ án', 'New Case')}</span>
+
               </button>
             </div>
           </div>
@@ -353,9 +354,9 @@ export default function CasesListPage() {
         </div>
         {trash > 0 && (
           <div className="flex justify-end">
-            <button type="button" onClick={purgeTrash} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold hover:text-red-500 cursor-pointer">
+            <button type="button" onClick={purgeTrash} {...hint(L('Dọn thùng rác','Empty trash'))} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold hover:text-red-500 cursor-pointer">
               <Trash2 size={13} aria-hidden />
-              {L('Dọn thùng rác', 'Empty trash')} · {fmtSize(trash)}
+              {fmtSize(trash)}
             </button>
           </div>
         )}

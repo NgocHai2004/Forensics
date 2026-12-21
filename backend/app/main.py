@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from data_pipeline.etl import indexer
 
-from .api import auth, cases, cds_proxy, chat, devices, files, graph, sim_queue, system
+from .api import review, auth, cases, cds_proxy, chat, devices, files, graph, sim_queue, system
 from .core.config import DIST
 from .core.db import close_pool, get_conn, init_schema
 from .services import acquisition, cds_sync
@@ -19,6 +19,7 @@ from .services import acquisition, cds_sync
 async def _lifespan(_app: FastAPI):
     init_schema()
     with get_conn() as c:
+        c.execute("UPDATE review_sources SET state='error',detail='Bị gián đoạn khi khởi động lại' WHERE state='running'")
         c.execute(
             "UPDATE index_runs SET status='error', message='bị ngắt', finished_at=%s WHERE status='running'",
             (indexer.now(),),
@@ -65,7 +66,7 @@ def home():
     return FileResponse(DIST / "index.html") if (DIST / "index.html").is_file() else {"service": "mobile-forensic"}
 
 
-for _router in (cases.router, devices.router, files.router, chat.router, graph.router, sim_queue.router, auth.router, system.router, cds_proxy.router):
+for _router in (review.router, cases.router, devices.router, files.router, chat.router, graph.router, sim_queue.router, auth.router, system.router, cds_proxy.router):
     app.include_router(_router)
 
 

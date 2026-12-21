@@ -176,6 +176,24 @@ CREATE TABLE IF NOT EXISTS files (
   ai_pending INTEGER
 );
 
+CREATE TABLE IF NOT EXISTS review_notes (
+ file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+ digest TEXT NOT NULL, starred BOOLEAN NOT NULL, note TEXT NOT NULL, tag TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_events (
+ id BIGSERIAL PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+ at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_history ON review_events(case_id,id);
+CREATE TABLE IF NOT EXISTS review_sources (
+ id SERIAL PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+ device TEXT NOT NULL, origin TEXT NOT NULL, root TEXT UNIQUE NOT NULL,
+ actor TEXT NOT NULL, started TIMESTAMPTZ DEFAULT now(), state TEXT NOT NULL,
+ sha256 TEXT, md5 TEXT, detail TEXT, method TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_sources_case ON review_sources(case_id);
+
+
 CREATE INDEX IF NOT EXISTS files_collection_device_idx ON files(collection, device);
 CREATE INDEX IF NOT EXISTS files_sha256_idx ON files(sha256);
 CREATE INDEX IF NOT EXISTS files_ai_pending_idx ON files(collection, device) WHERE ai_pending = 1;

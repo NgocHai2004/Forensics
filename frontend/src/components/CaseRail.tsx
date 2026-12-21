@@ -1,8 +1,11 @@
+import { Hints,hint } from './Hints'
+import './compact.css'
+import { ScanSearch } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ChevronDown, ChevronRight, Smartphone, Files, FileCheck, Folders, Globe,
+  ArrowLeft, ChevronDown, ChevronRight, Smartphone, Files, FileCheck, Folders,
   LayoutDashboard, LogOut, MapPin, Network, Search, Sparkles,
 } from 'lucide-react'
 import { api } from '../api'
@@ -11,6 +14,7 @@ import { useI18n } from '../i18n'
 import { NotificationBell } from '../notify'
 
 export type RailKey =
+  | 'review'
   | 'home'
   | 'cases'
   | 'overview'
@@ -67,7 +71,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
     }
   }, [open])
   const link = (key: RailKey, label: string, icon: ReactNode, url: string) => (
-    <button type="button" onClick={() => navigate(url)} aria-current={key === active ? 'page' : undefined}>{icon}{label}</button>
+    <button type="button" onClick={() => navigate(url)} aria-current={key === active ? 'page' : undefined} {...hint(label)}>{icon}</button>
   )
   return (
     <nav aria-label={L('Điều hướng', 'Navigation')} className={`df-tools ${panelCls} ${className}`}>
@@ -75,12 +79,13 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
         {link('overview', L('Tổng quan','Overview'), <LayoutDashboard size={16}/>, base + '/overview')}
         {link('subjects', L('Thiết bị','Devices'), <Smartphone size={16}/>, base + '/subjects')}
         {link('evidence', L('Chứng cứ','Evidence'), <Files size={16}/>, base)}
+        {caseName !== '__all__' && link('review', L('Điều tra','Review'), <ScanSearch size={16}/>, base + '/review')}
         {link('search', L('Tìm kiếm','Search'), <Search size={16}/>, base + '/search')}
-        <button type="button" ref={trigger} aria-expanded={open} aria-controls="analysis-tools"
+        <button type="button" ref={trigger} {...hint(L('Phân tích','Analysis'))} aria-expanded={open} aria-controls="analysis-tools"
           aria-current={tools.some(t => t.key === active) ? 'page' : undefined} onClick={() => setOpen(!open)}>
-          <Network size={16}/>{L('Phân tích','Analysis')}<ChevronDown size={14}/>
+          <Network size={16}/><ChevronDown size={14}/>
         </button>
-        {open && <div id="analysis-tools" ref={popup} className="df-popup" style={{left: Math.max(4, Math.min(window.innerWidth - 228, trigger.current?.getBoundingClientRect().left || 0))}}>
+        {open && <div id="analysis-tools" ref={popup} className="df-popup" style={{top:(trigger.current?.getBoundingClientRect().bottom||40)+4,left: Math.max(4, Math.min(window.innerWidth - 228, trigger.current?.getBoundingClientRect().left || 0))}}>
           {tools.map(({key,icon:Icon,label,url}) => <button key={key} type="button" aria-current={key === active ? 'page' : undefined}
             onClick={() => { setOpen(false); navigate(url) }}><Icon size={15}/>{label}</button>)}
         </div>}
@@ -120,18 +125,19 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
 
   return (
     <div className={`df-work ${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
+      <Hints />
       <header className="relative z-30 shrink-0 bg-white text-[#111827] border-b border-slate-200">
-        <div className="flex h-10 items-center justify-between px-3">
+        <div className="df-head flex items-center px-2">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => navigate('/cases')}
-              title={L('Hồ sơ vụ án', 'Case files')}
+              {...hint(L('Hồ sơ vụ án', 'Case files'))}
               className="inline-flex items-center gap-2 font-display font-semibold leading-none text-sm whitespace-nowrap cursor-pointer shrink-0"
             >
               <img src="/logo.png" width={30} height={30} alt="" aria-hidden="true" className="shrink-0" />
               <span>DFIS</span>
-              <span className="hidden sm:inline border-l border-white/30 pl-3 text-xs">{L('Hồ sơ vụ án','Case files')}</span>
+
             </button>
             {hasCase && <>
               <ChevronRight size={14} className="opacity-60 shrink-0"/>
@@ -141,30 +147,21 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
                 <ChevronRight size={14} className="opacity-60 shrink-0"/>
                 <span className="truncate">{deviceLabel || deviceParam}</span>
                 <button type="button" className="flex shrink-0 items-center gap-1 px-2 text-xs"
-                  onClick={() => window.history.state?.usr?.fromDevices ? navigate(-1) : navigate(`/cases/${enc}/subjects`)}>
-                  <ArrowLeft size={14}/>{L('Quay lại','Back')}
+                  {...hint(L('Quay lại','Back'))} onClick={() => window.history.state?.usr?.fromDevices ? navigate(-1) : navigate(`/cases/${enc}/subjects`)}>
+                  <ArrowLeft size={14}/>
                 </button>
               </>}
             </>}
           </div>
 
+                <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="" />
           <div className="flex items-center gap-2 shrink-0">
-            {!hasCase && <button
-              type="button"
-              onClick={() => navigate('/cases/__all__/subjects')}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                isAll ? 'bg-[#0284c7] hover:bg-[#0369a1] text-white' : 'bg-slate-100 hover:bg-slate-200 text-[#111827]'
-              }`}
-            >
-              <Globe size={13} />
-              <span>{L('Hệ thống', 'System')}</span>
-            </button>}
             <NotificationBell />
 
             <button
               type="button"
               onClick={() => { logout(); navigate('/login') }}
-              title={L('Đăng xuất', 'Sign out')}
+              data-hint={L('Đăng xuất', 'Sign out')}
               aria-label={L('Đăng xuất', 'Sign out')}
               className="inline-flex items-center gap-1 rounded bg-slate-100 hover:bg-red-200 text-[#111827] px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer"
             >
@@ -174,7 +171,7 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
         </div>
       </header>
 
-      <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="" />
+
       <main className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-w-0 min-h-0 flex flex-col">
             {children}

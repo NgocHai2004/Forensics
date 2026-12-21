@@ -121,6 +121,7 @@ def _android_info(aqf: str, _mtime: float) -> dict:
         "brand": p.get("ro.product.brand") or p.get("ro.product.manufacturer") or None,
         "manufacturer": p.get("ro.product.manufacturer") or None,
         "model": model or None,
+        "chipset": p.get("ro.soc.model") or p.get("ro.board.platform") or p.get("ro.hardware") or None,
         "os": f"Android {p['ro.build.version.release']}" if p.get("ro.build.version.release") else None,
         "sdk": p.get("ro.build.version.sdk") or None,
         "patch": p.get("ro.build.version.security_patch") or None,

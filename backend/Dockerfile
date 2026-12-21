@@ -6,7 +6,7 @@ RUN cargo build --release
 
 FROM python:3.12-slim
 WORKDIR /srv
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg adb libimobiledevice-utils usbmuxd sleuthkit tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core ffmpeg adb libimobiledevice-utils usbmuxd sleuthkit tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng && rm -rf /var/lib/apt/lists/*
 COPY --from=rust-build /build/target/release/mf-fast /usr/local/bin/mf-fast
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

@@ -32,6 +32,7 @@ function NavigationAbortWatcher() {
   return null
 }
 
+const Review = lazyWithRetry(() => import('./pages/Review'))
 const CaseDashboard = lazyWithRetry(() => import('./pages/CaseDashboard'))
 const CaseSubjects = lazyWithRetry(() => import('./pages/CaseSubjects'))
 const CaseDetail = lazyWithRetry(() => import('./pages/CaseDetail'))
@@ -49,7 +50,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 function DevicesRoute() {
   const [sp] = useSearchParams()
   const c = sp.get('case')
-  if (c && (sp.get('open') === 'map' || sp.get('open') === 'graph')) return <Suspense fallback={Loading}><Devices /></Suspense>
+  if (sp.get('open') === 'map' || sp.get('open') === 'graph') return <Suspense fallback={Loading}><Devices /></Suspense>
   return <Navigate to={c ? `/cases/${encodeURIComponent(c)}/subjects` : '/'} replace />
 }
 
@@ -58,6 +59,7 @@ export default function App() {
     <NotificationProvider>
     <NavigationAbortWatcher />
     <Routes>
+      <Route path="/cases/:name/review" element={<RequireAuth><Suspense fallback={Loading}><Review /></Suspense></RequireAuth>} />
       <Route path="/login" element={<Login />} />
       {/* Dashboard Vụ án */}
       <Route

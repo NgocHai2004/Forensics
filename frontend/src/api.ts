@@ -176,6 +176,7 @@ export interface SyncItem {
 }
 // Thông tin máy từ getprop/dumpsys (Android) hoặc ideviceinfo (iPhone) đã thu; storage_* = bộ nhớ máy (byte)
 export interface DeviceInfo {
+  chipset?: string | null
   name?: string | null; model?: string | null; os?: string | null; patch?: string | null; build?: string | null
   serial?: string | null; sim?: string | null; imei?: string | null; phone?: string | null
   storage_total?: number; storage_free?: number
@@ -459,7 +460,7 @@ export const api = {
   renameDevice: async (c: string, name: string, new_name: string) => { const r = await req<{ renamed: boolean; name: string }>('/api/devices/rename', { case: c, name, new_name }); invalidateSwr(`devices:${c}`); return r },
   createPackage: (c: string, device?: string) => req<{ status: 'started' }>('/api/image', { case: c, device: device || null }),
   images: (c: string) => req<PackageItem[]>(`/api/images?case=${encodeURIComponent(c)}`),
-  verifyImage: (id: number) => req<{ status: string; mismatches: string[]; count: number }>(`/api/images/${id}/verify`),
+  verifyImage: (id: number) => req<{ status: string; mismatches: string[]; count: number }>(`/api/images/${id}/verify`, {}),
   imageUrl: (id: number) => `/api/images/${id}/file`,
   audit: (limit = 50) => req<AuditEntry[]>(`/api/audit?limit=${limit}`),
   sessions: (c?: string) => req<SessionItem[]>(`/api/sessions${c ? `?case=${encodeURIComponent(c)}` : ''}`),

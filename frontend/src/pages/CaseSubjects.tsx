@@ -1,3 +1,5 @@
+import {hint} from '../components/Hints'
+import {PencilLine as EditName} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import {
@@ -150,7 +152,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
     api.deviceExtract(caseName, devName).catch((e: Error) => setErr(e.message))
   }
 
-  // Đóng image xong thì tự trích xuất tiếp (mỗi máy thử 1 lần mỗi lần mở trang)
+  // Đóng gói xong thì tự trích xuất tiếp (mỗi máy thử 1 lần mỗi lần mở trang)
   const autoTried = useRef(new Set<string>())
   useEffect(() => {
     if (overview || caseName === '__all__') return
@@ -451,6 +453,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
                         try {
                           const r = await fetch(`/api/images/${imgId}/verify`, { method: 'POST' })
                           const j = await r.json()
+                          if (!r.ok) throw Error(j.detail)
                           notify(
                             j.status === 'verified'
                               ? L(`Khớp toàn vẹn SHA-256 (${imgName || d.name})`, `SHA-256 verified (${imgName || d.name})`)
@@ -458,7 +461,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
                             j.status !== 'verified',
                           )
                         } catch {
-                          notify(L('Không kiểm chứng được gói image', 'Verify failed'), true)
+                          notify(L('Không kiểm chứng được gói chứng cứ', 'Verify failed'), true)
                         }
                       }}
                       className="inline-flex items-center gap-1 min-w-0 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] hover:underline cursor-pointer"
@@ -479,7 +482,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
                       <a
                         href={`/api/images/${imgId}/file`}
                         className="p-1 rounded opacity-70 hover:opacity-100 hover:bg-current/10 text-[#0284c7]"
-                        title={L('Tải gói image gốc', 'Download sealed image')}
+                        title={L('Tải gói chứng cứ gốc', 'Download sealed image')}
                       >
                         <Download size={12} />
                       </a>
@@ -557,6 +560,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
           <div className="font-semibold break-all">{devRename?.oldName === d.name ? deviceTitle : d.name}</div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 mt-2">
             <dt>Model</dt><dd>{inf.model || '—'}</dd>
+            <dt>Chipset / nền tảng</dt><dd>{inf.chipset || '—'}</dd>
             <dt>Serial</dt><dd>{serialVal || '—'}</dd>
             <dt>SHA-256</dt><dd className="break-all font-mono text-xs">{d.image_sha256 || acq?.image_sha256 || '—'}</dd>
           </dl>
@@ -564,7 +568,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
         <div>{Object.values(d.app_counts ?? {}).some(v => v > 0) && <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive />}</div>
         <div className="flex flex-col gap-1 min-w-0">
           {actions}
-          <button type="button" className="border border-current/20 rounded py-1" onClick={() => setDevRename({oldName:d.name,value:d.name})}>{L('Đổi tên','Rename')}</button>
+          <button type="button" {...hint(L('Đổi tên','Rename'))} className="border border-current/20 rounded py-1 flex justify-center" onClick={() => setDevRename({oldName:d.name,value:d.name})}><EditName size={15}/></button>
         </div>
       </section>
     )
@@ -754,7 +758,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
           </section>
           <section>
             <header><h2>{L('Đối tượng','Subjects')} ({subjects.length})</h2>
-              <button className="df-action" onClick={openCreate}><UserPlus size={15}/>{L('Thêm đối tượng','Add subject')}</button></header>
+              <button className="df-action" onClick={openCreate} {...hint(L('Thêm đối tượng','Add subject'))}><UserPlus size={15}/>{L('Thêm đối tượng','Add subject')}</button></header>
             {subjects.length ? <div className="overflow-auto"><table>
               <thead><tr><th>{L('Họ tên','Name')}</th><th>{L('Vai trò','Role')}</th><th>{L('Thiết bị','Devices')}</th><th>{L('Thao tác','Actions')}</th></tr></thead>
               <tbody>{subjects.map(sub => <tr key={sub.id}>
@@ -765,7 +769,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
           </section>
           <section>
             <header><h2>{L('Thiết bị','Devices')} ({devices.length})</h2>
-              <button className="df-action" onClick={() => navigate(base+'/subjects?add=1')}><Plus size={15}/>{L('Thêm thiết bị','Add device')}</button></header>
+              <button className="df-action" onClick={() => navigate(base+'/subjects?add=1')}><Plus size={17}/></button></header>
             {devices.length ? <div className="overflow-auto"><table>
               <thead><tr><th>{L('Thiết bị','Device')}</th><th>{L('Chủ sở hữu','Owner')}</th><th>{L('Dung lượng','Size')}</th><th>{L('Trạng thái','Status')}</th><th>{L('Thao tác','Actions')}</th></tr></thead>
               <tbody>{devices.map(d => <tr key={deviceKey(d)}>
@@ -789,15 +793,15 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
             </div>
             <button
               type="button"
-              onClick={openCreate}
+              onClick={openCreate} {...hint(L('Thêm đối tượng','Add subject'))}
               className="inline-flex h-6 items-center gap-1 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white px-2 text-xs font-medium cursor-pointer"
             >
               <UserPlus size={12} />
-              <span>{L('Thêm', 'Add')}</span>
+
             </button>
           </div>
 
-          <div className="min-w-0 flex items-center gap-2 overflow-x-auto p-2">
+          <div className="min-w-0 flex items-center gap-2 overflow-x-auto p-1">
             <button
               type="button"
               onClick={() => setActiveTab('all')}
@@ -832,7 +836,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
               </span>
             </button>
 
-            
+
 
             {subjects.map(sub => {
               const active = activeTab === String(sub.id)
@@ -919,9 +923,9 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
               )
             })}
           </div>
-          {caseName !== '__all__' && <button type="button" className="df-action ml-auto mr-3 shrink-0" onClick={() => {
+          {caseName !== '__all__' && <button type="button" {...hint(L('Thêm thiết bị','Add device'))} className="df-action ml-auto mr-3 shrink-0" onClick={() => {
             setOwner(Number(activeTab) ? activeTab : ''); setSerial(''); setAdding(true)
-          }}><Plus size={15}/>{L('Thêm thiết bị','Add device')}</button>}
+          }}><Plus size={17}/></button>}
         </aside>
 
         <section className="flex-1 min-w-0 flex flex-col min-h-0">
@@ -946,7 +950,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
               <div className="flex border border-current/20 rounded">
                 {[false,true].map(mode => {
                   const label = mode ? L('Lưới','Grid') : L('Danh sách','List')
-                  return <button key={label} type="button" aria-label={label} title={label} aria-pressed={grid === mode}
+                  return <button key={label} type="button" {...hint(label)} aria-pressed={grid === mode}
                     className="px-2 h-7 aria-pressed:bg-[#195b96] aria-pressed:text-white"
                     onClick={() => { setGrid(mode); localStorage.setItem('df.deviceView', mode ? 'grid' : 'list') }}>
                     {mode ? <LayoutGrid size={15}/> : <List size={15}/>}
@@ -957,7 +961,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
               <div className="relative group">
                 <button
                   type="button"
-                  title={L('Phân loại thiết bị', 'Device types')}
+                  {...hint(L('Phân loại thiết bị','Device types'))}
                   className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium cursor-pointer transition-colors ${
                     mediaFilter !== 'all'
                       ? 'bg-[#0284c7] border-[#0284c7] text-white'
@@ -967,7 +971,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
                   }`}
                 >
                   <Filter size={13} />
-                  <span>{L('Loại thiết bị', 'Device type')}</span>
+
                   {mediaFilter !== 'all' && (
                     <span>{MEDIA_FILTERS.find(m => m.key === mediaFilter)?.label}</span>
                   )}
@@ -1012,7 +1016,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
             </div>
           )}
 
-          <div ref={gridRef} className="device-grid-container flex-1 min-h-0 overflow-y-auto p-3">
+          <div ref={gridRef} className="device-grid-container flex-1 min-h-0 overflow-y-auto p-1">
             {loading ? (
               <div className="h-full flex items-center justify-center text-sm opacity-60">{L('Đang tải...', 'Loading...')}</div>
             ) : visibleDevices.length === 0 ? (

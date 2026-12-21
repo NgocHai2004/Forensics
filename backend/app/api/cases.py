@@ -80,6 +80,8 @@ class AssignSubjectReq(BaseModel):
 
 
 def _case_idle(c, name: str) -> None:
+    if c.execute("SELECT 1 FROM review_sources r JOIN cases c ON c.id=r.case_id WHERE c.name=%s AND r.state='running'",(name,)).fetchone():
+        raise HTTPException(409,"Đang nhập chứng cứ")
     if acquisition.is_scan_running() or any(
         s["running"] and s["case"] == name for s in dev_common.all_states().values()
     ):
@@ -143,6 +145,7 @@ def update_case(req: CaseEditReq):
                 c.execute(f"UPDATE cases SET {', '.join(f'{k}=%s' for k in extra)} WHERE name=%s", (*extra.values(), new))
             c.execute("UPDATE subjects SET case_name=%s WHERE case_name=%s", (new, req.name))
             c.execute("UPDATE devices SET case_name=%s WHERE case_name=%s", (new, req.name))
+            c.execute("UPDATE packages SET case_name=%s WHERE case_name=%s", (new, req.name))
             c.execute("UPDATE sessions SET case_name=%s WHERE case_name=%s", (new, req.name))
             c.execute("UPDATE syncs SET case_name=%s WHERE case_name=%s", (new, req.name))
             c.execute("UPDATE files SET collection=%s WHERE collection=%s", (new, req.name))

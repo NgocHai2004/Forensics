@@ -398,6 +398,8 @@ def delete_device(req: DeviceDelReq):
         src = UPLOADS / req.case / name
         old_dir = DATA / ".old" / req.case / name
         with get_conn() as c:
+            if c.execute("SELECT 1 FROM review_sources s JOIN cases c ON c.id=s.case_id WHERE c.name=%s AND s.device=%s AND s.state='running'",(req.case, req.name)).fetchone():
+                raise HTTPException(409,"Đang nhập nguồn")
             if req.name not in [d["name"] for d in indexer.devices(c, req.case)["items"]]:
                 raise HTTPException(404, "không có thiết bị")
             key = (req.case, req.name)
@@ -453,6 +455,8 @@ def rename_device(req: DeviceRenameReq):
                 raise HTTPException(404, "không có thiết bị")
             if new_name in existing:
                 raise HTTPException(409, "tên thiết bị đã tồn tại")
+            if c.execute("SELECT 1 FROM review_sources s JOIN cases c ON c.id=s.case_id WHERE c.name=%s AND s.device=%s AND s.state='running'",(req.case, req.name)).fetchone():
+                raise HTTPException(409,"Đang nhập nguồn")
             if old_src.exists():
                 old_src.rename(new_src)
             old_str, new_str = str(old_src), str(new_src)
@@ -463,6 +467,7 @@ def rename_device(req: DeviceRenameReq):
                 "WHERE collection=%s AND device=%s",
                 (new_name, len(old_prefix), old_prefix, new_prefix, len(old_prefix) + 1, req.case, req.name),
             )
+            c.execute("UPDATE review_sources SET device=%s, root=CASE WHEN starts_with(root,%s) THEN %s || substring(root from %s) ELSE root END WHERE case_id=(SELECT id FROM cases WHERE name=%s) AND device=%s", (new_name,old_prefix,new_prefix,len(old_prefix)+1,req.case,req.name))
             c.execute("UPDATE packages SET source=%s WHERE source=%s", (new_str, old_str))
             c.execute("UPDATE index_runs SET folder=%s WHERE folder=%s", (new_str, old_str))
             c.execute("UPDATE devices SET name=%s WHERE case_name=%s AND name=%s", (new_name, req.case, req.name))

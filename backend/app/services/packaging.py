@@ -25,7 +25,7 @@ def _file_entries(source: Path):
     """(relpath str, abs path, size) cho mọi file thường trong source (đệ quy)."""
     out = []
     for p in sorted(source.rglob("*")):
-        if p.is_file():
+        if p.is_file() and not p.is_symlink():
             rel = str(p.relative_to(source)).replace("\\", "/")
             out.append((rel, p, p.stat().st_size))
     return out
@@ -83,6 +83,7 @@ def create_package(case_name, source_root, dest_dir, progress=None):
         with arc.open("wb", buffering=1 << 20) as raw:
             hw = _HashWriter(raw)
             with tarfile.open(fileobj=hw, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20) as tf:
+                tf.dereference = True
                 tf.copybufsize = 1 << 20
                 for rel, abs_path, size in entries:
                     ti = tf.gettarinfo(str(abs_path), arcname=rel)
@@ -117,19 +118,38 @@ def create_package(case_name, source_root, dest_dir, progress=None):
     return row_id, arc, man
 
 
-def verify_package(archive_path: Path, manifest_path: Path):
-    """Xác minh archive vs manifest. Trả (ok, danh sách rel bị lệch hash)."""
-    man = json.loads(manifest_path.read_text(encoding="utf-8"))
-    mism = []
-    with tarfile.open(archive_path, "r:*") as tf:
-        for f in man["files"]:
-            m = tf.extractfile(f["rel"])
-            if m is None:
-                mism.append(f["rel"])
-                continue
-            h = hashlib.sha256()
-            for chunk in iter(lambda: m.read(1 << 20), b""):
-                h.update(chunk)
-            if h.hexdigest() != f["sha256"]:
-                mism.append(f["rel"])
-    return (not mism), mism
+def verify_package(archive_path: Path, manifest_path: Path, expected_sha=None, expected_size=None):
+    """Check the stored digest and the complete member set without extracting to disk."""
+    errors = []
+    try:
+        man = json.loads(manifest_path.read_text(encoding="utf-8"))
+        entries = {x["rel"]: x for x in man["files"]}
+        if len(entries) != len(man["files"]):
+            errors.append("manifest: trùng đường dẫn")
+        with archive_path.open("rb") as src:
+            digest = hashlib.file_digest(src, "sha256").hexdigest()
+            size = archive_path.stat().st_size
+            if digest != man["sha256"] or (expected_sha is not None and digest != expected_sha):
+                errors.append("SHA-256 toàn gói")
+            if size != man["size"] or (expected_size is not None and size != expected_size):
+                errors.append("Kích thước gói")
+            src.seek(0)
+            seen = set()
+            with tarfile.open(fileobj=src, mode="r|*") as tf:
+                for member in tf:
+                    name = member.name
+                    if name in seen or not member.isfile() or name not in entries:
+                        errors.append("Thừa, trùng hoặc sai loại: " + name)
+                        continue
+                    seen.add(name)
+                    entry = entries[name]
+                    stream = tf.extractfile(member)
+                    h = hashlib.sha256()
+                    for chunk in iter(lambda: stream.read(1 << 20), b""):
+                        h.update(chunk)
+                    if h.hexdigest() != entry["sha256"] or member.size != entry["size"]:
+                        errors.append(name)
+            errors.extend("Thiếu: " + name for name in sorted(entries.keys() - seen))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, tarfile.TarError, EOFError) as exc:
+        errors.append("Không đọc được gói hoặc manifest: " + str(exc)[:200])
+    return not errors, errors
