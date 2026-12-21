@@ -1,4 +1,5 @@
 """Android (ADB / AndroidQF-style) device detection and logical acquisition service."""
+import io
 import json
 import os
 import re
@@ -8,10 +9,11 @@ import subprocess
 import tarfile
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .common import DATA, PACKAGES, tree, write_text
+from .common import DATA, tree, write_text
 
 # Kéo dữ liệu điện thoại qua adb. adb server chạy trên host (giữ USB + uỷ quyền), container nối tới qua ADB_SERVER_SOCKET.
 ADB = os.environ.get("ADB", "adb")
@@ -134,56 +136,91 @@ def androidqf_collect(serial: str, dest: Path) -> None:
     Không cần root, không xóa dữ liệu trên máy."""
     meta = dest / "_aqf"
     meta.mkdir(exist_ok=True)
-    # 1) Toàn bộ system properties (SIM, IMEI, build, kernel...) -> như getprop.txt của AndroidQF
-    write_text(meta / "getprop.txt", adb_shell(serial, "getprop"))
-    # 2) Cấu hình settings — 3 bảng
-    for table in ("global", "secure", "system"):
-        write_text(meta / f"settings_{table}.txt", adb_shell(serial, f"settings list {table}"))
-    # 3) Danh sách gói đã cài + app thứ ba
-    write_text(meta / "packages.txt", adb_shell(serial, "pm list packages -f"))
-    # 4) Service & process đang chạy
-    write_text(meta / "services.txt", adb_shell(serial, "dumpsys activity services", 120))
-    write_text(meta / "processes.txt", adb_shell(serial, "ps -A -o USER,PID,PPID,NAME"))
-    # 5) logcat — 10000 dòng cuối (tránh file quá lớn)
-    write_text(meta / "logcat.txt", adb_shell(serial, "logcat -d -t 10000", 120))
-    # 6) dumpsys tổng thể (battery, wifi, bluetooth, telephony...)
-    write_text(meta / "dumpsys.txt", adb_shell(serial, "dumpsys", 180))
-    # 7) Danh bạ, Nhật ký cuộc gọi, Thông báo, SMS — nhanh, ưu tiên lấy trước bugreport
-    write_text(meta / "contacts.txt", adb_shell(serial, "content query --uri content://contacts/phones --projection display_name:number"))
-    write_text(meta / "call_log.txt", adb_shell(serial, "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'"))
-    write_text(meta / "notifications.txt", adb_shell(serial, "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120))
-    write_text(meta / "sms.txt", adb_shell(serial, "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120))
-    # 8) files.json — bảng kê file /sdcard (tối đa 50000 dòng)
-    try:
-        out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 50000", 120)
-        rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
-        (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
-    except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
-        pass
-    # 9) APK của app bên thứ ba — kéo song song 4 luồng
-    apk = meta / "apk"
-    apk.mkdir(exist_ok=True)
-    apks = []
-    for line in adb_shell(serial, "pm list packages -f -3").splitlines():
-        path, _, pkg = line.strip().removeprefix("package:").rpartition("=")
-        if path.endswith(".apk") and re.fullmatch(r"[\w.]+", pkg):
-            apks.append((path, apk / f"{pkg}.apk"))
-    if apks:
-        def _pull_apk(item):
-            try:
-                subprocess.run([ADB, "-s", serial, "pull", item[0], str(item[1])], capture_output=True, timeout=300)
-            except (OSError, subprocess.SubprocessError):
-                pass
+    # 1-8) Chạy song song 4 luồng toàn bộ lệnh adb shell / content query / dumpsys / files.json
+    shell_tasks = [
+        ("getprop.txt", "getprop", 60),
+        ("settings_global.txt", "settings list global", 60),
+        ("settings_secure.txt", "settings list secure", 60),
+        ("settings_system.txt", "settings list system", 60),
+        ("packages.txt", "pm list packages -f", 60),
+        ("services.txt", "dumpsys activity services", 120),
+        ("processes.txt", "ps -A -o USER,PID,PPID,NAME", 60),
+        ("logcat.txt", "logcat -d -t 10000", 120),
+        ("dumpsys.txt", "dumpsys", 180),
+        ("contacts.txt", "content query --uri content://contacts/phones --projection display_name:number", 60),
+        ("contacts_full.txt", "content query --uri content://com.android.contacts/data --projection display_name:mimetype:data1", 120),
+        ("call_log.txt", "content query --uri content://call_log/calls --projection date:number:type:duration:name --sort 'date DESC'", 60),
+        ("calendar.txt", "content query --uri content://com.android.calendar/events --projection title:dtstart:dtend:eventLocation:description --sort 'dtstart DESC'", 60),
+        ("alarm.txt", "dumpsys alarm", 60),
+        ("notifications.txt", "dumpsys notification --noredact 2>/dev/null || dumpsys notification", 120),
+        ("sms.txt", "content query --uri content://sms --projection address:date:type:read:body --sort 'date DESC'", 120),
+        ("accounts.txt", "dumpsys account", 60),
+        ("wifi.txt", "dumpsys wifi", 60),
+        ("bluetooth.txt", "dumpsys bluetooth_manager", 60),
+        ("location.txt", "dumpsys location", 60),
+        ("usagestats.txt", "dumpsys usagestats", 90),
+        ("telephony.txt", "dumpsys telephony.registry; echo '---ISUB---'; dumpsys isub", 60),
+        ("clipboard.txt", "dumpsys clipboard", 30),
+        ("media_images.txt", "content query --uri content://media/external/images/media --projection _display_name:_data:date_taken:latitude:longitude:size --sort 'date_taken DESC'", 90),
+        ("media_video.txt", "content query --uri content://media/external/video/media --projection _display_name:_data:date_taken:duration:size --sort 'date_taken DESC'", 90),
+        ("media_audio.txt", "content query --uri content://media/external/audio/media --projection _display_name:_data:date_added:duration:size --sort 'date_added DESC'", 90),
+        ("media_files.txt", "content query --uri content://media/external/file --projection _display_name:_data:date_modified:mime_type:size --sort 'date_modified DESC'", 120),
+        ("downloads.txt", "content query --uri content://downloads/my_downloads", 60),
+    ]
+    def _run_shell_task(item):
+        fname, cmd, tmo = item
+        write_text(meta / fname, adb_shell(serial, cmd, tmo))
 
-        with ThreadPoolExecutor(max_workers=4) as ex:
-            list(ex.map(_pull_apk, apks))
+    def _run_files_json():
+        try:
+            out = adb_shell(serial, "find /sdcard/ -type f 2>/dev/null | head -n 50000", 120)
+            rows = [{"path": line.strip()} for line in out.splitlines() if line.strip()]
+            (meta / "files.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001 - bảng kê là tùy chọn
+            pass
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = [ex.submit(_run_shell_task, t) for t in shell_tasks]
+        futs.append(ex.submit(_run_files_json))
+        for fut in futs:
+            fut.result()
+
+    # 9) APK của app bên thứ ba — mặc định bỏ qua để tăng tốc (bật bằng MF_PULL_APKS=1)
+    if os.environ.get("MF_PULL_APKS") == "1":
+        apk = meta / "apk"
+        apk.mkdir(exist_ok=True)
+        apks = []
+        for line in adb_shell(serial, "pm list packages -f -3").splitlines():
+            path, _, pkg = line.strip().removeprefix("package:").rpartition("=")
+            if path.endswith(".apk") and re.fullmatch(r"[\w.]+", pkg):
+                apks.append((path, apk / f"{pkg}.apk"))
+        if apks:
+            def _pull_apk(item):
+                try:
+                    subprocess.run([ADB, "-s", serial, "pull", item[0], str(item[1])], capture_output=True, timeout=300)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                list(ex.map(_pull_apk, apks))
     # 10) Nếu máy đã root sẵn: chỉ đọc (tar) dữ liệu app chat/trình duyệt (/data/data), không ghi/xóa trên máy
     _collect_root_apps(serial, dest)
-    # 11) Bugreport đặt cuối cùng (mất nhiều thời gian nhất)
+    # 10b) Tự động mở và cuộn đọc lịch sử/chat các app chính trước khi hiện hộp thoại adb backup
     try:
-        subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")], capture_output=True, timeout=300)
-    except (OSError, subprocess.SubprocessError):
-        pass
+        from . import screen_agent
+        screen_agent.crawl_installed_apps(serial, dest)
+    except Exception as _sa_err:  # noqa: BLE001
+        import traceback
+        print(f"[screen_agent] ERROR: {_sa_err}", flush=True)
+        traceback.print_exc()
+    # 10c) ADB Backup các app còn cho phép allowBackup=true (cần người dùng xác nhận trên màn hình máy, không cần root)
+    _collect_adb_backup(serial, dest)
+    # 11) Bugreport mất 2-5 phút và dữ liệu chính đã thu qua dumpsys/logcat -> mặc định bỏ qua (bật bằng MF_BUGREPORT=1)
+    if os.environ.get("MF_BUGREPORT") == "1":
+        try:
+            subprocess.run([ADB, "-s", serial, "bugreport", str(meta / "bugreport.zip")], capture_output=True, timeout=300)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
 
 _ROOT_APP_DIRS = (
@@ -247,6 +284,51 @@ class _TeeReader:
         return b
 
 
+
+def _collect_adb_backup(serial: str, dest: Path) -> None:
+    """Chạy adb backup -noapk -noshared -all (chỉ lấy dữ liệu app cho phép allowBackup=true) và tự giải nén .ab không mã hóa."""
+    ab_path = dest / "_aqf/backup.ab"
+    try:
+        subprocess.run(
+            [ADB, "-s", serial, "backup", "-noapk", "-noshared", "-all", "-f", str(ab_path)],
+            capture_output=True, timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    if not ab_path.is_file():
+        return
+    if ab_path.stat().st_size <= 64:
+        ab_path.unlink(missing_ok=True)
+        return
+    try:
+        raw = ab_path.read_bytes()
+        parts = raw.split(b"\n", 4)
+        if len(parts) < 5 or parts[0].strip() != b"ANDROID BACKUP":
+            return
+        compressed = parts[2].strip() == b"1"
+        encryption = parts[3].strip()
+        if encryption != b"none":
+            return
+        tar_bytes = zlib.decompress(parts[4]) if compressed else parts[4]
+        out_dir = dest / "_adb_backup"
+        out_dir.mkdir(exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:*") as tf:
+            for m in tf:
+                rel = Path(m.name.lstrip("/."))
+                if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+                    continue
+                tgt = out_dir / rel
+                if m.isdir():
+                    tgt.mkdir(parents=True, exist_ok=True)
+                elif m.isfile():
+                    tgt.parent.mkdir(parents=True, exist_ok=True)
+                    src_f = tf.extractfile(m)
+                    if src_f is not None:
+                        with src_f, tgt.open("wb") as dst_f:
+                            shutil.copyfileobj(src_f, dst_f, 1 << 20)
+    except (zlib.error, tarfile.TarError, OSError):
+        pass
+
 def tar_stream(serial: str, dest: Path, st: dict, total: int,
                arc_tf: tarfile.TarFile | None = None) -> tuple[int, int] | None:
     """Stream tar trực tiếp qua adb exec-out cho /sdcard và thẻ nhớ ngoài (/storage/<UUID> nếu có).
@@ -292,17 +374,31 @@ def tar_stream(serial: str, dest: Path, st: dict, total: int,
                     if m.isdir():
                         target.mkdir(parents=True, exist_ok=True)
                     elif m.isfile():
+                        if target.is_file() and target.stat().st_size == m.size:
+                            n += 1
+                            s += m.size
+                            now = time.monotonic()
+                            if now - last_ui >= 0.5:
+                                st.update(files=n, bytes=s, pct=min(99, round(100 * s / total)) if total else 0)
+                                last_ui = now
+                            continue
                         target.parent.mkdir(parents=True, exist_ok=True)
                         src_f = tf.extractfile(m)
                         if src_f is None:
                             continue
-                        with src_f, target.open("wb") as dst_f:
-                            if arc_tf is not None:
-                                ti = tarfile.TarInfo(name=arc_name)
-                                ti.size, ti.mtime, ti.mode = m.size, m.mtime, m.mode or 0o644
-                                arc_tf.addfile(ti, _TeeReader(src_f, dst_f))
-                            else:
-                                shutil.copyfileobj(src_f, dst_f, 1 << 20)
+                        part = target.with_name(f".{target.name}.part")
+                        try:
+                            with src_f, part.open("wb") as dst_f:
+                                if arc_tf is not None:
+                                    ti = tarfile.TarInfo(name=arc_name)
+                                    ti.size, ti.mtime, ti.mode = m.size, m.mtime, m.mode or 0o644
+                                    arc_tf.addfile(ti, _TeeReader(src_f, dst_f))
+                                else:
+                                    shutil.copyfileobj(src_f, dst_f, 1 << 20)
+                            os.replace(part, target)
+                        except BaseException:
+                            part.unlink(missing_ok=True)
+                            raise
                         if m.mtime:
                             try:
                                 os.utime(target, (m.mtime, m.mtime))
@@ -358,21 +454,16 @@ def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, 
     aqf_t = threading.Thread(target=aqf, daemon=True)
     aqf_t.start()
 
-    # Mở sẵn gói .tar đích để ghi song song trong 1 lượt đọc duy nhất nếu stream tar thành công
-    PACKAGES.mkdir(parents=True, exist_ok=True)
-    safe_case = "".join(c if c.isalnum() or c in "-_" else "_" for c in case)
-    arc_path = PACKAGES / f"{safe_case}-{time.strftime('%Y%m%d-%H%M%S')}.tar"
+    # Kéo dữ liệu trước (hỗ trợ resume & xem trực tiếp); đóng gói .tar tách thành bước riêng
+    arc_path = None
     streamed = None
     raw_arc = arc_tf = None
     try:
-        raw_arc = arc_path.open("wb", buffering=1 << 20)
-        arc_tf = tarfile.open(fileobj=raw_arc, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20)
-        arc_tf.copybufsize = 1 << 20
-        streamed = tar_stream(serial, dest, st, total, arc_tf)
+        streamed = tar_stream(serial, dest, st, total, None)
         if streamed is None:
             arc_tf.close(); arc_tf = None
             raw_arc.close(); raw_arc = None
-            arc_path.unlink(missing_ok=True)
+            pass
     except Exception:
         if arc_tf:
             try: arc_tf.close()
@@ -380,7 +471,7 @@ def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, 
         if raw_arc:
             try: raw_arc.close()
             except Exception: pass
-        arc_path.unlink(missing_ok=True)
+        pass
         arc_tf = raw_arc = None
         streamed = None
 
@@ -415,11 +506,11 @@ def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, 
         if raw_arc:
             try: raw_arc.close()
             except Exception: pass
-        arc_path.unlink(missing_ok=True)
+        pass
         raise RuntimeError("Mất kết nối với điện thoại giữa chừng (rút cáp?): cắm lại rồi đóng image lại")
 
     if aqf_t.is_alive():
-        st.update(phase="pull", pct=100, log="Kéo xong; đang chờ thu thập dữ liệu hệ thống (bugreport)…")
+        st.update(phase="pull", pct=100, log="Kéo xong; đang chờ thu thập dữ liệu hệ thống…")
         aqf_t.join(timeout=900)
     if aqf_err:
         st.update(log=f"Kéo xong; thu thập hệ thống bỏ qua: {aqf_err[0]}")

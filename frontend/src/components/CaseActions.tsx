@@ -82,7 +82,7 @@ export default function CaseActions({ name, initial, onDone, small = false }:
             <textarea id={`${id}-eo`} value={note} onChange={e => setNote(e.target.value)} maxLength={500} rows={3}
               className="w-full resize-none rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink" />
           </div>
-          {err && <p id={`${id}-ee`} role="alert" className="text-sm text-danger">{err}</p>}
+          <p id={`${id}-ee`} role="alert" title={err} className="h-5 truncate text-sm text-danger">{err}</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => editDlg.current?.close()} className={BTN2}>Huỷ</button>
             <button type="submit" disabled={busy} className={BTN}><Save className="h-4 w-4" aria-hidden="true" /> {busy ? 'Đang lưu…' : 'Lưu'}</button>
@@ -106,7 +106,7 @@ export default function CaseActions({ name, initial, onDone, small = false }:
             <input ref={confirmRef} id={`${id}-dc`} value={confirm} onChange={e => setConfirm(e.target.value)} placeholder={name} autoComplete="off"
               aria-invalid={!!err} aria-describedby={err ? `${id}-de` : undefined} className={FIELD} />
           </div>
-          {err && <p id={`${id}-de`} role="alert" className="text-sm text-danger">{err}</p>}
+          <p id={`${id}-de`} role="alert" title={err} className="h-5 truncate text-sm text-danger">{err}</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => delDlg.current?.close()} className={BTN2}>Huỷ</button>
             <button type="submit" disabled={busy || confirm.trim() !== name}

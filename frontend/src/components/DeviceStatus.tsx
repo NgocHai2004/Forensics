@@ -1,3 +1,4 @@
+import { ErrorToast } from './ErrorToast'
 import { useEffect, useState } from 'react'
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, RadialBarChart, RadialBar, PolarAngleAxis } from 'recharts'
 import { api, fmtSize } from '../api'
@@ -52,7 +53,7 @@ export default function DeviceStatus() {
   const dp = pct(s.disk.used, s.disk.total)
   return (
     <div className="flex flex-1 flex-col gap-3">
-      {err && <p className="text-xs text-danger">Mất kết nối, đang hiện số đo cũ: {err}</p>}
+      <ErrorToast msg={err ? `Mất kết nối, đang hiện số đo cũ: ${err}` : ''} />
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Gauge label="CPU" value={s.cpu} sub={`${s.cores} luồng · tải ${s.load.toFixed(1)}`} />
         <Gauge label="GPU" value={g ? g.util : null} sub={g ? `${g.temp}°C` : 'không đọc được'} />

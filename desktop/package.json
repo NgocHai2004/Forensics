@@ -1,0 +1,41 @@
+{
+  "name": "forensic-investigation",
+  "productName": "Forensic Investigation",
+  "version": "1.0.0",
+  "description": "Mobile Forensic desktop app",
+  "author": "Vibotics <dev@vibotics.vn>",
+  "homepage": "https://vibotics.vn",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --linux deb"
+  },
+  "devDependencies": {
+    "electron": "33.4.11",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "vn.vibotics.forensic",
+    "productName": "Forensic Investigation",
+    "files": [
+      "main.js",
+      "offline.html",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "linux": {
+      "icon": "icon.png",
+      "category": "Utility",
+      "executableName": "forensic-investigation",
+      "maintainer": "Vibotics <dev@vibotics.vn>",
+      "synopsis": "Mobile Forensic"
+    },
+    "deb": {
+      "afterInstall": "after-install.sh",
+      "afterRemove": "after-remove.sh"
+    }
+  }
+}

@@ -19,9 +19,8 @@ DATABASE_URL = os.environ.get(
 CDS_URL = os.environ.get("CDS_URL", "").rstrip("/")
 CDS_USER = os.environ.get("CDS_USER", "")
 CDS_PASS = os.environ.get("CDS_PASS", "")
-CDS_VAULT = os.environ.get("CDS_VAULT_ID") or None
 CDS_PART = 90 * 2**20
-CDS_MAX = 500 * 2**20
+CDS_SYNC_EVERY = int(os.environ.get("CDS_SYNC_EVERY", "1800"))  # giây giữa 2 vòng đối chiếu .159 -> CDS
 
 
 def allowed(p: Path) -> bool:

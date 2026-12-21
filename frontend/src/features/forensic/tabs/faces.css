@@ -1,0 +1,273 @@
+/* Tab Nhân vật — chỉ phạm vi .fx-fc; .fx-avatar/.fx-faces-top còn dùng ở Tổng quan nên KHÔNG sửa forensic.css. */
+.veronica-os .fx-fc { gap: 16px; padding-bottom: 72px; }
+
+/* ---------- dải trạng thái tự động ---------- */
+.veronica-os .fx-fc-auto {
+  position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 14px 18px; padding: 14px 16px; border-radius: 14px;
+  border: 1px solid var(--fx-line); background: linear-gradient(110deg, var(--accent-wash, rgba(255, 101, 45, 0.07)), transparent 55%), var(--bg2, #181822);
+}
+.veronica-os .fx-fc-auto.is-off { background: var(--surface-1, rgba(255, 255, 255, 0.025)); }
+.veronica-os .fx-fc-auto-ico {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px;
+  background: var(--accent-wash-2, rgba(255, 105, 45, 0.14)); color: var(--accent-ink, #ffab81);
+}
+.veronica-os .fx-fc-auto.is-off .fx-fc-auto-ico { background: var(--surface-3, rgba(255, 255, 255, 0.085)); color: var(--text3, #9a9ab6); }
+.veronica-os .fx-fc-auto.is-run .fx-fc-auto-ico svg { animation: fx-fc-scan 1.6s ease-in-out infinite; }
+@keyframes fx-fc-scan { 50% { transform: scale(0.86); opacity: 0.6; } }
+.veronica-os .fx-fc-auto-main { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.veronica-os .fx-fc-auto-main b { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-fc-auto-main > span { font-size: 12.5px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-fc-live { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5); animation: fx-fc-pulse 2s infinite; }
+.veronica-os .fx-fc-auto.is-off .fx-fc-live { display: none; }
+@keyframes fx-fc-pulse { 70% { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); } 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); } }
+.veronica-os .fx-fc-prog { display: block; height: 4px; margin-top: 6px; border-radius: 99px; background: var(--surface-3, rgba(255, 255, 255, 0.085)); overflow: hidden; }
+.veronica-os .fx-fc-prog i { display: block; height: 100%; border-radius: inherit; background: var(--accent, #ff7a3c); transition: width 0.6s ease; }
+
+.veronica-os .fx-fc-kpi { display: flex; margin: 0; border-left: 1px solid var(--fx-line); }
+.veronica-os .fx-fc-kpi > div { padding: 0 18px; min-width: 88px; }
+.veronica-os .fx-fc-kpi > div + div { border-left: 1px solid var(--fx-line); }
+.veronica-os .fx-fc-kpi dt { font-size: 11px; color: var(--text3, #9a9ab6); white-space: nowrap; }
+.veronica-os .fx-fc-kpi dd { margin: 2px 0 0; font-size: 20px; font-weight: 680; letter-spacing: -0.01em; color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-fc-kpi .is-bad dd { color: #f87171; }
+
+.veronica-os .fx-fc-gear { position: relative; }
+.veronica-os .fx-fc-gear > summary {
+  list-style: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--fx-line); color: var(--text2, #c0c0da); background: var(--surface-1, rgba(255, 255, 255, 0.02));
+}
+.veronica-os .fx-fc-gear > summary::-webkit-details-marker { display: none; }
+.veronica-os .fx-fc-gear > summary:hover, .veronica-os .fx-fc-gear[open] > summary { color: var(--text, #f3f3fb); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-fc-gear > summary:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 2px; }
+.veronica-os .fx-fc-gear-pop {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(360px, calc(100vw - 40px)); display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-radius: 12px; border: 1px solid var(--border, #36364c); background: var(--bg3, #22222e); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+.veronica-os .fx-fc-gear-h { margin: 0; font-size: 13px; font-weight: 650; color: var(--text, #f3f3fb); }
+.veronica-os .fx-fc-gear-pop label { display: grid; grid-template-columns: minmax(0, 1fr) 88px; align-items: center; gap: 10px; font-size: 12.5px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-fc-gear-pop label > span { display: inline-flex; align-items: center; gap: 4px; }
+.veronica-os .fx-fc-gear-pop .setting-hint { margin: 0; font-size: 11.5px; }
+.veronica-os .fx-fc-gear-act { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* ---------- duyệt "có phải cùng người?" ---------- */
+.veronica-os .fx-fc-rv {
+  display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 16px; border-radius: 14px;
+  border: 1px solid var(--accent2-line, rgba(124, 58, 237, 0.4)); background: linear-gradient(180deg, var(--accent2-wash, rgba(159, 104, 255, 0.1)), transparent 70%), var(--bg2, #181822);
+}
+.veronica-os .fx-fc-rv-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.veronica-os .fx-fc-rv-count { font-size: 12px; color: var(--accent2-ink, #d5b5ff); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-fc-rv-body { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.veronica-os .fx-fc-rv-side {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; padding: 10px; border: 0; border-radius: 12px;
+  background: none; color: inherit; cursor: pointer; text-align: center; transition: background 0.12s;
+}
+.veronica-os .fx-fc-rv-side:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-fc-rv-side .fx-avatar--big { flex: none; aspect-ratio: 1; width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 0 0 3px var(--bg2, #181822), 0 0 0 4px var(--fx-line); }
+.veronica-os .fx-fc-rv-name { max-width: 100%; font-size: 13.5px; font-weight: 650; color: var(--text, #f3f3fb); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-fc-rv-meta { font-size: 11.5px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-fc-rv-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; }
+.veronica-os .fx-fc-ring {
+  --p: 50; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  background: radial-gradient(closest-side, var(--bg2, #181822) 80%, transparent 81%), conic-gradient(var(--accent2, #8b5cf6) calc(var(--p) * 1%), var(--surface-3, rgba(255, 255, 255, 0.085)) 0);
+}
+.veronica-os .fx-fc-ring b { font-size: 15px; font-weight: 700; color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-fc-rv-act { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.veronica-os .fx-fc-rv-act .setting-btn { display: inline-flex; align-items: center; gap: 6px; }
+.veronica-os .fx-fc kbd {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; margin-left: 2px; border-radius: 4px;
+  border: 1px solid currentColor; font: inherit; font-size: 10.5px; opacity: 0.55;
+}
+.veronica-os .fx-fc-ghost { background: none; border-color: transparent; }
+
+/* ---------- thanh lọc ---------- */
+.veronica-os .fx-fc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.veronica-os .fx-fc-search {
+  flex: 0 1 280px; min-width: 200px; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 6px 0 11px; border-radius: 10px;
+  border: 1px solid var(--border, #36364c); background: var(--bg2, #181822); color: var(--text3, #9a9ab6);
+}
+.veronica-os .fx-fc-search:focus-within { border-color: var(--accent, #ff7a3c); box-shadow: 0 0 0 3px var(--accent-wash, rgba(255, 101, 45, 0.1)); }
+.veronica-os .fx-fc-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--text, #f3f3fb); font: inherit; font-size: 13px; }
+.veronica-os .fx-fc-search button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text2, #c0c0da); cursor: pointer; }
+.veronica-os .fx-fc-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 3px; border-radius: 11px; border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.02)); }
+.veronica-os .fx-fc-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: none; cursor: pointer;
+  font: inherit; font-size: 12.5px; color: var(--text2, #c0c0da); transition: background 0.12s;
+}
+.veronica-os .fx-fc-chip span { font-size: 11px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-fc-chip:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-fc-chip.is-on { color: var(--text, #f3f3fb); background: var(--accent-wash-2, rgba(255, 105, 45, 0.14)); }
+.veronica-os .fx-fc-chip:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+.veronica-os .fx-fc-sorts { display: flex; gap: 6px; margin-left: auto; }
+.veronica-os .fx-fc-select { height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--fx-line); background: var(--bg2, #181822); color: var(--text2, #c0c0da); font: inherit; font-size: 12.5px; }
+
+/* ---------- lưới nhân vật ---------- */
+.veronica-os .fx-fc .fx-people { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.veronica-os .fx-fc .fx-person {
+  border: 1px solid var(--fx-line); border-radius: 16px; background: var(--bg2, #181822);
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s; animation: fx-fc-in 0.35s ease both; animation-delay: calc(var(--i, 0) * 18ms);
+}
+@keyframes fx-fc-in { from { opacity: 0; transform: translateY(6px); } }
+.veronica-os .fx-fc .fx-person:hover { border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22); }
+.veronica-os .fx-fc .fx-person.is-picked { border-color: var(--accent, #ff7a3c); box-shadow: 0 0 0 1px var(--accent, #ff7a3c); }
+.veronica-os .fx-fc .fx-person-check { top: 10px; left: 10px; width: 17px; height: 17px; opacity: 0; transition: opacity 0.12s; cursor: pointer; }
+.veronica-os .fx-fc .fx-person:hover .fx-person-check, .veronica-os .fx-fc .fx-person-check:checked, .veronica-os .fx-fc .fx-person-check:focus-visible { opacity: 1; }
+@media (hover: none) { .veronica-os .fx-fc .fx-person-check { opacity: 1; } }
+.veronica-os .fx-fc .fx-person-open { gap: 5px; padding: 18px 10px 14px; border-radius: 16px; }
+.veronica-os .fx-fc .fx-person-open:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: -2px; }
+.veronica-os .fx-fc-av-wrap { position: relative; display: inline-flex; margin-bottom: 6px; }
+.veronica-os .fx-fc .fx-person .fx-avatar--big { width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 0 0 3px var(--bg2, #181822), 0 0 0 4px var(--fx-line); transition: box-shadow 0.15s; }
+.veronica-os .fx-fc .fx-person:hover .fx-avatar--big { box-shadow: 0 0 0 3px var(--bg2, #181822), 0 0 0 5px var(--accent-line, rgba(255, 130, 67, 0.45)); }
+.veronica-os .fx-fc .fx-avatar { background: var(--surface-3, rgba(255, 255, 255, 0.085)); }
+.veronica-os .fx-fc .fx-avatar--empty { font-size: 28px; background: var(--surface-3, rgba(255, 255, 255, 0.085)); }
+.veronica-os .fx-fc-verified { position: absolute; right: 4px; bottom: 4px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--bg2, #181822); color: #34d399; }
+.veronica-os .fx-fc .fx-person-name { max-width: 100%; font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.veronica-os .fx-fc .fx-person-name.is-anon { color: var(--text2, #c0c0da); font-weight: 550; }
+.veronica-os .fx-fc .fx-person-stats { display: inline-flex; gap: 12px; font-size: 12px; color: var(--text2, #c0c0da); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-fc .fx-person-stats span { display: inline-flex; align-items: center; gap: 4px; }
+.veronica-os .fx-fc .fx-person-stats svg { color: var(--text3, #9a9ab6); }
+.veronica-os .fx-fc .fx-person-dates { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text3, #9a9ab6); }
+
+.veronica-os .fx-fc-pending {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 196px; padding: 14px; border-radius: 16px; cursor: pointer;
+  border: 1px dashed var(--border, #36364c); background: none; color: var(--text3, #9a9ab6); font: inherit; font-size: 12px; text-align: center;
+}
+.veronica-os .fx-fc-pending:hover { border-color: var(--accent-line, rgba(255, 130, 67, 0.45)); color: var(--text2, #c0c0da); }
+.veronica-os .fx-fc-pending b { font-size: 14px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-fc-pending-ico { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 6px; border-radius: 50%; background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+
+.veronica-os .fx-fc-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--text3, #9a9ab6); font-size: 13px; border: 1px dashed var(--fx-line); border-radius: 14px; }
+.veronica-os .fx-fc-empty b { font-size: 15px; color: var(--text, #f3f3fb); }
+
+/* thanh nổi khi chọn + thông báo */
+.veronica-os .fx-fc-dock {
+  position: sticky; bottom: 14px; z-index: 15; align-self: center; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; max-width: 100%;
+  padding: 8px 10px 8px 14px; border-radius: 14px; border: 1px solid var(--border, #36364c); background: var(--bg3, #22222e); box-shadow: 0 14px 36px rgba(0, 0, 0, 0.4);
+}
+.veronica-os .fx-fc-dock-avs { display: inline-flex; }
+.veronica-os .fx-fc-dock-avs .fx-avatar { width: 28px; height: 28px; box-shadow: 0 0 0 2px var(--bg3, #22222e); }
+.veronica-os .fx-fc-dock-avs .fx-avatar + .fx-avatar { margin-left: -8px; }
+.veronica-os .fx-fc-dock .setting-btn { display: inline-flex; align-items: center; gap: 6px; }
+.veronica-os .fx-fc-toast {
+  position: fixed; left: 50%; bottom: 24px; z-index: 40; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 14px; border-radius: 10px; background: var(--bg3, #22222e); border: 1px solid var(--border, #36364c); color: var(--text, #f3f3fb);
+  font-size: 13px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); animation: fx-fc-in 0.2s ease;
+}
+.veronica-os .fx-fc-toast svg { color: #34d399; }
+
+/* khung xương */
+.veronica-os .fx-fc-skel-bar { height: 72px; border-radius: 14px; background: var(--surface-2, rgba(255, 255, 255, 0.05)); animation: fx-fc-sk 1.3s ease-in-out infinite; }
+.veronica-os .fx-fc-skel-card { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 10px; border-radius: 16px; border: 1px solid var(--fx-line); }
+.veronica-os .fx-fc-skel-card i, .veronica-os .fx-fc-skel-card b { display: block; background: var(--surface-3, rgba(255, 255, 255, 0.085)); animation: fx-fc-sk 1.3s ease-in-out infinite; }
+.veronica-os .fx-fc-skel-card i { width: 112px; height: 112px; border-radius: 50%; margin-bottom: 4px; }
+.veronica-os .fx-fc-skel-card b { width: 70%; height: 10px; border-radius: 5px; }
+.veronica-os .fx-fc-skel-card b + b { width: 45%; }
+@keyframes fx-fc-sk { 50% { opacity: 0.45; } }
+
+/* ---------- trang một nhân vật ---------- */
+.veronica-os .fx-fc-back { align-self: flex-start; }
+.veronica-os .fx-fc-hero {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 16px 22px; padding: 20px 22px; border-radius: 16px;
+  border: 1px solid var(--fx-line); background: radial-gradient(120% 140% at 0% 0%, var(--accent-wash-2, rgba(255, 105, 45, 0.12)), transparent 55%), var(--bg2, #181822);
+}
+.veronica-os .fx-fc-hero-av .fx-avatar--big { width: 128px; height: 128px; border-radius: 50%; box-shadow: 0 0 0 4px var(--bg2, #181822), 0 0 0 5px var(--accent-line, rgba(255, 130, 67, 0.45)); }
+.veronica-os .fx-fc-hero-av .fx-fc-verified { width: 32px; height: 32px; right: 6px; bottom: 6px; }
+.veronica-os .fx-fc-hero-ico { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text3, #9a9ab6); }
+.veronica-os .fx-fc-hero-main { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.veronica-os .fx-fc-name, .veronica-os .fx-fc-notes {
+  width: 100%; max-width: 560px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text, #f3f3fb); font: inherit; outline: none;
+  padding: 2px 8px; margin-left: -8px; transition: border-color 0.12s, background 0.12s;
+}
+.veronica-os .fx-fc-name { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239a9ab6' stroke-width='2'%3E%3Cpath d='M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E") no-repeat right 10px center; padding-right: 30px; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; height: 40px; }
+.veronica-os .fx-fc-notes { font-size: 13px; color: var(--text2, #c0c0da); height: 30px; }
+.veronica-os .fx-fc-name::placeholder { color: var(--text3, #9a9ab6); font-weight: 600; }
+.veronica-os .fx-fc-name:hover, .veronica-os .fx-fc-notes:hover { border-color: var(--fx-line); }
+.veronica-os .fx-fc-name:focus, .veronica-os .fx-fc-notes:focus { border-color: var(--accent, #ff7a3c); background-color: var(--bg, #0e0e16); }
+.veronica-os .fx-fc-hero .fx-h2 { margin: 0; font-size: 22px; }
+.veronica-os .fx-fc-hero-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.veronica-os .fx-fc-hero-stats > span:not(.fx-badge) {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 7px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text2, #c0c0da); font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.veronica-os .fx-fc-hero-stats svg { color: var(--text3, #9a9ab6); }
+.veronica-os .fx-fc-hero-stats .fx-fc-saved { background: rgba(52, 211, 153, 0.12); color: #34d399; }
+.veronica-os .fx-fc-hero-stats .fx-fc-saved svg { color: inherit; }
+.veronica-os .fx-fc-hero-note { margin: 4px 0 0; max-width: 64ch; font-size: 12.5px; color: var(--text3, #9a9ab6); line-height: 1.5; }
+.veronica-os .fx-fc-hero-act { display: flex; align-items: center; gap: 6px; }
+.veronica-os .fx-fc-hero-act .setting-btn { display: inline-flex; align-items: center; gap: 6px; }
+.veronica-os .fx-fc-on { color: #34d399; border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.1); }
+
+.veronica-os .fx-fc-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.veronica-os .fx-fc-layout.is-un { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1280px) { .veronica-os .fx-fc-layout { grid-template-columns: minmax(0, 1fr); } }
+.veronica-os .fx-fc-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.veronica-os .fx-fc-sec-head .fx-muted { font-size: 12px; }
+.veronica-os .fx-fc-gallery { min-width: 0; }
+.veronica-os .fx-fc .fx-faces { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.veronica-os .fx-fc .fx-face { padding: 0; gap: 4px; border: 0; border-radius: 12px; }
+.veronica-os .fx-fc .fx-face-img { position: relative; border-radius: 12px; overflow: hidden; }
+.veronica-os .fx-fc .fx-face-img img { border-radius: 12px; transition: transform 0.2s, filter 0.2s; }
+.veronica-os .fx-fc .fx-face-img:hover img { transform: scale(1.04); }
+.veronica-os .fx-fc .fx-face-img:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 2px; }
+.veronica-os .fx-fc .fx-face .fx-person-check { opacity: 0; }
+.veronica-os .fx-fc .fx-face:hover .fx-person-check, .veronica-os .fx-fc .fx-face .fx-person-check:checked, .veronica-os .fx-fc .fx-face .fx-person-check:focus-visible { opacity: 1; }
+.veronica-os .fx-fc .fx-face.is-picked { background: none; }
+.veronica-os .fx-fc .fx-face.is-picked .fx-face-img img { filter: brightness(0.8); }
+.veronica-os .fx-fc .fx-face.is-picked .fx-face-img { box-shadow: 0 0 0 3px var(--accent, #ff7a3c); }
+.veronica-os .fx-fc .fx-face.is-sim .fx-face-img { box-shadow: 0 0 0 3px var(--accent2, #8b5cf6); }
+.veronica-os .fx-fc .fx-face-meta { display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.veronica-os .fx-fc .fx-face-sim { opacity: 0.75; }
+.veronica-os .fx-fc .fx-face:hover .fx-face-sim { opacity: 1; }
+.veronica-os .fx-fc-pct {
+  position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 650;
+  background: rgba(10, 10, 18, 0.78); color: #fff; font-variant-numeric: tabular-nums;
+}
+
+.veronica-os .fx-fc-aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (max-width: 1280px) { .veronica-os .fx-fc-aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
+.veronica-os .fx-fc-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--fx-line); background: var(--bg2, #181822); min-width: 0; }
+.veronica-os .fx-fc-card .fx-months { height: 110px; gap: 3px; }
+.veronica-os .fx-fc-card .fx-month { flex: 1 0 18px; max-width: 30px; }
+.veronica-os .fx-fc-card .fx-month-bar { background: linear-gradient(180deg, var(--accent, #ff7a3c), color-mix(in srgb, var(--accent, #ff7a3c) 45%, transparent)); border-radius: 4px 4px 1px 1px; }
+.veronica-os .fx-fc-card .fx-month-lbl { font-size: 8.5px; white-space: nowrap; }
+.veronica-os .fx-fc-with { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.veronica-os .fx-fc-with button {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px; border: 0; border-radius: 9px;
+  background: none; color: var(--text, #f3f3fb); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.veronica-os .fx-fc-with button:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-fc-with .fx-avatar { width: 34px; height: 34px; }
+.veronica-os .fx-fc-with .fx-ellipsis { max-width: none; }
+.veronica-os .fx-fc-with .fx-muted { font-size: 11.5px; white-space: nowrap; }
+.veronica-os .fx-fc-src { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.veronica-os .fx-fc-src li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-bottom: 7px; font-size: 12.5px; }
+.veronica-os .fx-fc-src .fx-ellipsis { max-width: none; }
+.veronica-os .fx-fc-src b { font-variant-numeric: tabular-nums; font-weight: 650; }
+.veronica-os .fx-fc-src i { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 99px; background: var(--accent, #ff7a3c); opacity: 0.7; }
+.veronica-os .fx-fc-sim { scroll-margin: 16px; }
+
+/* ---------- hẹp ---------- */
+@media (max-width: 900px) {
+  .veronica-os .fx-fc-kpi { width: 100%; border-left: 0; border-top: 1px solid var(--fx-line); padding-top: 10px; }
+  .veronica-os .fx-fc-kpi > div { flex: 1; padding: 0 10px; min-width: 0; }
+  .veronica-os .fx-fc-kpi > div:first-child { padding-left: 0; }
+  .veronica-os .fx-fc-gear { position: absolute; top: 14px; right: 14px; }
+  .veronica-os .fx-fc-auto-main { padding-right: 40px; }
+  .veronica-os .fx-fc-sorts { margin-left: 0; }
+  .veronica-os .fx-fc-search { flex: 1 1 100%; }
+  .veronica-os .fx-fc .fx-people { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .veronica-os .fx-fc .fx-person .fx-avatar--big { width: 88px; height: 88px; }
+  .veronica-os .fx-fc-rv-side .fx-avatar--big { width: 72px; height: 72px; }
+  .veronica-os .fx-fc-rv-side { padding: 6px 2px; }
+  .veronica-os .fx-fc-rv-name { white-space: normal; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.3; }
+  .veronica-os .fx-fc-ring { width: 52px; height: 52px; }
+  .veronica-os .fx-fc-ring b { font-size: 13px; }
+  .veronica-os .fx-fc-rv-act .setting-btn { flex: 1 1 auto; justify-content: center; }
+  .veronica-os .fx-fc-rv-body { gap: 4px; }
+  .veronica-os .fx-fc-hero { padding: 16px; }
+  .veronica-os .fx-fc-hero-av .fx-avatar--big { width: 96px; height: 96px; }
+  .veronica-os .fx-fc-name { font-size: 18px; margin-left: 0; }
+  .veronica-os .fx-fc-notes { margin-left: 0; }
+  .veronica-os .fx-fc .fx-faces { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .veronica-os .fx-fc *, .veronica-os .fx-fc { animation: none !important; transition: none !important; }
+}

@@ -55,8 +55,7 @@ export default function Settings() {
           <label htmlFor="u-pass2" className={LABEL}>Nhập lại mật khẩu</label>
           <input id="u-pass2" type="password" value={pass2} onChange={e => setPass2(e.target.value)} maxLength={128} autoComplete="new-password" className={INPUT} />
         </div>
-        {err && <p id="u-err" role="alert" className="text-sm text-danger">{err}</p>}
-        {ok && <p role="status" className="text-sm text-success">{ok}</p>}
+        <p id="u-err" role={err ? 'alert' : 'status'} title={err || ok} className={`h-5 truncate text-sm ${err ? 'text-danger' : 'text-success'}`}>{err || ok}</p>
         <button type="submit" disabled={busy}
           className="inline-flex h-10 items-center gap-2 self-start rounded-lg bg-primary px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-primary-hover disabled:opacity-50">
           <UserPlus className="h-4 w-4" aria-hidden="true" /> {busy ? 'Đang tạo…' : 'Tạo tài khoản'}
@@ -64,7 +63,7 @@ export default function Settings() {
       </form>
       {!!users?.length && (
         <>
-          <h3 className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-muted">Tài khoản đã đăng ký ({users.length})</h3>
+          <h3 className="mb-2 mt-5 text-xs font-semibold text-muted">Tài khoản đã đăng ký ({users.length})</h3>
           <ul className="divide-y divide-line text-sm">
             {users.map(u => (
               <li key={u.username} className="flex items-center justify-between py-2">

@@ -1,0 +1,165 @@
+/* Tab Email — hộp thư đọc chứng cứ. Phạm vi .fx-em; .fx-chat-* / .fx-mail dùng chung nên KHÔNG sửa toàn cục. */
+.veronica-os .fx-em-page { gap: 12px; }
+.veronica-os .fx-chat.fx-em {
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 0;
+  height: max(540px, calc(100dvh - 236px)); min-height: 0;
+  border: 1px solid var(--fx-line); border-radius: 12px; overflow: hidden; background: var(--bg2, #181822);
+}
+
+/* ---------- cột danh sách ---------- */
+.veronica-os .fx-em-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.025)); }
+.veronica-os .fx-em-tools { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-em-search {
+  display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 6px 0 11px; border-radius: 9px;
+  border: 1px solid var(--border, #36364c); background: var(--bg, #0e0e16); color: var(--text3, #9a9ab6); transition: border-color 0.12s, box-shadow 0.12s;
+}
+.veronica-os .fx-em-search:focus-within { border-color: var(--accent, #ff7a3c); box-shadow: 0 0 0 3px var(--accent-wash, rgba(255, 101, 45, 0.1)); }
+.veronica-os .fx-em-search input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--text, #f3f3fb); font: inherit; font-size: 13px; }
+.veronica-os .fx-em-search button { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border: 0; border-radius: 6px; background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text2, #c0c0da); cursor: pointer; }
+.veronica-os .fx-em-filters { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.veronica-os .fx-em-chip, .veronica-os .fx-em-select {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--fx-line); background: transparent; color: var(--text2, #c0c0da); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.12s, border-color 0.12s;
+}
+.veronica-os .fx-em-select { max-width: 100%; min-width: 0; flex: 1 1 140px; padding-right: 6px; }
+.veronica-os .fx-em-select option { background: var(--bg2, #181822); color: var(--text, #f3f3fb); }
+.veronica-os .fx-em-chip:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-em-chip.is-on, .veronica-os .fx-em-select.is-on { color: var(--text, #f3f3fb); background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-em-chip span { font-size: 11px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-em-chip:focus-visible, .veronica-os .fx-em-select:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+
+.veronica-os .fx-em .fx-chat-list { flex: 1 1 auto; max-height: none; min-height: 0; padding: 0 6px 6px; gap: 2px; border: 0; overscroll-behavior: contain; }
+.veronica-os .fx-em-day {
+  position: sticky; top: 0; z-index: 1; padding: 10px 8px 5px; background: var(--bg2, #181822);
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text3, #9a9ab6);
+}
+.veronica-os .fx-em .fx-chat-item { flex-direction: row; align-items: flex-start; gap: 11px; padding: 10px; border-radius: 10px; }
+.veronica-os .fx-em .fx-chat-item > .fx-msg-av { margin-top: 2px; }
+.veronica-os .fx-em .fx-chat-item:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: -2px; }
+.veronica-os .fx-em .fx-chat-item.is-selected { box-shadow: inset 3px 0 0 var(--accent, #ff7a3c); }
+.veronica-os .fx-em-item-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.veronica-os .fx-em .fx-chat-row .fx-strong { font-size: 13.5px; }
+.veronica-os .fx-em .fx-chat-subj { color: var(--text, #f3f3fb); font-size: 13px; font-weight: 500; }
+.veronica-os .fx-em .fx-chat-last { color: var(--text3, #9a9ab6); font-size: 12px; }
+.veronica-os .fx-em-none { padding: 24px 12px; text-align: center; color: var(--text3, #9a9ab6); font-size: 13px; }
+.veronica-os .fx-em .fx-chat-more { margin: 8px auto; }
+
+.veronica-os .fx-em-skel { display: flex; gap: 11px; padding: 12px 10px; }
+.veronica-os .fx-em-skel i, .veronica-os .fx-em-skel b { display: block; background: var(--surface-3, rgba(255, 255, 255, 0.085)); animation: fx-em-pulse 1.3s ease-in-out infinite; }
+.veronica-os .fx-em-skel i { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.veronica-os .fx-em-skel span { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.veronica-os .fx-em-skel b { height: 9px; border-radius: 4px; width: 55%; }
+.veronica-os .fx-em-skel b + b { width: 80%; }
+.veronica-os .fx-em-skel b + b + b { width: 65%; }
+@keyframes fx-em-pulse { 50% { opacity: 0.45; } }
+
+/* ---------- khung đọc ---------- */
+.veronica-os .fx-em .fx-chat-view { min-height: 0; display: flex; flex-direction: column; container-type: inline-size; container-name: fxem; }
+.veronica-os .fx-mail.fx-em-read { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; gap: 0; padding: 0 0 20px; }
+.veronica-os .fx-chat-head.fx-em-head {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 10px; padding: 16px 20px 12px;
+  background: var(--bg2, #181822); border-bottom: 1px solid var(--fx-line);
+}
+.veronica-os .fx-em-head .fx-h3 { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 18px; font-weight: 650; line-height: 1.35; overflow-wrap: anywhere; }
+.veronica-os .fx-em-back { display: none; }
+.veronica-os .fx-em-nav { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.veronica-os .fx-em-nav .fx-muted { margin-right: 4px; }
+.veronica-os .fx-em-nav button, .veronica-os .fx-em-back {
+  place-items: center; width: 28px; height: 28px; border: 1px solid var(--fx-line); border-radius: 7px; background: transparent; color: var(--text2, #c0c0da); cursor: pointer;
+}
+.veronica-os .fx-em-nav button { display: inline-grid; }
+.veronica-os .fx-em-nav button:hover:not(:disabled) { background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-em-nav button:disabled { opacity: 0.35; cursor: default; }
+
+.veronica-os .fx-em-from { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 16px 20px 8px; }
+.veronica-os .fx-em-from-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.veronica-os .fx-em-from-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: 14px; }
+.veronica-os .fx-em-from-name b { color: var(--text, #f3f3fb); font-weight: 650; overflow-wrap: anywhere; min-width: 0; }
+.veronica-os .fx-em-from-name .fx-muted { font-size: 12.5px; }
+.veronica-os .fx-em-to { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12.5px; color: var(--text2, #c0c0da); overflow-wrap: anywhere; }
+.veronica-os .fx-em-more { display: inline-flex; align-items: center; gap: 2px; padding: 1px 6px; border: 0; border-radius: 5px; background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text2, #c0c0da); font: inherit; font-size: 11.5px; cursor: pointer; }
+.veronica-os .fx-em-more:hover { color: var(--text, #f3f3fb); }
+.veronica-os .fx-em-time { align-self: start; font-size: 12px; color: var(--text3, #9a9ab6); white-space: nowrap; font-variant-numeric: tabular-nums; cursor: help; padding-top: 3px; }
+
+.veronica-os .fx-em-prov { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 20px; padding-left: 54px; font-size: 11.5px; }
+.veronica-os .fx-em-prov .fx-prov { font-size: 11.5px; }
+/* chi tiết header: luôn trong DOM; gập lại khi nhiều người nhận và chưa mở */
+.veronica-os .fx-mail > .fx-dl.fx-em-dl {
+  margin: 6px 20px 0; padding: 10px 14px; border-radius: 10px; background: var(--surface-1, rgba(255, 255, 255, 0.03)); border: 1px solid var(--fx-line);
+  grid-template-columns: 92px minmax(0, 1fr); font-size: 12.5px;
+}
+.veronica-os .fx-mail > .fx-dl.fx-em-dl:not(.is-open) { display: none; }
+.veronica-os .fx-em-mid { display: flex; align-items: center; gap: 6px; }
+.veronica-os .fx-em-mid code { font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace; font-size: 11.5px; overflow-wrap: anywhere; min-width: 0; }
+.veronica-os .fx-em-copy { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--surface-2, rgba(255, 255, 255, 0.06)); color: var(--text2, #c0c0da); font: inherit; font-size: 11px; cursor: pointer; }
+
+/* đính kèm: thẻ có biểu tượng theo loại */
+.veronica-os .fx-em-atts-wrap { margin: 16px 20px 0; }
+.veronica-os .fx-em-atts-wrap .fx-h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 12px; color: var(--text2, #c0c0da); font-weight: 600; }
+.veronica-os .fx-atts.fx-em-atts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0; }
+.veronica-os .fx-em-atts .fx-att {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; height: auto; padding: 9px 10px; border-radius: 10px; text-align: left;
+  border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.03)); color: var(--text, #f3f3fb); font: inherit; font-size: 12.5px;
+}
+.veronica-os .fx-em-atts button.fx-att:hover { border-color: var(--accent-line, rgba(255, 130, 67, 0.4)); background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-em-atts button.fx-att:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+.veronica-os .fx-em-atts span.fx-att { opacity: 0.75; }
+.veronica-os .fx-em-att-main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.veronica-os .fx-em-att-main .fx-ellipsis { max-width: none; font-weight: 550; }
+.veronica-os .fx-em-att-main .fx-muted { font-size: 11px; }
+.veronica-os .fx-em-att-ico { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: var(--surface-3, rgba(255, 255, 255, 0.085)); color: var(--text2, #c0c0da); }
+.veronica-os .fx-em-att-ico.is-pdf { background: hsl(0 70% 55% / 0.16); color: hsl(0 80% 72%); }
+.veronica-os .fx-em-att-ico.is-doc { background: hsl(215 75% 55% / 0.16); color: hsl(215 85% 74%); }
+.veronica-os .fx-em-att-ico.is-xls { background: hsl(145 55% 45% / 0.16); color: hsl(145 55% 62%); }
+.veronica-os .fx-em-att-ico.is-img { background: var(--accent2-wash, rgba(139, 92, 246, 0.14)); color: var(--accent2-ink, #c4b5fd); }
+.veronica-os .fx-em-att-ico.is-zip { background: hsl(40 80% 50% / 0.16); color: hsl(40 85% 65%); }
+:root[data-theme="light"] .veronica-os .fx-em-att-ico.is-pdf { color: hsl(0 65% 42%); }
+:root[data-theme="light"] .veronica-os .fx-em-att-ico.is-doc { color: hsl(215 70% 40%); }
+:root[data-theme="light"] .veronica-os .fx-em-att-ico.is-xls { color: hsl(145 60% 28%); }
+:root[data-theme="light"] .veronica-os .fx-em-att-ico.is-zip { color: hsl(35 80% 32%); }
+
+/* thân thư */
+.veronica-os .fx-mail > .fx-em-body.fx-mail-body { margin: 18px 20px 0; max-width: 76ch; font-size: 14px; line-height: 1.7; color: var(--text, #f3f3fb); }
+.veronica-os .fx-em-body p { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.veronica-os .fx-em-body blockquote {
+  margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--border, #36364c);
+  color: var(--text3, #9a9ab6); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.veronica-os .fx-em-foot { display: flex; gap: 8px; margin: 18px 20px 0; padding-top: 12px; border-top: 1px solid var(--fx-line); }
+
+/* trạng thái chưa chọn */
+.veronica-os .fx-em .fx-chat-empty { gap: 10px; }
+.veronica-os .fx-em-empty-ico { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); color: var(--accent-ink, #ffab81); }
+.veronica-os .fx-em-empty-t { margin: 4px 0 0; font-size: 16px; font-weight: 650; color: var(--text, #f3f3fb); }
+.veronica-os .fx-em .fx-chat-empty p { max-width: 44ch; line-height: 1.55; }
+.veronica-os .fx-em-sum { display: grid; grid-template-columns: repeat(3, minmax(92px, 1fr)); margin: 8px 0 0; border: 1px solid var(--fx-line); border-radius: 10px; overflow: hidden; }
+.veronica-os .fx-em-sum > div { padding: 10px 14px; text-align: left; }
+.veronica-os .fx-em-sum > div + div { border-left: 1px solid var(--fx-line); }
+.veronica-os .fx-em-sum dt { font-size: 11px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-em-sum dd { margin: 2px 0 0; font-size: 18px; font-weight: 650; color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-em-hint { font-size: 12px; }
+.veronica-os .fx-em-hint kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 5px;
+  border: 1px solid var(--border, #36364c); border-bottom-width: 2px; background: var(--bg3, #22222e); font: inherit; font-size: 11px; color: var(--text2, #c0c0da);
+}
+
+/* khung đọc hẹp (theo bề rộng khung) */
+@container fxem (max-width: 440px) {
+  .veronica-os .fx-em-from { grid-template-columns: auto minmax(0, 1fr); }
+  .veronica-os .fx-em-time { grid-column: 2; padding-top: 0; }
+  .veronica-os .fx-mail > .fx-dl.fx-em-dl { grid-template-columns: minmax(0, 1fr); }
+}
+/* di động: danh sách ↔ thư */
+@media (max-width: 900px) {
+  .veronica-os .fx-chat.fx-em { grid-template-columns: minmax(0, 1fr); height: max(480px, calc(100dvh - 300px)); }
+  .veronica-os .fx-em-side { border-right: 0; }
+  .veronica-os .fx-em.has-sel .fx-em-side, .veronica-os .fx-em:not(.has-sel) .fx-chat-view { display: none; }
+  .veronica-os .fx-em-back { display: inline-grid; margin-left: -4px; border: 0; }
+  .veronica-os .fx-chat-head.fx-em-head { padding: 12px 14px 10px; }
+  .veronica-os .fx-em-head .fx-h3 { font-size: 16px; }
+  .veronica-os .fx-em-nav .fx-muted { display: none; }
+  .veronica-os .fx-em-from { padding: 14px 14px 6px; }
+  .veronica-os .fx-em-prov { margin: 0 14px; }
+  .veronica-os .fx-mail > .fx-dl.fx-em-dl, .veronica-os .fx-em-atts-wrap, .veronica-os .fx-mail > .fx-em-body.fx-mail-body, .veronica-os .fx-em-foot { margin-left: 14px; margin-right: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .veronica-os .fx-em-skel i, .veronica-os .fx-em-skel b { animation: none; } }

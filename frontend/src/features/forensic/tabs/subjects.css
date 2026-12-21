@@ -1,0 +1,22 @@
+/* Khung "Đối tượng" ở Tổng quan (SubjectsPanel.tsx). Hàng riêng cuối lưới .fx-dash. */
+@container (min-width: 640px) {
+  .veronica-os .fx-area-subj { grid-area: subj; }
+  .veronica-os .fx-dash:has(> .fx-area-subj) { grid-template-areas: "time time" "rhythm rhythm"; }
+}
+@container (min-width: 1000px) {
+  .veronica-os .fx-dash:has(> .fx-area-subj) { grid-template-areas: "time time rhythm"; }
+}
+.veronica-os .cview.fx .fx-subj-t td { vertical-align: top; }
+.veronica-os .cview.fx .fx-subj-role {
+  display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  border: 1px solid currentColor; background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.veronica-os .cview.fx .fx-subj-role.is-red { color: #f87171; }
+.veronica-os .cview.fx .fx-subj-role.is-yellow { color: #fbbf24; }
+.veronica-os .cview.fx .fx-subj-role.is-violet { color: #a78bfa; }
+.veronica-os .cview.fx .fx-subj-role.is-gray { color: var(--text3); }
+.veronica-os .cview.fx .fx-subj-dev {
+  display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 4px 0; padding: 2px 8px; border-radius: 6px;
+  border: 1px solid var(--accent-line); background: var(--accent-wash); color: var(--link-ink); font: inherit; font-size: 12px; cursor: pointer;
+}
+.veronica-os .cview.fx .fx-subj-dev:hover { background: var(--accent-wash-2); }

@@ -1,3 +1,5 @@
+from fastapi import Depends
+from .review import actor
 """System telemetry, audit log, sessions, packaging, CDS sync, and CSV export endpoints."""
 import json
 import os
@@ -74,6 +76,24 @@ def sync_list(case: str):
     return {"items": list(last.values())}
 
 
+@router.get("/api/sync/state")
+def sync_state(case: str | None = None):
+    """sending = đang chờ/đang gửi; done = lần gửi xong gần nhất mới hơn mọi tệp đã lập chỉ mục; none = chưa gửi / có tệp mới."""
+    sql = """SELECT d.case_name, d.name AS device, s.status, s.sent, s.total,
+               (SELECT MAX(finished_at) FROM syncs x WHERE x.case_name=d.case_name AND x.device=d.name AND x.status='done') AS fin,
+               (SELECT MAX(indexed_at) FROM files f WHERE f.collection=d.case_name AND f.device=d.name) AS idx
+             FROM devices d
+             LEFT JOIN LATERAL (SELECT status, sent, total FROM syncs x WHERE x.case_name=d.case_name AND x.device=d.name
+                                ORDER BY id DESC LIMIT 1) s ON true""" + (" WHERE d.case_name=%s" if case else "")
+    with get_conn() as c:
+        rows = c.execute(sql, (clean_name(case),) if case else ()).fetchall()
+    out = []
+    for r in rows:
+        st = "sending" if r["status"] in ("pending", "sending") else "done" if r["fin"] and (not r["idx"] or r["idx"] <= r["fin"]) else "none"
+        out.append({"case_name": r["case_name"], "device": r["device"], "status": r["status"], "sent": r["sent"] or 0, "total": r["total"] or 0, "state": st})
+    return {"items": out}
+
+
 @router.post("/api/sync")
 def sync_queue(req: SyncReq):
     case = clean_name(req.case)
@@ -83,7 +103,7 @@ def sync_queue(req: SyncReq):
     with get_conn() as c:
         for device in dict.fromkeys(clean_name(d) for d in req.devices):
             pkg = c.execute(
-                "SELECT id, name, sha256, size FROM packages WHERE source=%s AND status='done' ORDER BY id DESC LIMIT 1",
+                "SELECT id, name, sha256, size FROM packages WHERE source=%s AND status IN ('done','verified') ORDER BY id DESC LIMIT 1",
                 (str(UPLOADS / case / device),),
             ).fetchone()
             fids = (req.files or {}).get(device)
@@ -173,9 +193,9 @@ def download_image(img_id: int = PathParam(ge=1)):
 
 
 @router.post("/api/images/{img_id}/verify")
-def verify_image(img_id: int = PathParam(ge=1)):
+def verify_image(img_id: int = PathParam(ge=1), operator=Depends(actor)):
     with get_conn() as c:
-        row = c.execute("SELECT name FROM packages WHERE id=%s", (img_id,)).fetchone()
+        row = c.execute("SELECT name,sha256,size,case_name FROM packages WHERE id=%s", (img_id,)).fetchone()
     if not row:
         raise HTTPException(404, "không tồn tại")
     name = row["name"]
@@ -184,13 +204,15 @@ def verify_image(img_id: int = PathParam(ge=1)):
     man = PACKAGES / f"{stem}.manifest.json"
     if not (arc.is_file() and man.is_file()):
         raise HTTPException(400, "chưa có file gói hoặc manifest")
-    ok, mism = packaging.verify_package(arc, man)
+    ok, mism = packaging.verify_package(arc, man, row['sha256'], row['size'])
     status = "verified" if ok else "corrupt"
     with get_conn() as c:
         c.execute(
             "UPDATE packages SET status=%s, error=%s WHERE id=%s",
-            (status, ", ".join(mism) if mism else None, img_id),
+            (status, ", ".join(mism[:50]) if mism else None, img_id),
         )
+        c.execute("INSERT INTO review_events(case_id,actor,action,detail) SELECT id,%s,'Xác minh',%s FROM cases WHERE name=%s",
+            (operator,name+" · "+status,row["case_name"]))
     return {"status": status, "mismatches": mism[:50], "count": len(mism)}
 
 
@@ -278,3 +300,65 @@ def export_audit():
         auds = c.execute("SELECT created_at, action, target, detail FROM audit_log ORDER BY id DESC").fetchall()
     rows = [[a[k] for k in ("created_at", "action", "target", "detail")] for a in auds]
     return csv_response(["Thời gian", "Hành động", "Đối tượng", "Chi tiết"], rows)
+
+
+TRASH = DATA / "trash"
+
+
+def _du(p) -> int:
+    return sum(f.stat().st_size for f in p.rglob("*") if f.is_file() and not f.is_symlink()) if p.is_dir() else 0
+
+
+@router.get("/api/trash")
+def trash_info():
+    return {"size": _du(TRASH)}
+
+
+@router.post("/api/trash/purge")
+def trash_purge():
+    size = _du(TRASH)
+    for p in list(TRASH.iterdir()) if TRASH.is_dir() else []:
+        shutil.rmtree(p) if p.is_dir() and not p.is_symlink() else p.unlink()
+    with get_conn() as c:
+        audit(c, "trash.purge", str(TRASH), f"{size} bytes")
+    return {"freed": size}
+
+
+@router.get("/api/tiles/{z}/{x}/{y}.png")
+def offline_map_tile(z: int, x: int, y: int):
+    """Phục vụ tile bản đồ OpenStreetMap offline từ /data/tiles, tự phóng từ zoom cha nếu thiếu."""
+    if z < 0 or z > 19 or x < 0 or y < 0:
+        raise HTTPException(404)
+    tiles_root = DATA / "tiles"
+    exact = tiles_root / str(z) / str(x) / f"{y}.png"
+    hdrs = {"Cache-Control": "public, max-age=604800"}
+    if exact.is_file():
+        return FileResponse(exact, media_type="image/png", headers=hdrs)
+    from io import BytesIO
+    from PIL import Image
+    from fastapi.responses import Response
+    for pz in range(z - 1, -1, -1):
+        shift = z - pz
+        px, py = x >> shift, y >> shift
+        pf = tiles_root / str(pz) / str(px) / f"{py}.png"
+        if pf.is_file():
+            try:
+                with Image.open(pf) as im:
+                    im = im.convert("RGB")
+                    span = 1 << shift
+                    dx = x - (px << shift)
+                    dy = y - (py << shift)
+                    if span <= 256:
+                        sz = 256.0 / span
+                        box = (dx * sz, dy * sz, (dx + 1) * sz, (dy + 1) * sz)
+                        crop = im.crop(box).resize((256, 256), Image.Resampling.BILINEAR)
+                    else:
+                        crop = im.resize((256, 256), Image.Resampling.BILINEAR)
+                    buf = BytesIO()
+                    crop.save(buf, format="PNG")
+                    return Response(content=buf.getvalue(), media_type="image/png", headers=hdrs)
+            except Exception:
+                break
+    buf = BytesIO()
+    Image.new("RGB", (256, 256), (226, 232, 240)).save(buf, format="PNG")
+    return Response(content=buf.getvalue(), media_type="image/png", headers=hdrs)

@@ -36,7 +36,7 @@ function Thumb({ s }: { s: Source }) {
       className="block h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-line bg-canvas transition hover:border-primary">
       {s.thumb_url
         ? <img src={s.thumb_url} alt="" className="h-full w-full object-cover" />
-        : <span className="flex h-full flex-col items-center justify-center gap-1 text-[10px] font-semibold text-muted">
+        : <span className="flex h-full flex-col items-center justify-center gap-1 text-xs font-semibold text-muted">
             <Icon className="h-5 w-5" />{(s.name.split('.').pop() ?? '').toUpperCase().slice(0, 5)}
           </span>}
     </a>
@@ -207,14 +207,14 @@ export default function Chat() {
                   {files.map((f, i) => (
                     <li key={f.name + f.size} className="flex items-center gap-1 rounded-lg bg-canvas px-2 py-1">
                       <FileRow name={f.name} kind={kindOf(f.name)} />
-                      <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-[10px] font-medium text-navy">{KIND_LABEL[kindOf(f.name)]}</span>
+                      <span className="shrink-0 rounded-full bg-primary-soft px-1.5 text-xs font-medium text-navy">{KIND_LABEL[kindOf(f.name)]}</span>
                       <button type="button" aria-label={`Bỏ ${f.name}`} onClick={() => setFiles(fs => fs.filter((_, j) => j !== i))}
                         className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-muted transition hover:text-danger"><X className="h-3.5 w-3.5" /></button>
                     </li>
                   ))}
                 </ul>
               )}
-              {upErr && <p role="alert" className="mt-1 text-xs text-danger">{upErr}</p>}
+              <p role="alert" title={upErr} className="mt-1 h-4 truncate text-xs text-danger">{upErr}</p>
               <button type="button" onClick={() => void upload()} disabled={busy || !files.length}
                 className="mt-2 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50">
                 <Upload className="h-4 w-4" aria-hidden="true" />{busy ? 'Đang tải...' : `Tải lên${files.length ? ` (${files.length})` : ''}`}
@@ -227,18 +227,18 @@ export default function Chat() {
                 <span>{r.status === 'running' ? 'Đang index...' : r.status === 'error' ? 'Lỗi index' : 'Index xong'}</span><span>{r.done}/{r.total}</span>
               </div>
               <div className="mt-1 h-2 overflow-hidden rounded-full bg-primary-soft" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Tiến trình index">
-                <div className="h-full rounded-full bg-primary transition-all duration-200" style={{ width: `${pct}%` }} />
+                <div className="h-full rounded-full bg-primary transition-colors duration-200" style={{ width: `${pct}%` }} />
               </div>
               {r.message && <p className={`mt-1 text-xs ${r.status === 'error' ? 'text-danger' : 'text-muted'}`}>{r.message}</p>}
             </div>
           )}
 
-          <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-muted">Tài liệu ({docs.length})</p>
+          <p className="mt-5 text-xs font-semibold text-muted">Tài liệu ({docs.length})</p>
           {docs.length
             ? <ul className="mt-1">{docs.map(f => <li key={f.id}><FileRow name={f.name} kind={f.kind} href={f.file_url} /></li>)}</ul>
             : <p className="mt-1 text-sm text-muted">Chưa có tài liệu.</p>}
 
-          <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-muted">Hỏi thêm từ vụ án khác ({extra.length})</p>
+          <p className="mt-5 text-xs font-semibold text-muted">Hỏi thêm từ vụ án khác ({extra.length})</p>
           {extra.length > 0 && (
             <ul className="mt-1 space-y-1">
               {extra.map(n => (
@@ -260,7 +260,7 @@ export default function Chat() {
             </select>
           ) : !extra.length && <p className="mt-1 text-sm text-muted">Không còn vụ án khác.</p>}
 
-          <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-muted">File liên quan</p>
+          <p className="mt-5 text-xs font-semibold text-muted">File liên quan</p>
           {conv.sources.length
             ? <ul className="mt-1">{conv.sources.map(s => <li key={s.id}><FileRow name={label(s)} kind={s.kind} href={locUrl(s.file_url, s.loc)} /></li>)}</ul>
             : <p className="mt-1 text-sm text-muted">Chưa có file liên quan.</p>}
@@ -323,7 +323,7 @@ export default function Chat() {
           {conv.messages.map((m, i) => m.role === 'user'
             ? <div key={i} className="flex justify-end gap-2">
                 <div className="max-w-[75%] rounded-2xl rounded-tr-sm bg-ai-soft px-4 py-2.5 text-sm text-ink whitespace-pre-wrap">{m.content}</div>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy text-[10px] font-semibold text-white" aria-hidden="true">ĐTV</span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-navy text-xs font-semibold text-white" aria-hidden="true">ĐTV</span>
               </div>
             : <div key={i} className="flex gap-2">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary"><Sparkles className="h-4 w-4" aria-hidden="true" /></span>

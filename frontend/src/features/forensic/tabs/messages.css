@@ -1,0 +1,187 @@
+/* Tab Tin nhắn — trình đọc hội thoại. Tách riêng, chỉ phạm vi .fx-msg; .fx-chat-* dùng chung với Email/Báo cáo/Vị trí nên KHÔNG sửa ở đây. */
+.veronica-os .fx-msg-page { gap: 12px; }
+.veronica-os .fx-chat.fx-msg {
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 0;
+  height: max(540px, calc(100dvh - 236px)); min-height: 0;
+  border: 1px solid var(--fx-line); border-radius: 12px; overflow: hidden; background: var(--bg2, #181822);
+}
+.veronica-os .fx-msg .fx-mono { font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace; font-size: 11.5px; letter-spacing: 0.01em; }
+
+/* ---------- cột danh sách ---------- */
+.veronica-os .fx-msg-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.025)); }
+.veronica-os .fx-msg-tools-top { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-bottom: 1px solid var(--fx-line); }
+.veronica-os .fx-msg-search, .veronica-os .fx-msg-find {
+  display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 6px 0 11px; border-radius: 9px;
+  border: 1px solid var(--border, #36364c); background: var(--bg, #0e0e16); color: var(--text3, #9a9ab6); transition: border-color 0.12s, box-shadow 0.12s;
+}
+.veronica-os .fx-msg-search:focus-within, .veronica-os .fx-msg-find:focus-within { border-color: var(--accent, #ff7a3c); box-shadow: 0 0 0 3px var(--accent-wash, rgba(255, 101, 45, 0.1)); }
+.veronica-os .fx-msg-search input, .veronica-os .fx-msg-find input { flex: 1 1 auto; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--text, #f3f3fb); font: inherit; font-size: 13px; }
+.veronica-os .fx-msg-x, .veronica-os .fx-msg-find button {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--text2, #c0c0da); cursor: pointer;
+}
+.veronica-os .fx-msg-x { background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+.veronica-os .fx-msg-find button:hover:not(:disabled), .veronica-os .fx-msg-x:hover { background: var(--surface-3, rgba(255, 255, 255, 0.085)); color: var(--text, #f3f3fb); }
+.veronica-os .fx-msg-find button:disabled { opacity: 0.35; cursor: default; }
+
+.veronica-os .fx-msg-apps { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.veronica-os .fx-msg-apps::-webkit-scrollbar { display: none; }
+.veronica-os .fx-msg-app {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px;
+  border: 1px solid var(--fx-line); background: transparent; color: var(--text2, #c0c0da); font: inherit; font-size: 12px; cursor: pointer; transition: background 0.12s, border-color 0.12s;
+}
+.veronica-os .fx-msg-app:hover { background: var(--surface-2, rgba(255, 255, 255, 0.05)); }
+.veronica-os .fx-msg-app.is-on { color: var(--text, #f3f3fb); background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-msg-app:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 1px; }
+.veronica-os .fx-msg-app-n { font-size: 11px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; }
+
+.veronica-os .fx-msg .fx-chat-list { flex: 1 1 auto; max-height: none; min-height: 0; padding: 6px; gap: 2px; border: 0; overscroll-behavior: contain; }
+.veronica-os .fx-msg .fx-chat-item { flex-direction: row; align-items: center; gap: 11px; padding: 10px; border-radius: 10px; }
+.veronica-os .fx-msg .fx-chat-item:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: -2px; }
+.veronica-os .fx-msg .fx-chat-item.is-selected { box-shadow: inset 3px 0 0 var(--accent, #ff7a3c); }
+.veronica-os .fx-msg-item-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.veronica-os .fx-msg .fx-chat-row .fx-strong { font-size: 13.5px; }
+.veronica-os .fx-msg .fx-chat-last { color: var(--text2, #c0c0da); }
+.veronica-os .fx-msg-you { color: var(--text3, #9a9ab6); }
+.veronica-os .fx-msg .fx-chat-n {
+  flex: none; min-width: 22px; height: 18px; padding: 0 6px; border-radius: 999px; display: inline-grid; place-items: center;
+  background: var(--surface-3, rgba(255, 255, 255, 0.085)); color: var(--text2, #c0c0da); font-size: 10.5px; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.veronica-os .fx-msg .is-selected .fx-chat-n { background: var(--accent-wash-2, rgba(255, 105, 45, 0.16)); color: var(--accent-ink, #ffab81); }
+.veronica-os .fx-msg-item-sub { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text3, #9a9ab6); font-size: 11.5px; }
+.veronica-os .fx-msg-item-sub .fx-ellipsis { max-width: none; min-width: 0; }
+.veronica-os .fx-msg-alias {
+  flex: none; display: inline-flex; align-items: center; min-height: 20px; padding: 1px 6px; line-height: 1.3; border-radius: 5px; cursor: help;
+  border: 1px dashed var(--border, #36364c); color: var(--text3, #9a9ab6); font-size: 10.5px; font-weight: 500; white-space: nowrap;
+}
+.veronica-os .fx-msg-none { padding: 24px 12px; text-align: center; color: var(--text3, #9a9ab6); font-size: 13px; }
+
+/* avatar chữ cái — sắc độ theo tên, cố định cho cùng một người */
+.veronica-os .fx-msg-av {
+  flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; font-weight: 650; letter-spacing: 0.02em;
+  color: hsl(var(--h, 220) 70% 74%); background: hsl(var(--h, 220) 45% 50% / 0.2); box-shadow: inset 0 0 0 1px hsl(var(--h, 220) 50% 60% / 0.28);
+}
+:root[data-theme="light"] .veronica-os .fx-msg-av { color: hsl(var(--h, 220) 55% 34%); background: hsl(var(--h, 220) 60% 50% / 0.14); }
+
+/* khung xương khi tải */
+.veronica-os .fx-msg-skel { display: flex; align-items: center; gap: 11px; padding: 10px; }
+.veronica-os .fx-msg-skel .fx-msg-av, .veronica-os .fx-msg-skel i, .veronica-os .fx-msg-skel-b i {
+  background: var(--surface-3, rgba(255, 255, 255, 0.085)); box-shadow: none; animation: fx-msg-pulse 1.3s ease-in-out infinite;
+}
+.veronica-os .fx-msg-skel > span:last-child { flex: 1; display: flex; flex-direction: column; gap: 7px; }
+.veronica-os .fx-msg-skel i { display: block; height: 9px; border-radius: 4px; width: 70%; }
+.veronica-os .fx-msg-skel i + i { width: 45%; }
+.veronica-os .fx-msg-skel-b { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+.veronica-os .fx-msg-skel-b i { display: block; height: 38px; border-radius: 14px; }
+.veronica-os .fx-msg-skel-b i.is-out { align-self: flex-end; }
+@keyframes fx-msg-pulse { 50% { opacity: 0.45; } }
+
+/* ---------- khung đọc ---------- */
+.veronica-os .fx-msg .fx-chat-view { min-height: 0; display: flex; flex-direction: column; container-type: inline-size; container-name: fxmsg; }
+.veronica-os .fx-chat-head.fx-msg-head { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(180px, 260px); grid-template-areas: "av main find" ". stats stats"; align-items: center; gap: 8px 12px; padding: 12px 16px; }
+.veronica-os .fx-msg-head > .fx-msg-av { grid-area: av; }
+.veronica-os .fx-msg-head > .fx-cell-main { grid-area: main; }
+.veronica-os .fx-msg-head > .fx-msg-back { grid-area: back; }
+.veronica-os .fx-msg-back { display: none; }
+.veronica-os .fx-msg-head .fx-h3 { font-size: 15px; min-width: 0; }
+.veronica-os .fx-msg-head .fx-h3 .fx-ellipsis { max-width: none; min-width: 0; }
+.veronica-os .fx-msg-head-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; color: var(--text3, #9a9ab6); font-size: 12px; }
+.veronica-os .fx-msg-app-tag { display: inline-flex; align-items: center; gap: 4px; }
+.veronica-os .fx-msg-find { grid-area: find; height: 32px; }
+.veronica-os .fx-msg-find-n { flex: none; font-size: 11.5px; color: var(--text2, #c0c0da); font-variant-numeric: tabular-nums; padding: 0 2px; }
+.veronica-os .fx-msg-stats { grid-area: stats; display: flex; flex-wrap: wrap; gap: 6px; }
+.veronica-os .fx-msg-stats > span {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 6px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.05)); color: var(--text2, #c0c0da); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.veronica-os .fx-msg-stats svg { color: var(--text3, #9a9ab6); }
+
+.veronica-os .fx-msg-legend {
+  display: flex; justify-content: space-between; gap: 12px; padding: 6px 18px; border-bottom: 1px solid var(--fx-line);
+  font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text3, #9a9ab6); background: var(--surface-1, rgba(255, 255, 255, 0.02));
+}
+.veronica-os .fx-msg-legend span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.veronica-os .fx-msg-scroll { position: relative; flex: 1 1 auto; min-height: 0; display: flex; }
+.veronica-os .fx-msg .fx-bubbles { flex: 1 1 auto; max-height: none; min-height: 0; gap: 0; padding: 4px 18px 18px; overscroll-behavior: contain; scroll-padding: 48px 0 12px; }
+
+.veronica-os .fx-msg-day { display: flex; justify-content: center; padding: 12px 0 8px; pointer-events: none; }
+.veronica-os .fx-msg-day span {
+  padding: 3px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 550; color: var(--text2, #c0c0da);
+  background: var(--bg3, #22222e); border: 1px solid var(--fx-line); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.veronica-os .fx-msg-day span::first-letter { text-transform: uppercase; }
+
+/* .fx-bubble = hàng (bong bóng + dòng nguồn); phần tô màu là .fx-msg-bubble */
+.veronica-os .fx-msg .fx-bubble {
+  max-width: min(74%, 620px); padding: 0; margin-top: 10px; gap: 3px; border-radius: 0; background: none; outline: none;
+  align-items: flex-start; font-size: 13.5px;
+}
+.veronica-os .fx-msg .fx-bubble.is-out { align-items: flex-end; background: none; }
+.veronica-os .fx-msg .fx-bubble.is-cont { margin-top: 3px; }
+.veronica-os .fx-msg-bubble {
+  position: relative; max-width: 100%; padding: 7px 11px 6px 12px; border-radius: 16px; line-height: 1.5;
+  background: var(--surface-3, rgba(255, 255, 255, 0.085)); color: var(--text, #f3f3fb); border: 1px solid var(--fx-line);
+}
+.veronica-os .fx-msg .is-in .fx-msg-bubble { border-bottom-left-radius: 5px; }
+.veronica-os .fx-msg .is-out .fx-msg-bubble { border-bottom-right-radius: 5px; background: var(--accent-wash-2, rgba(255, 105, 45, 0.14)); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-msg .is-in.is-cont .fx-msg-bubble { border-top-left-radius: 5px; }
+.veronica-os .fx-msg .is-out.is-cont .fx-msg-bubble { border-top-right-radius: 5px; }
+.veronica-os .fx-msg .fx-bubble-body { display: inline; }
+.veronica-os .fx-msg-time {
+  float: right; display: inline-flex; align-items: center; gap: 3px; margin: 7px 0 -3px 12px;
+  font-size: 10.5px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; cursor: help;
+}
+.veronica-os .fx-msg .is-out .fx-msg-time svg { color: var(--accent-ink, #ffab81); }
+.veronica-os .fx-msg .fx-bubble.is-hit .fx-msg-bubble { box-shadow: 0 0 0 2px var(--accent, #ff7a3c); animation: fx-msg-flash 1.6s ease-out 1; }
+.veronica-os .fx-msg .fx-bubble.is-find .fx-msg-bubble { box-shadow: 0 0 0 2px var(--accent2, #8b5cf6); }
+@keyframes fx-msg-flash { 0% { box-shadow: 0 0 0 6px var(--accent-line, rgba(255, 130, 67, 0.3)); } }
+.veronica-os .fx-msg .fx-bubble-who { padding-left: 12px; font-size: 11.5px; font-weight: 650; color: var(--text2, #c0c0da); }
+
+/* dòng dẫn chiếu: luôn hiện (chứng cứ), nhạt — rõ khi rê/focus */
+.veronica-os .fx-msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 0 6px; font-size: 11px; color: var(--text3, #9a9ab6); opacity: 0.62; transition: opacity 0.12s; }
+.veronica-os .fx-msg .is-out .fx-msg-tools { justify-content: flex-end; }
+.veronica-os .fx-msg .fx-bubble:hover .fx-msg-tools, .veronica-os .fx-msg .fx-bubble:focus-within .fx-msg-tools, .veronica-os .fx-msg .fx-bubble.is-hit .fx-msg-tools { opacity: 1; }
+@media (hover: none) { .veronica-os .fx-msg-tools { opacity: 0.85; } }
+.veronica-os .fx-msg-st { white-space: nowrap; }
+.veronica-os .fx-msg-tools .fx-prov { font-size: 11px; }
+
+.veronica-os .fx-msg-down {
+  position: absolute; right: 18px; bottom: 16px; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; cursor: pointer;
+  border: 1px solid var(--border, #36364c); background: var(--bg3, #22222e); color: var(--text, #f3f3fb); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+.veronica-os .fx-msg-down:hover { border-color: var(--accent, #ff7a3c); }
+.veronica-os .fx-msg .fx-chat-more { margin: 8px auto; }
+
+/* trạng thái chưa chọn */
+.veronica-os .fx-msg .fx-chat-empty { gap: 10px; }
+.veronica-os .fx-msg-empty-ico { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); color: var(--accent-ink, #ffab81); }
+.veronica-os .fx-msg-empty-t { margin: 4px 0 0; font-size: 16px; font-weight: 650; color: var(--text, #f3f3fb); }
+.veronica-os .fx-msg .fx-chat-empty p { max-width: 42ch; line-height: 1.55; }
+.veronica-os .fx-msg-sum { display: grid; grid-template-columns: repeat(3, minmax(92px, 1fr)); margin: 8px 0 0; border: 1px solid var(--fx-line); border-radius: 10px; overflow: hidden; }
+.veronica-os .fx-msg-sum > div { padding: 10px 14px; text-align: left; }
+.veronica-os .fx-msg-sum > div + div { border-left: 1px solid var(--fx-line); }
+.veronica-os .fx-msg-sum dt { font-size: 11px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-msg-sum dd { margin: 2px 0 0; font-size: 18px; font-weight: 650; color: var(--text, #f3f3fb); font-variant-numeric: tabular-nums; }
+.veronica-os .fx-msg-hint { font-size: 12px; }
+.veronica-os .fx-msg-hint kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 5px;
+  border: 1px solid var(--border, #36364c); border-bottom-width: 2px; background: var(--bg3, #22222e); font: inherit; font-size: 11px; color: var(--text2, #c0c0da);
+}
+
+/* ---------- khung đọc hẹp (theo bề rộng khung, không theo màn hình): ô tìm xuống dòng ---------- */
+@container fxmsg (max-width: 720px) {
+  .veronica-os .fx-chat-head.fx-msg-head { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "av main" "stats stats" "find find"; }
+}
+/* di động: danh sách ↔ hội thoại (master-detail) */
+@media (max-width: 900px) {
+  .veronica-os .fx-chat.fx-msg { grid-template-columns: minmax(0, 1fr); height: max(480px, calc(100dvh - 300px)); }
+  .veronica-os .fx-msg-side { border-right: 0; }
+  .veronica-os .fx-msg.has-sel .fx-msg-side, .veronica-os .fx-msg:not(.has-sel) .fx-chat-view { display: none; }
+  .veronica-os .fx-msg-back { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; border: 0; border-radius: 8px; background: none; color: var(--text, #f3f3fb); cursor: pointer; }
+  .veronica-os .fx-chat-head.fx-msg-head { padding: 10px 12px; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "back av main" "stats stats stats" "find find find"; }
+  .veronica-os .fx-msg .fx-bubbles { padding: 4px 10px 14px; }
+  .veronica-os .fx-msg .fx-bubble { max-width: 86%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .veronica-os .fx-msg-skel .fx-msg-av, .veronica-os .fx-msg-skel i, .veronica-os .fx-msg-skel-b i, .veronica-os .fx-msg .fx-bubble.is-hit .fx-msg-bubble { animation: none; }
+}

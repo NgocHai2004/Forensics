@@ -1,0 +1,178 @@
+/* Light-mode & restrained palette override for embedded Forensic views */
+.veronica-os.mf-light .cview.fx {
+  --bg: transparent;
+  --bg2: #ffffff;
+  --bg3: #f1f5f9;
+  --fx-panel: #ffffff;
+  --fx-panel-2: #f8fafc;
+  --border: #e2e8f0;
+  --fx-line: rgba(15, 23, 42, 0.08);
+  --hairline: rgba(15, 23, 42, 0.06);
+  --surface-1: rgba(15, 23, 42, 0.02);
+  --surface-2: rgba(15, 23, 42, 0.04);
+  --surface-3: rgba(15, 23, 42, 0.07);
+  --field-bg: #ffffff;
+  --sunken: #f8fafc;
+  --text: #0f172a;
+  --text2: #334155;
+  --text3: #64748b;
+  --text-hi: #020617;
+  --accent: #0284c7;
+  --accent-solid: #0284c7;
+  --accent-ink: #0369a1;
+  --accent-wash: rgba(2, 132, 199, 0.08);
+  --accent-wash-2: rgba(2, 132, 199, 0.14);
+  --accent-line: rgba(2, 132, 199, 0.35);
+  --accent-ring: 0 0 0 3px rgba(2, 132, 199, 0.14);
+  --on-accent: #ffffff;
+  --link-ink: #0284c7;
+  --fx-c-email: #475569;
+  --fx-info: #0284c7;
+  background: transparent;
+  color: var(--text2);
+}
+
+.veronica-os.mf-light .cview.fx .fx-center {
+  background: transparent;
+  padding: 0;
+}
+
+/* Restraining ProjectOverview banner & KPIs ("bớt màu mè") */
+.veronica-os.mf-light .cview.fx .fx-pv-head {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  border-radius: 12px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-pv-head::before,
+.veronica-os.mf-light .cview.fx .fx-pv-head::after {
+  display: none !important;
+}
+.veronica-os.mf-light .cview.fx .fx-pv-name {
+  color: #0284c7 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-pv-hello-art {
+  opacity: 0.78;
+  filter: saturate(0.75);
+}
+
+.veronica-os.mf-light .cview.fx .fx-kpi {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  --kpi: #0284c7 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-kpi.is-hot {
+  border-color: #bae6fd !important;
+  box-shadow: 0 1px 3px rgba(2, 132, 199, 0.08) !important;
+}
+.veronica-os.mf-light .cview.fx .fx-kpi::before,
+.veronica-os.mf-light .cview.fx .fx-kpi::after {
+  display: none !important;
+}
+.veronica-os.mf-light .cview.fx .fx-kpi-ico {
+  background: #f1f5f9 !important;
+  color: #0284c7 !important;
+  border: 1px solid #e2e8f0 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-kpi-value {
+  color: #0f172a !important;
+}
+
+.veronica-os.mf-light .cview.fx .fx-card,
+.veronica-os.mf-light .cview.fx .fx-panel,
+.veronica-os.mf-light .cview.fx .fx-table-wrap,
+.veronica-os.mf-light .cview.fx .fx-ov2-card {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+.veronica-os.mf-light .cview.fx .fx-table th {
+  background: #f8fafc !important;
+  color: #475569 !important;
+  border-bottom-color: #e2e8f0 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-table td {
+  border-bottom-color: #f1f5f9 !important;
+  color: #1e293b !important;
+}
+.veronica-os.mf-light .cview.fx .fx-table tr.is-clickable:hover td {
+  background: #f0f9ff !important;
+}
+
+.veronica-os.mf-light .cview.fx .setting-input,
+.veronica-os.mf-light .cview.fx .vv-search,
+.veronica-os.mf-light .cview.fx .fx-textarea,
+.veronica-os.mf-light .cview.fx .fx-select-btn {
+  background: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+.veronica-os.mf-light .cview.fx .setting-btn {
+  background: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+.veronica-os.mf-light .cview.fx .setting-btn--primary {
+  background: #0284c7 !important;
+  border-color: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+.veronica-os.mf-light .cview.fx .fx-right {
+  background: #ffffff !important;
+  border-left: 1px solid #e2e8f0 !important;
+}
+
+/* Search image/video tiles: smaller size + light gray background instead of dark #0b0b10 */
+.veronica-os.mf-light .cview.fx .fx-mgal-grid {
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)) !important;
+  gap: 6px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-sx-grid {
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)) !important;
+  gap: 8px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-mgal-tile {
+  background: #e2e8f0 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+}
+.veronica-os.mf-light .cview.fx .fx-mgal-ph {
+  color: #475569 !important;
+  background: #f1f5f9 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-mgal-day {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+.veronica-os.mf-light .cview.fx .fx-sx-tile,
+.veronica-os.mf-light .cview.fx .fx-sx-hit,
+.veronica-os.mf-light .cview.fx .fx-sx-kind,
+.veronica-os.mf-light .cview.fx .fx-sx-pill,
+.veronica-os.mf-light .cview.fx .fx-sx-falb-tabs button {
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+.veronica-os.mf-light .cview.fx .fx-sx-kind.is-on,
+.veronica-os.mf-light .cview.fx .fx-sx-falb-tabs button.is-on {
+  background: #e0f2fe !important;
+  border-color: #0284c7 !important;
+  color: #0369a1 !important;
+}
+
+/* Search section headers (Hình ảnh, Video, Tài liệu...): compact height + light gray-white background */
+.veronica-os.mf-light .cview.fx .fx-panel--flush.fx-ba-sec > .fx-panel-head {
+  top: 0 !important;
+  min-height: 38px !important;
+  padding: 6px 14px !important;
+  background: #f1f5f9 !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+.veronica-os.mf-light .cview.fx .fx-ba-sec > .fx-panel-head .fx-h3 {
+  font-size: 13.5px !important;
+  color: #0f172a !important;
+  gap: 8px !important;
+}

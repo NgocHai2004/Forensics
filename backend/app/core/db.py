@@ -1,5 +1,4 @@
 """PostgreSQL + pgvector connection pool and unified schema."""
-import os
 import threading
 from contextlib import contextmanager
 
@@ -31,6 +30,16 @@ CREATE TABLE IF NOT EXISTS cases (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS subjects (
+  id SERIAL PRIMARY KEY,
+  case_name TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'suspect',
+  note TEXT,
+  created_at TEXT NOT NULL,
+  UNIQUE (case_name, name)
+);
+
 CREATE TABLE IF NOT EXISTS devices (
   id SERIAL PRIMARY KEY,
   case_name TEXT NOT NULL,
@@ -38,9 +47,22 @@ CREATE TABLE IF NOT EXISTS devices (
   type TEXT NOT NULL DEFAULT 'phone',
   serial TEXT,
   note TEXT,
+  subject_id INTEGER,
   created_at TEXT NOT NULL,
   UNIQUE (case_name, name)
 );
+
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS code TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS cds_id TEXT;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS cds_id TEXT;
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS cds_id TEXT;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS subject_id INTEGER;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS officer TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS place TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS seized_on TEXT;
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS id_no TEXT;
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS dob TEXT;
+ALTER TABLE subjects ADD COLUMN IF NOT EXISTS phone TEXT;
 
 CREATE TABLE IF NOT EXISTS users (
   id SERIAL PRIMARY KEY,
@@ -152,6 +174,24 @@ CREATE TABLE IF NOT EXISTS files (
   device TEXT,
   ai_pending INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS review_notes (
+ file_id INTEGER PRIMARY KEY REFERENCES files(id) ON DELETE CASCADE,
+ digest TEXT NOT NULL, starred BOOLEAN NOT NULL, note TEXT NOT NULL, tag TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS review_events (
+ id BIGSERIAL PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+ at TIMESTAMPTZ NOT NULL DEFAULT now(), actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_history ON review_events(case_id,id);
+CREATE TABLE IF NOT EXISTS review_sources (
+ id SERIAL PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES cases(id) ON DELETE CASCADE,
+ device TEXT NOT NULL, origin TEXT NOT NULL, root TEXT UNIQUE NOT NULL,
+ actor TEXT NOT NULL, started TIMESTAMPTZ DEFAULT now(), state TEXT NOT NULL,
+ sha256 TEXT, md5 TEXT, detail TEXT, method TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS review_sources_case ON review_sources(case_id);
+
 
 CREATE INDEX IF NOT EXISTS files_collection_device_idx ON files(collection, device);
 CREATE INDEX IF NOT EXISTS files_sha256_idx ON files(sha256);

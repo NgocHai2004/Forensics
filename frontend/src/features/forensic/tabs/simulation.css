@@ -1,0 +1,191 @@
+/* Tab Mô phỏng — tách riêng để không đụng forensic.css. Chỉ dùng token màu sẵn có của CDS. */
+.veronica-os .fx-sim { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .veronica-os .fx-sim { grid-template-columns: minmax(0, 1fr); } }
+.veronica-os .fx-sim .fx-panel { gap: 10px; }
+.veronica-os .fx-sim-search { display: flex; align-items: center; gap: 8px; }
+.veronica-os .fx-sim-search input { flex: 1; min-width: 0; }
+.veronica-os .fx-sim-list { max-height: 52vh; overflow: auto; }
+.veronica-os .fx-sim-label { font-size: 12px; font-weight: 600; color: var(--text2, #c0c0da); margin: 0; }
+.veronica-os .fx-sim textarea { resize: vertical; }
+.veronica-os .fx-sim-note { font-size: 12px; }
+.veronica-os .fx-sim-sub { display: block; font-size: 12px; color: var(--text3, #9a9ab6); margin-top: 2px; }
+.veronica-os .fx-sim-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+
+/* nhãn trạng thái */
+.veronica-os .fx-sim-badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; border: 1px solid var(--fx-line); color: var(--text2, #c0c0da); }
+.veronica-os .fx-sim-badge.is-ok { color: #4ade80; border-color: rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.08); }
+.veronica-os .fx-sim-badge.is-bad { color: #fb7185; border-color: rgba(251, 113, 133, 0.35); background: rgba(251, 113, 133, 0.08); }
+.veronica-os .fx-sim-badge.is-busy { color: var(--accent-ink, #ffb088); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); background: var(--accent-wash, rgba(255, 101, 45, 0.07)); }
+
+/* thanh bước */
+.veronica-os .fx-sim-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 4px 0 0; padding: 0; }
+.veronica-os .fx-sim-step { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--fx-line); font-size: 12.5px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-sim-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-sim-step-pct { margin-left: auto; font-variant-numeric: tabular-nums; }
+.veronica-os .fx-sim-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; border: 1px solid var(--fx-line); }
+.veronica-os .fx-sim-step.is-done { color: var(--text2, #c0c0da); }
+.veronica-os .fx-sim-step.is-done .fx-sim-dot { background: rgba(74, 222, 128, 0.15); border-color: rgba(74, 222, 128, 0.45); color: #4ade80; }
+.veronica-os .fx-sim-step.is-now { color: var(--text, #f3f3fb); border-color: var(--accent-line, rgba(255, 130, 67, 0.3)); background: var(--accent-wash, rgba(255, 101, 45, 0.07)); }
+.veronica-os .fx-sim-step.is-now .fx-sim-dot { border-color: var(--accent, #ff7a3c); color: var(--accent, #ff7a3c); }
+@media (max-width: 900px) { .veronica-os .fx-sim-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.veronica-os .fx-sim-progress { display: flex; flex-direction: column; gap: 6px; }
+.veronica-os .fx-sim-bar { height: 4px; border-radius: 4px; background: var(--surface-2, rgba(255, 255, 255, 0.05)); overflow: hidden; }
+.veronica-os .fx-sim-bar span { display: block; height: 100%; background: var(--accent, #ff7a3c); transition: width 0.4s; }
+.veronica-os .fx-sim-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.veronica-os .fx-sim-actions:empty { display: none; }
+.veronica-os .fx-sim-roundsel { width: auto; }
+.veronica-os .fx-sim-tabs { align-self: flex-start; flex-wrap: wrap; }
+.veronica-os .fx-sim-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.veronica-os .fx-sim-tabs button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* tổng quan */
+.veronica-os .fx-sim-grid { display: flex; flex-direction: column; gap: 12px; }
+.veronica-os .fx-sim-req { margin: 0; font-size: 14px; color: var(--text, #f3f3fb); line-height: 1.55; }
+.veronica-os .fx-sim-meta { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 12.5px; }
+.veronica-os .fx-sim-meta dt { color: var(--text3, #9a9ab6); }
+.veronica-os .fx-sim-meta dd { margin: 0; color: var(--text2, #c0c0da); }
+.veronica-os .fx-sim-text { margin: 0; font-size: 13px; line-height: 1.6; color: var(--text2, #c0c0da); white-space: pre-wrap; overflow-wrap: anywhere; }
+.veronica-os .fx-sim-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.veronica-os .fx-sim-type { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--fx-line); font-size: 12.5px; font-weight: 600; color: var(--text, #f3f3fb); min-width: 0; }
+.veronica-os .fx-sim-type i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.veronica-os .fx-sim-type small { flex-basis: 100%; font-weight: 400; font-size: 11.5px; color: var(--text3, #9a9ab6); line-height: 1.45; }
+.veronica-os .fx-sim-type--edge { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; }
+
+/* đồ thị */
+.veronica-os .fx-sim-graph-wrap { display: flex; flex-direction: column; gap: 8px; }
+.veronica-os .fx-sim-graph-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.veronica-os .fx-sim-legend { display: flex; flex-wrap: wrap; gap: 10px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-sim-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.veronica-os .fx-sim-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.veronica-os .fx-sim-legend i.fx-sim-dash { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed rgba(148, 163, 184, 0.6); }
+.veronica-os .fx-sim-graph { position: relative; display: flex; height: max(420px, 62vh); border: 1px solid var(--fx-line); border-radius: 10px; background: var(--surface-1, rgba(255, 255, 255, 0.025)); overflow: hidden; }
+.veronica-os .fx-sim-canvas { flex: 1; min-width: 0; height: 100%; overflow: hidden; }
+.veronica-os .fx-sim-graph-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.veronica-os .fx-sim-node { width: min(340px, 45%); flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-left: 1px solid var(--fx-line); overflow: auto; }
+.veronica-os .fx-sim-node .fx-list li { line-height: 1.5; }
+
+/* nhân vật */
+.veronica-os .fx-sim-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.veronica-os .fx-sim-agent { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.025)); min-width: 0; }
+.veronica-os .fx-sim-agent header { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.veronica-os .fx-sim-agent header > div { min-width: 0; display: flex; flex-direction: column; }
+.veronica-os .fx-sim-agent .fx-h4 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-sim-agent .fx-muted { font-size: 12px; }
+.veronica-os .fx-sim-agent > .setting-btn { align-self: flex-start; }
+.veronica-os .fx-sim-avatar { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-weight: 700; font-size: 13px; color: var(--accent-ink, #ffb088); background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); }
+.veronica-os .fx-sim-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.veronica-os .fx-sim-clamp { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+
+/* diễn biến */
+.veronica-os .fx-sim-rounds { display: flex; align-items: flex-end; gap: 4px; height: 64px; padding: 6px 8px 0; border: 1px solid var(--fx-line); border-radius: 10px; overflow-x: auto; }
+.veronica-os .fx-sim-rounds span { flex: 1 0 14px; max-width: 40px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+.veronica-os .fx-sim-rounds i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--accent, #ff7a3c); opacity: 0.75; }
+.veronica-os .fx-sim-rounds small { font-size: 10px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-sim-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.veronica-os .fx-sim-feed li { display: flex; gap: 10px; padding: 10px 2px; border-bottom: 1px solid var(--fx-line); min-width: 0; }
+.veronica-os .fx-sim-feed li > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.veronica-os .fx-sim-feed-head { margin: 0; font-size: 12.5px; color: var(--text, #f3f3fb); }
+
+/* báo cáo + hỏi đáp (markdown) */
+.veronica-os .fx-sim-md { font-size: 13.5px; line-height: 1.65; color: var(--text2, #c0c0da); overflow-wrap: anywhere; }
+.veronica-os .fx-sim-md h1 { font-size: 18px; margin: 4px 0 10px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-sim-md h2 { font-size: 15.5px; margin: 18px 0 8px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-sim-md h3 { font-size: 14px; margin: 14px 0 6px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-sim-md p { margin: 0 0 10px; }
+.veronica-os .fx-sim-md ul, .veronica-os .fx-sim-md ol { margin: 0 0 10px; padding-left: 20px; }
+.veronica-os .fx-sim-md blockquote { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--accent, #ff7a3c); background: var(--surface-2, rgba(255, 255, 255, 0.05)); border-radius: 0 8px 8px 0; }
+.veronica-os .fx-sim-md blockquote p { margin: 0; }
+.veronica-os .fx-sim-md hr { border: 0; border-top: 1px solid var(--fx-line); margin: 14px 0; }
+.veronica-os .fx-sim-md strong { color: var(--text, #f3f3fb); }
+.veronica-os .fx-sim-md table { border-collapse: collapse; margin: 0 0 12px; font-size: 12.5px; display: block; overflow-x: auto; }
+.veronica-os .fx-sim-md th, .veronica-os .fx-sim-md td { border: 1px solid var(--fx-line); padding: 5px 8px; text-align: left; white-space: normal; }
+.veronica-os .fx-sim-ask { display: flex; flex-direction: column; gap: 10px; }
+.veronica-os .fx-sim-msgs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.veronica-os .fx-sim-msgs li { padding: 9px 12px; border-radius: 10px; font-size: 13px; line-height: 1.55; max-width: 92%; }
+.veronica-os .fx-sim-msgs li.is-user { align-self: flex-end; background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); color: var(--text, #f3f3fb); white-space: pre-wrap; }
+.veronica-os .fx-sim-msgs li.is-assistant { align-self: flex-start; border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.025)); }
+.veronica-os .fx-sim-msgs li .fx-sim-md p:last-child { margin-bottom: 0; }
+.veronica-os .fx-sim-askrow { display: flex; align-items: flex-end; gap: 8px; }
+.veronica-os .fx-sim-askrow textarea { flex: 1; min-width: 0; resize: vertical; }
+
+/* trang tạo mô phỏng */
+.veronica-os .fx-simc { grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr); }
+.veronica-os .fx-simc-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.veronica-os .fx-simc-tools { display: flex; flex-direction: column; gap: 8px; }
+.veronica-os .fx-simc-chip { display: inline-flex; align-items: center; gap: 6px; }
+.veronica-os .fx-simc-chip i, .veronica-os .fx-simc-name i, .veronica-os .fx-simc-tray i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.veronica-os .fx-simc-count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent-ink, #ffb088); background: var(--accent-wash-2, rgba(255, 105, 45, 0.12)); }
+.veronica-os .fx-simc-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border: 1px solid var(--fx-line); border-radius: 8px; background: var(--surface-1, rgba(255, 255, 255, 0.025)); color: var(--text3, #9a9ab6); }
+.veronica-os .fx-simc-search:focus-within { border-color: var(--accent, #ff7a3c); }
+.veronica-os .cview.fx .fx-simc-search input:focus-visible { outline: none; }
+.veronica-os .fx-simc-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: var(--text, #f3f3fb); font: inherit; font-size: 13px; }
+.veronica-os .fx-simc-x { display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--text3, #9a9ab6); cursor: pointer; }
+.veronica-os .fx-simc-x:hover { color: var(--text, #f3f3fb); background: var(--surface-2, rgba(255, 255, 255, 0.06)); }
+.veronica-os .fx-simc-table { border: 1px solid var(--fx-line); border-radius: 8px; max-height: calc(100vh - 330px); min-height: 280px; overflow: auto; }
+.veronica-os .fx-simc-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--fx-line); cursor: pointer; }
+.veronica-os .fx-simc-row:last-child { border-bottom: 0; }
+.veronica-os .fx-simc-row:hover { background: var(--surface-2, rgba(255, 255, 255, 0.04)); }
+.veronica-os .fx-simc-row.is-on { background: var(--accent-wash, rgba(255, 101, 45, 0.07)); }
+.veronica-os .fx-simc-row input { margin: 0; accent-color: var(--accent, #ff7a3c); width: 15px; height: 15px; }
+.veronica-os .fx-simc-head { position: sticky; top: 0; z-index: 1; padding-block: 8px; font-size: 12px; font-weight: 600; border-bottom-color: var(--border, #36364c); color: var(--text3, #9a9ab6); background: var(--bg2, #181822); }
+.veronica-os .fx-simc-head:hover { background: var(--bg2, #181822); }
+.veronica-os .fx-simc-file { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.veronica-os .fx-simc-name { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 13px; color: var(--text, #f3f3fb); }
+.veronica-os .fx-simc-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-simc-path { padding-left: 15px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text3, #9a9ab6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-simc-size { font-size: 12px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.veronica-os .fx-simc-empty { margin: 0; padding: 28px 12px; text-align: center; font-size: 13px; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-simc-field { position: relative; }
+.veronica-os .fx-simc-req { width: 100%; min-height: 120px; padding-bottom: 22px; line-height: 1.55; resize: vertical; }
+.veronica-os .fx-simc-len { position: absolute; right: 10px; bottom: 7px; font-size: 11px; color: var(--text3, #9a9ab6); font-variant-numeric: tabular-nums; pointer-events: none; }
+.veronica-os .fx-simc-len.is-low { color: #fbbf24; }
+.veronica-os .fx-simc-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.veronica-os .fx-simc-total { font-size: 12px; color: var(--text2, #c0c0da); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.veronica-os .fx-simc-tray { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.veronica-os .fx-simc-tray li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 3px 4px 3px 8px; border-radius: 6px; font-size: 12.5px; color: var(--text2, #c0c0da); }
+.veronica-os .fx-simc-tray li:hover { background: var(--surface-2, rgba(255, 255, 255, 0.04)); }
+.veronica-os .fx-simc-tray li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-simc-hint { margin: 0; font-size: 12px; line-height: 1.5; }
+.veronica-os .fx-simc-flow { list-style: none; margin: 2px 0 0; padding: 10px 0 0; border-top: 1px solid var(--fx-line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 4px; }
+.veronica-os .fx-simc-flow li { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2, #c0c0da); white-space: nowrap; }
+.veronica-os .fx-simc-flow .fx-sim-dot { width: 18px; height: 18px; font-size: 10.5px; }
+.veronica-os .fx-simc-arrow { color: var(--text3, #9a9ab6); margin-left: 2px; }
+.veronica-os .fx-simc-go { width: 100%; justify-content: center; height: 38px; font-size: 14px; font-weight: 600; }
+.veronica-os .fx-simc-block { margin: -4px 0 0; font-size: 12px; text-align: center; color: var(--text3, #9a9ab6); }
+@media (max-width: 1100px) { .veronica-os .fx-simc-table { max-height: 52vh; } }
+
+/* giới thiệu đầu trang */
+.veronica-os .fx-sim-intro { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--fx-line); background: linear-gradient(135deg, color-mix(in srgb, var(--fx-ai, #8b5cf6) 10%, transparent), transparent 60%), var(--surface-1, rgba(255, 255, 255, 0.025)); }
+.veronica-os .fx-sim-intro-head { display: flex; align-items: flex-start; gap: 14px; }
+.veronica-os .fx-sim-intro-ico { flex: none; display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--fx-ai-ink, #d5b5ff); background: color-mix(in srgb, var(--fx-ai, #8b5cf6) 18%, transparent); border: 1px solid color-mix(in srgb, var(--fx-ai, #8b5cf6) 40%, transparent); }
+.veronica-os .fx-sim-intro-txt { flex: 1 1 auto; min-width: 0; }
+.veronica-os .fx-sim-intro-txt h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; color: var(--text, #f3f3fb); }
+.veronica-os .fx-sim-intro-txt p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text2, #c0c0da); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.veronica-os .fx-sim-intro-meta { flex: none; display: flex; gap: 6px; }
+.veronica-os .fx-sim-intro-meta > span { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 999px; font-size: 12px; color: var(--text2, #c0c0da); border: 1px solid var(--fx-line); white-space: nowrap; }
+.veronica-os .fx-sim-flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; counter-reset: none; }
+.veronica-os .fx-sim-flow li { position: relative; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px; border-radius: 11px; border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.02)); }
+.veronica-os .fx-sim-flow li + li::before { content: ""; position: absolute; left: -8px; top: 30px; width: 8px; height: 1px; background: var(--fx-line); }
+.veronica-os .fx-sim-flow b { font-size: 13px; font-weight: 600; color: var(--text, #f3f3fb); }
+.veronica-os .fx-sim-flow li > span:last-child { font-size: 11.5px; line-height: 1.45; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-sim-flow-ico { position: relative; display: inline-grid; place-items: center; width: 34px; height: 34px; margin-bottom: 4px; border-radius: 10px; color: var(--accent-ink, #ffb088); background: var(--accent-wash, rgba(255, 101, 45, 0.08)); border: 1px solid var(--accent-line, rgba(255, 130, 67, 0.3)); }
+.veronica-os .fx-sim-flow-n { position: absolute; top: -6px; right: -6px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10px; font-weight: 700; color: var(--bg2, #181822); background: var(--accent, #ff7a3c); }
+.veronica-os .fx-sim-uses { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.veronica-os .fx-sim-uses-h { font-size: 12px; font-weight: 600; color: var(--text3, #9a9ab6); }
+.veronica-os .fx-sim-uses ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.veronica-os .fx-sim-use { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; cursor: pointer; color: var(--text2, #c0c0da); border: 1px solid var(--fx-line); background: var(--surface-1, rgba(255, 255, 255, 0.025)); }
+.veronica-os .fx-sim-use > svg:first-child { color: var(--fx-ai-ink, #d5b5ff); }
+.veronica-os .fx-sim-use-go { opacity: 0; margin-left: -2px; transition: opacity 0.12s; }
+.veronica-os .fx-sim-use:hover { color: var(--text, #f3f3fb); background: var(--surface-2, rgba(255, 255, 255, 0.05)); border-color: color-mix(in srgb, var(--fx-ai, #8b5cf6) 50%, transparent); }
+.veronica-os .fx-sim-use:hover .fx-sim-use-go { opacity: 1; }
+.veronica-os .fx-sim-use:focus-visible, .veronica-os .fx-sim-intro-show:focus-visible { outline: 2px solid var(--accent, #ff7a3c); outline-offset: 2px; }
+.veronica-os .fx-sim-intro-show { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; cursor: pointer; color: var(--text2, #c0c0da); border: 1px dashed var(--fx-line); background: none; }
+.veronica-os .fx-sim-intro-show:hover { color: var(--text, #f3f3fb); }
+@container (max-width: 860px) {
+  .veronica-os .fx-sim-flow { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .veronica-os .fx-sim-flow li + li::before { display: none; }
+}
+@container (max-width: 640px) {
+  .veronica-os .fx-sim-intro-head { flex-wrap: wrap; }
+  .veronica-os .fx-sim-intro-meta { order: 3; width: 100%; }
+}

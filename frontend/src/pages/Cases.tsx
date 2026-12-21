@@ -201,7 +201,7 @@ export default function Cases() {
             <textarea id="case-note" value={note} onChange={e => setNote(e.target.value)} maxLength={200} rows={3}
               className="w-full resize-none rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink placeholder:text-muted" />
           </div>
-          {err && <p id="case-err" role="alert" className="text-sm text-danger">{err}</p>}
+          <p id="case-err" role="alert" title={err} className="h-5 truncate text-sm text-danger">{err}</p>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={closeCreate} className={BTN2}>Huỷ</button>
             <button type="submit" disabled={busy} className={BTN}><Plus className="h-4 w-4" aria-hidden="true" /> {busy ? 'Đang tạo…' : 'Tạo vụ án'}</button>
@@ -230,7 +230,7 @@ export default function Cases() {
             <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-line bg-white">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-line bg-primary-soft text-left text-xs font-semibold uppercase tracking-wide text-navy">
+                  <tr className="border-b border-line bg-primary-soft text-left text-xs font-semibold text-navy">
                     <th className="px-4 py-2.5">Tên vụ án</th>
                     <th className="px-3 py-2.5 text-right">Thiết bị</th>
                     <th className="px-3 py-2.5 text-right">Tài liệu</th>

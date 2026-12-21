@@ -1,0 +1,9 @@
+/* Tab Hình ảnh — nút chuyển Lưới/Danh sách + dạng Danh sách (?view=list): chỉ ảnh, liền mạch, không chia tháng, không chữ/huy hiệu. */
+.veronica-os .fx-pl-switch { display: inline-flex; gap: 2px; padding: 2px; margin-left: auto; border-radius: 8px; border: 1px solid var(--border, #36364c); background: var(--surface-1, rgba(255, 255, 255, 0.03)); }
+.veronica-os .fx-pl-switch button { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 12px; font-weight: 600; color: var(--text3, #9a9ab6); cursor: pointer; }
+.veronica-os .fx-pl-switch button:hover { color: var(--text, #f3f3fb); }
+.veronica-os .fx-pl-switch button.is-on { background: var(--accent-wash-2, rgba(56, 189, 248, 0.16)); color: var(--accent-ink, var(--accent, #38bdf8)); box-shadow: inset 0 0 0 1px var(--accent-line, rgba(56, 210, 255, 0.36)); }
+.veronica-os .fx-pl-switch button:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: 1px; }
+
+.veronica-os .fx-photos.is-bare .fx-gal-badges,
+.veronica-os .fx-photos.is-bare .fx-gal-cap { display: none; }

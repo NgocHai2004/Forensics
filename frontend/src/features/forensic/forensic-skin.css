@@ -1,0 +1,152 @@
+/* ===== Forensic skin "Lam ngọc" (07/12/2026) — lớp giao diện phủ lên forensic.css + CSS các tab.
+   CHỈ đổi token và style khung/thành phần dùng chung; không đụng type/props/logic của tab.
+   Nhấn = cyan theo logo Forensic (thay cam Veronica trong phạm vi /forensic). Tím vẫn = AI (DESIGN.md).
+   Mọi selector có tiền tố `.veronica-os .cview.fx` để thắng CSS tab (nạp sau nhưng độ ưu tiên thấp hơn). ===== */
+
+.veronica-os .cview.fx {
+  /* nền: 3 lớp navy — trang sâu nhất, khung (header/menu/chi tiết), khối nội dung nổi lên */
+  --bg: #0a0f17;
+  --bg2: #0f1620;
+  --bg3: #18212e;
+  --fx-panel: #111a25;
+  --fx-panel-2: #16202d;
+  --border: #243246;
+  --fx-line: rgba(140, 170, 205, 0.13);
+  --hairline: rgba(140, 170, 205, 0.10);
+  --surface-1: rgba(140, 180, 230, 0.035);
+  --surface-2: rgba(140, 180, 230, 0.07);
+  --surface-3: rgba(140, 180, 230, 0.11);
+  --field-bg: #0c131c;
+  --sunken: #0c131c;
+  /* chữ */
+  --text: #e7eef8;
+  --text2: #b4c2d6;
+  --text3: #8191a8;
+  --text-hi: #ffffff;
+  /* nhấn cyan (logo) */
+  --accent: #29b6e8;
+  --accent-solid: #29b6e8;
+  --accent-ink: #8fd9f6;
+  --accent-wash: rgba(41, 182, 232, 0.08);
+  --accent-wash-2: rgba(41, 182, 232, 0.15);
+  --accent-line: rgba(41, 182, 232, 0.38);
+  --accent-ring: 0 0 0 3px rgba(41, 182, 232, 0.18);
+  --on-accent: #03141c;
+  --link-ink: #8fd9f6;
+  /* màu dữ liệu trùng sắc nhấn → dời đi để cyan chỉ còn nghĩa "hành động/chọn" */
+  --fx-c-email: #f0a35e;
+  --fx-info: #6ea8ff;
+  --fx-radius: 12px;
+  background: var(--bg);
+  color: var(--text2);
+}
+
+/* ---- Đầu trang ---- */
+.veronica-os .cview.fx .cview-head.fx-head {
+  min-height: 56px; padding: 10px 18px; gap: 14px;
+  background: var(--bg2); border-bottom: 1px solid var(--border);
+}
+.veronica-os .cview.fx .fx-head .cview-title { gap: 10px; font-size: 15px; font-weight: 700; letter-spacing: 0.12em; color: var(--text); }
+.veronica-os .cview.fx .fx-head .fx-logo {
+  width: 32px; height: 32px; flex: none; border-radius: 50%; object-fit: cover;
+  /* ảnh có nền caro vẽ cứng ở góc → cắt tròn, phóng nhẹ để mép ngoài không lộ */
+  transform: scale(1.08); box-shadow: 0 0 0 1px var(--accent-line);
+}
+.veronica-os .cview.fx .fx-title-sub { margin-left: 2px; padding-left: 12px; border-left: 1px solid var(--border); font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--text3); }
+.veronica-os .cview.fx .fx-toolbar { gap: 8px; }
+.veronica-os .cview.fx .fx-toolbar .setting-input,
+.veronica-os .cview.fx .fx-toolbar .vv-search,
+.veronica-os .cview.fx .fx-toolbar .setting-btn { height: 34px; border-radius: 9px; }
+
+/* ---- Ô nhập, nút ---- */
+.veronica-os .cview.fx .setting-input,
+.veronica-os .cview.fx .vv-search,
+.veronica-os .cview.fx .fx-textarea {
+  background: var(--field-bg); border: 1px solid var(--border); border-radius: 9px; color: var(--text);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.veronica-os .cview.fx .setting-input:hover, .veronica-os .cview.fx .vv-search:hover { border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.veronica-os .cview.fx .setting-input:focus, .veronica-os .cview.fx .setting-input:focus-visible,
+.veronica-os .cview.fx .vv-search:focus-within, .veronica-os .cview.fx .fx-textarea:focus {
+  border-color: var(--accent); box-shadow: var(--accent-ring); outline: none;
+}
+.veronica-os .cview.fx .setting-btn { border-radius: 9px; background: var(--fx-panel-2); border-color: var(--border); }
+.veronica-os .cview.fx .setting-btn:hover:not(:disabled) { border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 6%, var(--fx-panel-2)); }
+.veronica-os .cview.fx .setting-btn--primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+.veronica-os .cview.fx .setting-btn--primary:hover:not(:disabled) { background: #4cc4ef; border-color: #4cc4ef; filter: none; }
+.veronica-os .cview.fx .setting-btn--primary:disabled { opacity: 0.45; }
+
+/* ---- Bố cục 3 vùng ---- */
+.veronica-os .cview.fx .fx-left { padding: 44px 10px 14px; background: var(--bg2); border-right: 1px solid var(--border); }
+.veronica-os .cview.fx .fx-right { background: var(--bg2); border-left: 1px solid var(--border); }
+.veronica-os .cview.fx .fx-center { background: var(--bg); padding: 20px 24px 32px; }
+.veronica-os .cview.fx .fx-handle { background: transparent; }
+.veronica-os .cview.fx .fx-collapse { border-radius: 8px; }
+
+/* ---- Menu trái ---- */
+.veronica-os .cview.fx .fx-nav-group { margin-bottom: 16px; }
+.veronica-os .cview.fx .fx-nav-head { padding: 4px 12px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); }
+.veronica-os .cview.fx .fx-nav { position: relative; height: 36px; padding: 0 12px; gap: 11px; border-radius: 9px; font-size: 13.5px; color: var(--text2); }
+.veronica-os .cview.fx .fx-nav + .fx-nav { margin-top: 2px; }
+.veronica-os .cview.fx .fx-nav:hover:not(:disabled) { background: var(--surface-2); color: var(--text-hi); }
+.veronica-os .cview.fx .fx-nav.is-active { background: var(--accent-wash-2); color: var(--text-hi); font-weight: 600; }
+.veronica-os .cview.fx .fx-nav.is-active::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
+}
+.veronica-os .cview.fx .fx-nav.is-active svg { color: var(--accent); }
+.veronica-os .cview.fx .fx-left.is-collapsed .fx-nav.is-active::before { display: none; }
+
+/* ---- Trang + khối ---- */
+.veronica-os .cview.fx .fx-page { gap: 16px; }
+.veronica-os .cview.fx .fx-h2 { font-size: 19px; letter-spacing: -0.01em; }
+.veronica-os .cview.fx .fx-h3 { font-size: 13.5px; }
+.veronica-os .cview.fx .fx-h3 > svg { color: var(--accent-ink); }
+.veronica-os .cview.fx .vv-card, .veronica-os .cview.fx .fx-panel {
+  padding: 16px 18px; gap: 12px; border-radius: var(--fx-radius);
+  background: var(--fx-panel); border: 1px solid var(--fx-line);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.veronica-os .cview.fx .fx-panel--flush { padding-left: 0; padding-right: 0; padding-bottom: 0; }
+.veronica-os .cview.fx .fx-panel--flush > .fx-panel-head, .veronica-os .cview.fx .fx-panel--flush > .fx-panel-sub { padding: 0 18px; }
+.veronica-os .cview.fx .fx-panel-head { min-height: 28px; }
+
+/* ---- Thẻ số liệu ---- */
+.veronica-os .cview.fx .fx-kpis { gap: 12px; }
+.veronica-os .cview.fx .fx-kpi { padding: 14px 16px; border-radius: var(--fx-radius); background: var(--fx-panel); border-color: var(--fx-line); }
+.veronica-os .cview.fx .fx-kpi:hover { border-color: color-mix(in srgb, var(--kpi) 55%, transparent); background: color-mix(in srgb, var(--kpi) 7%, var(--fx-panel)); }
+.veronica-os .cview.fx .fx-kpi-ico { border-radius: 11px; }
+.veronica-os .cview.fx .fx-kpi-value { font-size: 21px; letter-spacing: -0.01em; }
+
+/* ---- Bảng ---- */
+.veronica-os .cview.fx .fx-table-wrap { border-radius: var(--fx-radius); background: var(--fx-panel); border-color: var(--fx-line); }
+.veronica-os .cview.fx .fx-panel--flush .fx-table-wrap { border: 0; border-top: 1px solid var(--fx-line); border-radius: 0; background: transparent; }
+.veronica-os .cview.fx .fx-table th { height: 38px; background: var(--fx-panel-2); border-bottom-color: var(--border); font-size: 11.5px; font-weight: 650; letter-spacing: 0.03em; color: var(--text3); }
+.veronica-os .cview.fx .fx-table td { height: 40px; }
+.veronica-os .cview.fx .fx-table tr.is-clickable:hover td { background: var(--surface-2); }
+.veronica-os .cview.fx .fx-table tr.is-selected td { background: var(--accent-wash-2); }
+.veronica-os .cview.fx .fx-table tr.is-selected td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ---- Huy hiệu, chip, cảnh báo ---- */
+.veronica-os .cview.fx .fx-alert { height: 30px; background: var(--fx-panel); }
+.veronica-os .cview.fx .fx-badge { border-radius: 999px; }
+
+/* ---- Khung chi tiết (phải) ---- */
+.veronica-os .cview.fx .fx-right .fx-detail-title { font-size: 16px; }
+.veronica-os .cview.fx .fx-dl { border-top-color: var(--fx-line); }
+.veronica-os .cview.fx .fx-dl dt, .veronica-os .cview.fx .fx-dl dd { padding: 8px 0; }
+
+/* ---- Màn hình hẹp: bỏ phụ đề để đầu trang không xuống 3 dòng ---- */
+@media (max-width: 1280px) { .veronica-os .cview.fx .fx-title-sub { display: none; } }
+@media (prefers-reduced-motion: reduce) { .veronica-os .cview.fx * { transition: none !important; } }
+
+/* ---- Menu trái: chỉ icon, dồn lên trên, rê chuột hiện tên ---- */
+.veronica-os .cview.fx .fx-left.is-collapsed { padding: 10px 4px; overflow: visible; z-index: 5; }
+.veronica-os .cview.fx .fx-left.is-collapsed .fx-nav-group { margin-bottom: 6px; }
+.veronica-os .cview.fx .fx-left.is-collapsed .fx-nav { position: relative; }
+.veronica-os .cview.fx .fx-left.is-collapsed .fx-nav[data-tip]:hover::after,
+.veronica-os .cview.fx .fx-left.is-collapsed .fx-nav[data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+  white-space: nowrap; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 500;
+  background: var(--bg2, #181822); color: var(--text, #f3f3fb); border: 1px solid var(--border, #36364c);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); pointer-events: none; z-index: 20;
+}

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from ..core.config import DATA, PACKAGES, UPLOADS
+from ..core.config import DATA as DATA, UPLOADS as UPLOADS
 
 APPLE_EPOCH = 978307200  # 2001-01-01 UTC
 ZALO_PART = 45000  # < indexer.MAX_TEXT: mỗi phần hiện đủ trên trang vụ án; tìm kiếm vẫn trên toàn bộ chunk
@@ -74,6 +74,10 @@ def short_err(e: str) -> str:
         return "Chưa cho phép gỡ lỗi USB trên thiết bị"
     if any(k in low for k in ("not found", "offline", "no devices", "no device", "device not", "closed")):
         return "Không kết nối được thiết bị"
+    if "timed out" in low:
+        return "Thiết bị không phản hồi trong thời gian chờ — mở khoá máy, đồng ý các yêu cầu trên máy rồi thử lại"
+    if e.startswith("Command '") or "returned non-zero exit status" in low:
+        return "Lệnh thu thập trên thiết bị bị lỗi — kiểm tra kết nối rồi thử lại"  # không lộ dòng lệnh/mật khẩu lên giao diện
     return e[:300]
 
 

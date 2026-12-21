@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Forensic Investigation</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center; background: #071530; color: #e8f1fc; font: 15px system-ui, sans-serif; }
+  .box { text-align: center; }
+  img { width: 96px; height: 96px; margin-bottom: 18px; }
+  .sub { opacity: .7; font-size: 13px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="icon.png" alt="">
+  <div><b>Đang chờ máy chủ Forensic…</b></div>
+  <div class="sub">Tự kết nối lại sau vài giây</div>
+</div>
+<script>
+  // Thử lại mỗi 3 giây; máy chủ trả lời thì quay về app
+  const u = new URLSearchParams(location.search).get('u')
+  setInterval(() => fetch(u, { mode: 'no-cors', cache: 'no-store' }).then(() => location.replace(u)).catch(() => {}), 3000)
+</script>
+</body>
+</html>

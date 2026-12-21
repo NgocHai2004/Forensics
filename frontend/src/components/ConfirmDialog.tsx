@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
 import type { ReactNode } from 'react'
 import { Trash2, TriangleAlert } from 'lucide-react'
 
@@ -40,4 +41,19 @@ export default function ConfirmDialog({ open, title, children, confirmLabel = 'X
       </div>
     </dialog>
   )
+}
+
+/** Gọi kiểu window.confirm nhưng hiện hộp của app: `if (!(await askConfirm('Xoá?'))) return` */
+export function askConfirm(title: string, body: ReactNode = '', confirmLabel = 'Xoá'): Promise<boolean> {
+  return new Promise(resolve => {
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const done = (v: boolean) => { resolve(v); setTimeout(() => { root.unmount(); host.remove() }) }
+    function Ask() {
+      const [open, setOpen] = useState(true)
+      const end = (v: boolean) => { setOpen(false); done(v) }
+      return <ConfirmDialog open={open} title={title} confirmLabel={confirmLabel} onConfirm={() => end(true)} onCancel={() => end(false)}>{body}</ConfirmDialog>
+    }
+    root.render(<Ask />)
+  })
 }

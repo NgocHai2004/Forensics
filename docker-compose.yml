@@ -37,7 +37,7 @@ services:
       - POSTGRES_USER=mf
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-mf_forensic}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
@@ -75,14 +75,15 @@ services:
       - ./data:/data
       - /mnt/casehdd16tb:/evidence/case:ro
       - /dev:/dev:ro
-      - /var/run/usbmuxd:/var/run/usbmuxd
+      - /var/run:/host_run:ro
+      - /var/lib/lockdown:/var/lib/lockdown
     # ổ USB / thẻ nhớ: chỉ cho ĐỌC thiết bị khối (r) -> container không thể ghi lên ổ chứng cứ
     device_cgroup_rules:
       - "b 8:* r"
       - "b 179:* r"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    deploy: *gpu              # GPU chỉ để đọc nvidia-smi cho ô "Trạng thái thiết bị" trên Dashboard
+    # deploy: *gpu            # tạm tắt để mf-be không kẹt khi host chưa reboot sau update driver NVIDIA
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/api/stats')"]
       interval: 30s

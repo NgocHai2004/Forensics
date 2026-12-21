@@ -65,8 +65,32 @@ def blk_size(b: Path) -> int:
         return 0
 
 
+
+_disk_used_cache: dict[tuple[str, int], int] = {}
+_disk_used_busy: set[tuple[str, int]] = set()
+
+
+def _cached_disk_used(block_name: str | None, size: int) -> int | None:
+    if not block_name or not size:
+        return None
+    key = (block_name, size)
+    if key in _disk_used_cache:
+        return _disk_used_cache[key]
+    if key not in _disk_used_busy:
+        _disk_used_busy.add(key)
+        def _run():
+            try:
+                _disk_used_cache[key] = disk_used(f"/dev/{block_name}", size)
+            except Exception:
+                pass
+            finally:
+                _disk_used_busy.discard(key)
+        threading.Thread(target=_run, daemon=True).start()
+    return None
+
+
 def usb_disk_items(d: Path, name: str, serial: str, usb_id: str) -> list:
-    """Ổ khối của thiết bị USB lưu trữ: USB/ổ cứng 1 mục; đầu đọc thẻ mỗi khe 1 mục (khe trống size 0)."""
+    """Ổ khối của thiết bị USB lưu trữ: USB/ổ cứng 1 mục; đầu đọc thẻ mỗi khe có thẻ 1 mục (khe trống bỏ qua)."""
     real = str(d.resolve()) + "/"
     blocks = [b for b in sorted(Path("/sys/block").glob("sd*")) if str((b / "device").resolve()).startswith(real)]
     out = []
@@ -77,13 +101,15 @@ def usb_disk_items(d: Path, name: str, serial: str, usb_id: str) -> list:
                 _disk_sig_cache.pop(k)  # rút thẻ: quên chữ ký cũ
         lun = (b / "device").resolve().name.rsplit(":", 1)[-1] if b else "0"
         card = bool(b) and usb_field(b, "removable") == "1"
+        if card and not size:
+            continue  # khe đầu đọc thẻ chưa cắm thẻ: không có gì để thu thập -> không hiện lên giao diện
         sig = disk_sig(b.name, size) if card and size else ""
         gb = f"{size / 1e9:.0f} GB" if size else ""
         slot = f" · khe {int(lun) + 1}" if len(blocks) > 1 and lun.isdigit() else ""
         label = (f"Thẻ nhớ {gb}" if size else "Đầu đọc thẻ (trống)") + slot if card else f"{name} {gb}".strip()
         out.append({"type": "hdd", "name": label[:60], "model": name[:60] or None,
                     "serial": f"{serial or usb_id}:L{lun}" + (f":{sig}" if sig else ""), "usb_id": usb_id,
-                    "ios": False, "adb": None, "block": b.name if b else None, "size": size})
+                    "ios": False, "adb": None, "block": b.name if b else None, "size": size, "used": _cached_disk_used(b.name if b else None, size)})
     return out
 
 
@@ -97,7 +123,7 @@ def mmc_items() -> list:
         cid = usb_field(b / "device", "serial") or b.name
         out.append({"type": "hdd", "name": f"Thẻ nhớ {usb_field(b / 'device', 'name')} {size / 1e9:.0f} GB".replace("  ", " ")[:60],
                     "model": usb_field(b / "device", "name") or None, "serial": f"mmc:{cid}", "usb_id": None,
-                    "ios": False, "adb": None, "block": b.name, "size": size})
+                    "ios": False, "adb": None, "block": b.name, "size": size, "used": _cached_disk_used(b.name, size)})
     return out
 
 
@@ -200,8 +226,14 @@ def collect_disk(disk: dict, dest: Path, st: dict) -> tuple[int, int]:
     subprocess.run(["blockdev", "--setro", src], capture_output=True)  # có quyền thì khoá ghi thêm ở kernel
     parts, total = disk_parts(src, disk["size"]), disk_used(src, disk["size"])
     out = dest / "_disk_files"
-    if out.exists():
-        shutil.rmtree(out)  # lần trước lỗi giữa chừng: lấy lại từ đầu
+    out.mkdir(parents=True, exist_ok=True)
+    info = {
+        "device": src, "name": disk["name"], "model": disk.get("model"), "serial": disk["serial"], "size": disk["size"],
+        "used_estimate": total, "partitions": [{"offset_sector": o, "bytes": b} for o, b in parts],
+        "method": "tsk_recover -e từng phân vùng: tệp hiện có + tệp đã xoá còn metadata; không chép vùng trống",
+        "created_at": indexer.now(),
+    }
+    (dest / "_disk_info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     st.update(phase="pull", total_bytes=total, total_files=0, log="Đang lấy tệp trên ổ (không chép vùng trống)…")
     stop = threading.Event()
 
@@ -217,8 +249,15 @@ def collect_disk(disk: dict, dest: Path, st: dict) -> tuple[int, int]:
         def _recover_part(item):
             i, (off, _) = item
             d = out / f"p{i}"
+            done_mark = d / ".done"
+            if done_mark.exists() and any(p.name != ".done" for p in d.iterdir()):
+                return  # phân vùng đã thu xong ở lần trước: giữ nguyên khi tiếp tục thu thập
+            if d.exists():
+                shutil.rmtree(d)
             d.mkdir(parents=True, exist_ok=True)
-            subprocess.run(["tsk_recover", "-e", *(["-o", off] if off else []), src, str(d)], capture_output=True, timeout=6 * 3600)
+            r = subprocess.run(["tsk_recover", "-e", *(["-o", off] if off else []), src, str(d)], capture_output=True, timeout=6 * 3600)
+            if r.returncode == 0 and Path(src).exists():
+                done_mark.touch()
 
         with ThreadPoolExecutor(max_workers=min(4, max(1, len(parts)))) as ex:
             list(ex.map(_recover_part, enumerate(parts, 1)))
@@ -226,15 +265,8 @@ def collect_disk(disk: dict, dest: Path, st: dict) -> tuple[int, int]:
         stop.set()
         watcher.join(timeout=2)
     if not Path(src).exists():
-        raise RuntimeError("Ổ / thẻ nhớ bị rút giữa chừng: cắm lại rồi đóng image lại")
+        raise RuntimeError("Ổ / thẻ nhớ bị rút giữa chừng: cắm lại rồi bấm Tiếp tục thu thập")
     n, s = tree(out)
     if not n:
         raise RuntimeError("Không lấy được tệp nào: ổ trống hoặc hệ tệp không hỗ trợ")
-    info = {
-        "device": src, "name": disk["name"], "model": disk.get("model"), "serial": disk["serial"], "size": disk["size"],
-        "used_estimate": total, "partitions": [{"offset_sector": o, "bytes": b} for o, b in parts],
-        "method": "tsk_recover -e từng phân vùng: tệp hiện có + tệp đã xoá còn metadata; không chép vùng trống",
-        "created_at": indexer.now(),
-    }
-    (dest / "_disk_info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     return n, s
