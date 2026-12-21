@@ -90,7 +90,6 @@ def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, i
     Kèm crash report (-k: giữ nguyên bản trên máy)."""
     serial = udid_for(serial)
     bd = dest / "_ios_backup"
-    has_complete = any(bd.glob("*/Manifest.db")) and any(bd.glob("*/Manifest.plist"))
     if bd.is_dir() and any(bd.iterdir()):
         # idevicebackup2 chỉ resume/incremental được khi đã có Manifest.db + Manifest.plist;
         # bản dở chưa có Manifest thì chuyển sang .old giữ làm chứng cứ rồi backup --full mới.

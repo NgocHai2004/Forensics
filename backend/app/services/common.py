@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from ..core.config import DATA, PACKAGES, UPLOADS
+from ..core.config import DATA as DATA, UPLOADS as UPLOADS
 
 APPLE_EPOCH = 978307200  # 2001-01-01 UTC
 ZALO_PART = 45000  # < indexer.MAX_TEXT: mỗi phần hiện đủ trên trang vụ án; tìm kiếm vẫn trên toàn bộ chunk

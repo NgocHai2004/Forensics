@@ -1618,8 +1618,6 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
         _serial_states[serial] = {}
         _state.update(serial=serial, running=True, app_states={})
     try:
-        budget_sec = float(os.environ.get("MF_SCREEN_BUDGET_SEC", "900"))
-        deadline = time.monotonic() + budget_sec
         logged_in_apps: list[tuple[str, str]] = []
 
         # Pha 1 (Ưu tiên tuyệt đối cho mọi app đã đăng nhập): Danh bạ -> Người/Nhóm đã nhắn -> Thành viên nhóm

@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowLeft, Check, ChevronRight, FolderPlus, Folders, Info, Pencil, Plus, Smartphone, Trash2, Users, X } from "lucide-react";
 import { api, CASE_STATUS, fmtBytes, fmtNum, fmtTime, ROLE_LABEL, type CaseRow, type SourceRow } from "../api";
 import { useFx } from "../context";
-import { Empty, ErrorBox, Field, InfoTip, Meter, Panel } from "../ui";
+import { Empty, ErrorBox, Field, InfoTip, Panel } from "../ui";
 import { OverviewTab } from "./OverviewTab";
 import { vnToday } from "@/lib/forensic/policy";
 import "./cases.css";

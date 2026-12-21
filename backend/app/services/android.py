@@ -13,7 +13,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .common import DATA, PACKAGES, tree, write_text
+from .common import DATA, tree, write_text
 
 # Kéo dữ liệu điện thoại qua adb. adb server chạy trên host (giữ USB + uỷ quyền), container nối tới qua ADB_SERVER_SOCKET.
 ADB = os.environ.get("ADB", "adb")

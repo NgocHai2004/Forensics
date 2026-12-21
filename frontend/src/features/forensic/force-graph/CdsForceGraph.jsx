@@ -6,7 +6,7 @@ import DetailPanel, { Avatar, RelationPanel } from './components/DetailPanel.jsx
 import Timeline from './components/Timeline.jsx';
 import LineSample from './components/LineSample.jsx';
 import {
-  assignHierarchy, buildAdjacency, CLUSTER_TYPES, detectCrossLinks, endId, findCoAppearClusters, generateDemo, KINDS, mergePairs,
+  assignHierarchy, buildAdjacency, CLUSTER_TYPES, detectCrossLinks, endId, findCoAppearClusters, KINDS, mergePairs,
   neighborhood, normalizeGraph,
 } from './graph/data.js';
 import Icon, { typeIcon } from './components/Icon.jsx';
@@ -15,7 +15,7 @@ const fold = (s) =>
   String(s).normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
 // Lab tra SĐT (sdt_lookup_lab, chạy bằng `npm start` trong thư mục đó)
-const LAB_URL = ("" || 'http://127.0.0.1:8765').replace(/\/$/, '');
+const LAB_URL = 'http://127.0.0.1:8765'.replace(/\/$/, '');
 
 /** Lấy đồ thị dựng từ log tra SĐT của lab. */
 async function fetchLabGraph(days = 30) {
@@ -428,9 +428,6 @@ export default function CdsForceGraph({ caseId, sources, allOnly = false }) {
             <button className={showLeft ? 'icon-btn on' : 'icon-btn'} title="Panel trái" onClick={() => setShowLeft((v) => !v)}><Icon name="panelLeft" size={18} /></button>
             <button className={showRight ? 'icon-btn on' : 'icon-btn'} title="Panel phải" onClick={() => setShowRight((v) => !v)}><Icon name="panelRight" size={18} /></button>
             <button className="icon-btn" title="Nạp lại đồ thị vụ án" onClick={() => reloadCase(false)}><Icon name="refresh" size={17} /></button>
-            {false && (
-              <button className="icon-btn" title="Đóng đồ thị"  style={{ color: '#f87171', fontWeight: 700, fontSize: 18 }}>×</button>
-            )}
           </div>
         </header>
 

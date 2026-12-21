@@ -1,71 +1,346 @@
-.df-hint{position:fixed;pointer-events:none;z-index:2147483647;max-width:min(300px,92vw);padding:5px 9px;border:1px solid #ffffff26;border-radius:5px;box-shadow:0 3px 12px #0f172a33;background:#0f2138;color:#fff;font:500 12px/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
-.df-work [data-hint]:focus-visible{outline:2px solid #38bdf8;outline-offset:-2px}
-.df-work .df-head{height:42px;gap:10px}
-.df-head>div:first-child{flex:1;overflow:hidden}
-.df-work .df-head .df-tools{background:transparent;color:white;border:0;gap:3px;padding:0;overflow:visible}
-.df-head .df-tools>button{padding:0 9px;height:32px;min-width:34px;border:0;border-radius:6px;justify-content:center;gap:3px}
-.df-head .df-tools>button:hover,.df-head .df-tools>button[aria-expanded=true]{background:#ffffff21}
-.df-head .df-tools>button[aria-current]{color:white;background:#0369a1;box-shadow:inset 0 -2px #7dd3fc}
-.df-head .df-tools>button>svg:first-child{width:18px;height:18px}
-.df-head .df-tools>button>svg:nth-child(2){width:12px}
-.df-head .df-popup{display:grid;gap:2px;border-radius:6px}
-.df-work .df-status{height:21px;font-size:11px}
-.df-work .df-global-tool{height:29px;padding:0 7px;border-radius:5px}
-.df-work .df-cases>div:first-child>div:first-child{gap:7px;padding:5px 8px}
-.df-work .df-cases>div{margin:0}
-.df-work .df-register :is(td,th),.df-work .df-cases :is(td,th){padding:5px 9px}
-.df-work .df-inspector{padding:8px 10px;gap:12px}
-.df-work .df-inspector:has(>div:nth-child(2):empty){grid-template-columns:minmax(0,1fr) 210px}
-.df-work .df-inspector>div:nth-child(2):empty{display:none}
-.df-work .rv{font-size:13px}
-.df-work .rv>nav{display:grid;grid-template-columns:repeat(2,34px);gap:3px;align-content:start;padding:7px 5px;flex:none;min-width:0;width:81px;resize:none;scrollbar-width:thin}
-.df-work .rv>nav :is(a,button){display:flex;justify-content:center;align-items:center;height:34px;padding:0;color:#d7e5f4}
-.df-work .rv>nav .on{background:#0369a1;box-shadow:inset 0 -2px #7dd3fc;color:#fff}
-.df-work .rv>nav hr{grid-column:1/-1;border-color:#34465e;margin:3px}
-.df-work .rv>section,.df-work .rv>aside{padding:8px 10px}
-.df-work .rv>aside{width:25%}
-.df-work .rv header{gap:6px;justify-content:flex-start;margin-bottom:6px}
-.df-work .rv h2{font-size:16px;margin-right:auto}
-.df-work .rv h3{font-size:14px;margin:2px 0 6px}
-.df-work .rv :is(a,button)[data-hint]:not(nav *){display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:30px;min-height:30px;padding:4px 6px;border-radius:5px;vertical-align:middle}
-.df-work .rv a[data-hint]:hover{background:var(--on)}
-.df-work .rv .rv-cards{display:flex;gap:4px;margin:0;flex-wrap:wrap}
-.df-work .rv .rv-cards b{font-size:12px;font-weight:600}
-.df-work .rv :is(input:not([type=checkbox]),select,textarea){padding:4px 7px;min-height:30px}
-.df-work .rv .rv-filter,.df-work .rv .rv-pages{gap:4px;margin-bottom:5px}
-.df-work .rv .rv-filter select{max-width:16%}
-.df-work .rv .rv-filter input[type=search]{min-width:150px}
-.df-work .rv .rv-pages{font-size:12px}
-.df-work .rv :is(td,th){padding:5px 8px}
-.df-work .rv th{top:-8px}
-.df-work .rv td small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.df-work .rv td button{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.df-work .rv article,.df-work .rv form{padding:8px;margin:6px 0}
-.df-work .rv fieldset{margin:4px 0;padding:4px 7px}
-.df-work .rv :is(p,label,dl,textarea,aside input:not([type=checkbox])){margin:5px 0}
-.df-work .rv .rv-star{display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--accent);width:fit-content}
-.df-work .rv textarea{min-height:55px}
-.df-work .rv summary{cursor:pointer;color:var(--accent);font-weight:550;padding:4px 0}
-.df-work .rv dl>div{display:grid;grid-template-columns:90px 1fr;gap:4px;margin:3px 0}
-.df-work .rv dt{margin:0}
-.df-work .rv pre{padding:6px;font-size:12px}
-@media(max-width:840px){.df-work .df-head{height:auto;flex-wrap:wrap;gap:3px;padding-block:3px}.df-head>.df-tools{order:3;flex-basis:100%;justify-content:center}.df-head .df-tools>button{min-width:29px;padding:0 5px}.df-work .df-inspector:has(>div:nth-child(2):empty){grid-template-columns:1fr}}
-@media(pointer:coarse){.df-work .df-head .df-tools>button,.df-work .rv button[data-hint]{min-height:36px}}
+.df-hint {
+  position: fixed;
+  pointer-events: none;
+  z-index: 2147483647;
+  max-width: min(300px, 92vw);
+  padding: 5px 9px;
+  border: 1px solid #ffffff26;
+  border-radius: 5px;
+  box-shadow: 0 3px 12px #0f172a33;
+  background: #0f2138;
+  color: #fff;
+  font:
+    500 12px/1.4 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.df-work [data-hint]:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: -2px;
+}
+.df-work .df-head {
+  height: 42px;
+  gap: 10px;
+}
+.df-head > div:first-child {
+  flex: 1;
+  overflow: hidden;
+}
+.df-work .df-head .df-tools {
+  background: transparent;
+  color: white;
+  border: 0;
+  gap: 3px;
+  padding: 0;
+  overflow: visible;
+}
+.df-head .df-tools > button {
+  padding: 0 9px;
+  height: 32px;
+  min-width: 34px;
+  border: 0;
+  border-radius: 6px;
+  justify-content: center;
+  gap: 3px;
+}
+.df-head .df-tools > button:hover,
+.df-head .df-tools > button[aria-expanded='true'] {
+  background: #ffffff21;
+}
+.df-head .df-tools > button[aria-current] {
+  color: white;
+  background: #0369a1;
+  box-shadow: inset 0 -2px #7dd3fc;
+}
+.df-head .df-tools > button > svg:first-child {
+  width: 18px;
+  height: 18px;
+}
+.df-head .df-tools > button > svg:nth-child(2) {
+  width: 12px;
+}
+.df-head .df-popup {
+  display: grid;
+  gap: 2px;
+  border-radius: 6px;
+}
+.df-work .df-status {
+  height: 21px;
+  font-size: 11px;
+}
+.df-work .df-global-tool {
+  height: 29px;
+  padding: 0 7px;
+  border-radius: 5px;
+}
+.df-work .df-cases > div:first-child > div:first-child {
+  gap: 7px;
+  padding: 5px 8px;
+}
+.df-work .df-cases > div {
+  margin: 0;
+}
+.df-work .df-register :is(td, th),
+.df-work .df-cases :is(td, th) {
+  padding: 5px 9px;
+}
+.df-work .df-inspector {
+  padding: 8px 10px;
+  gap: 12px;
+}
+.df-work .df-inspector:has(> div:nth-child(2):empty) {
+  grid-template-columns: minmax(0, 1fr) 210px;
+}
+.df-work .df-inspector > div:nth-child(2):empty {
+  display: none;
+}
+.df-work .rv {
+  font-size: 13px;
+}
+.df-work .rv > nav {
+  display: grid;
+  grid-template-columns: repeat(2, 34px);
+  gap: 3px;
+  align-content: start;
+  padding: 7px 5px;
+  flex: none;
+  min-width: 0;
+  width: 81px;
+  resize: none;
+  scrollbar-width: thin;
+}
+.df-work .rv > nav :is(a, button) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 34px;
+  padding: 0;
+  color: #d7e5f4;
+}
+.df-work .rv > nav .on {
+  background: #0369a1;
+  box-shadow: inset 0 -2px #7dd3fc;
+  color: #fff;
+}
+.df-work .rv > nav hr {
+  grid-column: 1/-1;
+  border-color: #34465e;
+  margin: 3px;
+}
+.df-work .rv > section,
+.df-work .rv > aside {
+  padding: 8px 10px;
+}
+.df-work .rv > aside {
+  width: 25%;
+}
+.df-work .rv header {
+  gap: 6px;
+  justify-content: flex-start;
+  margin-bottom: 6px;
+}
+.df-work .rv h2 {
+  font-size: 16px;
+  margin-right: auto;
+}
+.df-work .rv h3 {
+  font-size: 14px;
+  margin: 2px 0 6px;
+}
+.df-work .rv :is(a, button)[data-hint]:not(nav *) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  vertical-align: middle;
+}
+.df-work .rv a[data-hint]:hover {
+  background: var(--on);
+}
+.df-work .rv .rv-cards {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.df-work .rv .rv-cards b {
+  font-size: 12px;
+  font-weight: 600;
+}
+.df-work .rv :is(input:not([type='checkbox']), select, textarea) {
+  padding: 4px 7px;
+  min-height: 30px;
+}
+.df-work .rv .rv-filter,
+.df-work .rv .rv-pages {
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.df-work .rv .rv-filter select {
+  max-width: 16%;
+}
+.df-work .rv .rv-filter input[type='search'] {
+  min-width: 150px;
+}
+.df-work .rv .rv-pages {
+  font-size: 12px;
+}
+.df-work .rv :is(td, th) {
+  padding: 5px 8px;
+}
+.df-work .rv th {
+  top: -8px;
+}
+.df-work .rv td small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.df-work .rv td button {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.df-work .rv article,
+.df-work .rv form {
+  padding: 8px;
+  margin: 6px 0;
+}
+.df-work .rv fieldset {
+  margin: 4px 0;
+  padding: 4px 7px;
+}
+.df-work .rv :is(p, label, dl, textarea, aside input:not([type='checkbox'])) {
+  margin: 5px 0;
+}
+.df-work .rv .rv-star {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+}
+.df-work .rv textarea {
+  min-height: 55px;
+}
+.df-work .rv summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 550;
+  padding: 4px 0;
+}
+.df-work .rv dl > div {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 4px;
+  margin: 3px 0;
+}
+.df-work .rv dt {
+  margin: 0;
+}
+.df-work .rv pre {
+  padding: 6px;
+  font-size: 12px;
+}
+@media (max-width: 840px) {
+  .df-work .df-head {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding-block: 3px;
+  }
+  .df-head > .df-tools {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .df-head .df-tools > button {
+    min-width: 29px;
+    padding: 0 5px;
+  }
+  .df-work .df-inspector:has(> div:nth-child(2):empty) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .df-work .df-head .df-tools > button,
+  .df-work .rv button[data-hint] {
+    min-height: 36px;
+  }
+}
 
-.df-work .rv header h2{margin:0 6px 0 0}
-.df-work .rv header .rv-pages{margin:0 auto 0 0}
-.df-work .rv .rv-pages button{padding:2px;min-height:26px;min-width:26px}
-.df-work .rv .rv-pages+div{margin-left:auto}
-.df-work .rv header>button:first-of-type:last-child{margin-left:auto}
-.df-work .rv table th:first-child{width:174px}
-.df-work .rv table th:nth-child(2){width:15%}
-.df-work .rv table th:nth-child(3){width:13%}
-.df-work .rv table th:nth-child(4){width:23%}
-.df-work .rv table td{vertical-align:middle;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;height:32px;padding-block:3px}
-.df-work .rv .rv-time{display:inline-flex;vertical-align:middle;color:var(--muted);margin-right:5px}
-.df-work .rv table td button{display:block}
-.df-work .rv .rv-detail>details{margin:6px 0}
-.df-work .rv .rv-detail .rv-save{float:right}
-.df-work .rv .rv-detail h4{padding-top:6px}
-.df-work .rv .rv-detail pre{clear:both}
-@media(max-width:1150px){.df-work .rv table :is(th,td):last-child{display:none}.df-work .rv table th:nth-child(2){width:22%}.df-work .rv table th:nth-child(3){width:17%}}
+.df-work .rv header h2 {
+  margin: 0 6px 0 0;
+}
+.df-work .rv header .rv-pages {
+  margin: 0 auto 0 0;
+}
+.df-work .rv .rv-pages button {
+  padding: 2px;
+  min-height: 26px;
+  min-width: 26px;
+}
+.df-work .rv .rv-pages + div {
+  margin-left: auto;
+}
+.df-work .rv header > button:first-of-type:last-child {
+  margin-left: auto;
+}
+.df-work .rv table th:first-child {
+  width: 174px;
+}
+.df-work .rv table th:nth-child(2) {
+  width: 15%;
+}
+.df-work .rv table th:nth-child(3) {
+  width: 13%;
+}
+.df-work .rv table th:nth-child(4) {
+  width: 23%;
+}
+.df-work .rv table td {
+  vertical-align: middle;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  height: 32px;
+  padding-block: 3px;
+}
+.df-work .rv .rv-time {
+  display: inline-flex;
+  vertical-align: middle;
+  color: var(--muted);
+  margin-right: 5px;
+}
+.df-work .rv table td button {
+  display: block;
+}
+.df-work .rv .rv-detail > details {
+  margin: 6px 0;
+}
+.df-work .rv .rv-detail .rv-save {
+  float: right;
+}
+.df-work .rv .rv-detail h4 {
+  padding-top: 6px;
+}
+.df-work .rv .rv-detail pre {
+  clear: both;
+}
+@media (max-width: 1150px) {
+  .df-work .rv table :is(th, td):last-child {
+    display: none;
+  }
+  .df-work .rv table th:nth-child(2) {
+    width: 22%;
+  }
+  .df-work .rv table th:nth-child(3) {
+    width: 17%;
+  }
+}

@@ -1,4 +1,4 @@
-import {hint} from '../components/Hints'
+import { hint } from '../components/hint'
 import { FileInput as AcquireIcon } from 'lucide-react'
 import { Tablet, Laptop, HardDrive as DiskIcon, Usb as UsbIcon, Camera as CameraIcon, Film as MediaIcon, Box as UnknownIcon, CardSim as CardIcon } from 'lucide-react'
 import { BrandArt, brandOf } from '../features/forensic/brandArt'

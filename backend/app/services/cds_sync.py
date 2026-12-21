@@ -71,7 +71,7 @@ class _Cds:
                 time.sleep(3)
                 return self.req(method, path, body, headers, False)
             raise CdsError(e.code, e.read()[:500].decode("utf-8", "replace")) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError):
             if retry:
                 for wait_s in (3, 6, 12):
                     time.sleep(wait_s)
@@ -436,7 +436,6 @@ def sync_send(row: dict) -> None:
                     flush(True)
 
             r = _send(cds, ingest, tar_p, tar_p.name, on_progress=_up_prog) or {}
-            tar_sha = r.get("sha256") or "" 
         finally:
             tar_p.unlink(missing_ok=True)
         cds.req("POST", f"{F}/ingests/{ingest}")

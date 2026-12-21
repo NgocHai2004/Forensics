@@ -15,7 +15,7 @@ from data_pipeline.etl import indexer
 from ..core.config import DATA, MIN_FREE, PACKAGES, UPLOADS, clean_name
 from ..core.db import get_conn
 from ..services import acquisition, android as android_svc, common as dev_common, device_info, ios as ios_svc, screen_agent, telegram_qr, usb as usb_svc
-from .deps import audit, to_trash, track_phone
+from .deps import audit, track_phone
 from .files import _STORE_CASE  # ảnh/video/tài liệu… đếm đúng như mục Phân loại tệp bên trong
 
 router = APIRouter()

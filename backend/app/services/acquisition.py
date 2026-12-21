@@ -1,4 +1,5 @@
 """Background orchestration for device imaging, extraction, scanning, and AI pass."""
+
 import threading
 from pathlib import Path
 
@@ -66,6 +67,7 @@ def _event(action: str, case: str, device: str, detail: str = "") -> None:
 def select_source(serial):
     """Resolve one explicit device before claiming a job."""
     import subprocess
+
     if not serial:
         raise HTTPException(400, "Chọn thiết bị có số sê-ri trước khi thu thập")
     adb = android_svc.adb_devices()
@@ -79,8 +81,9 @@ def select_source(serial):
         return "disk", item
     if item.get("ios") or (not item and ios_svc.is_ios(serial)):
         try:
-            result = subprocess.run(["idevicepair", "-u", ios_svc.udid_for(serial), "validate"],
-                                    capture_output=True, timeout=12)
+            result = subprocess.run(
+                ["idevicepair", "-u", ios_svc.udid_for(serial), "validate"], capture_output=True, timeout=12
+            )
         except (OSError, subprocess.SubprocessError) as exc:
             raise HTTPException(503, "Không kiểm tra được kết nối iOS") from exc
         if result.returncode:
@@ -95,8 +98,18 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str)
     """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar + manifest SHA256."""
     st = dev_common.dev_state(case, device)
     st.update(
-        running=True, serial=serial, stage="imaging", phase="count", files=0, total_files=0,
-        bytes=0, total_bytes=0, pct=0, done=False, error=None, log="Đang đếm dữ liệu trên máy…",
+        running=True,
+        serial=serial,
+        stage="imaging",
+        phase="count",
+        files=0,
+        total_files=0,
+        bytes=0,
+        total_bytes=0,
+        pct=0,
+        done=False,
+        error=None,
+        log="Đang đếm dữ liệu trên máy…",
     )
     sess_id = None
     try:
@@ -140,7 +153,11 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str)
                     (s, indexer.now(), sess_id),
                 )
         st.update(
-            stage="imaged", phase=None, running=True, done=False, pct=100,
+            stage="imaged",
+            phase=None,
+            running=True,
+            done=False,
+            pct=100,
             log="Đã kéo xong dữ liệu — sẵn sàng xem & đóng gói",
         )
     except Exception as e:  # noqa: BLE001
@@ -152,7 +169,9 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str)
             phase=None,
             stage="partial" if has_data else "new",
             error=msg,
-            log=f"Thu dở ({msg[:120]}) — đang lập chỉ mục dữ liệu đã kéo…" if has_data else f"Lỗi: {msg[:200]}",
+            log=f"Thu dở ({msg[:120]}) — đang lập chỉ mục dữ liệu đã kéo…"
+            if has_data
+            else f"Lỗi: {msg[:200]}",
         )
         if not has_data:  # có dữ liệu thì trích xuất phần đã kéo sẽ báo "thu dở"
             _event("acq.error", case, device, msg[:200])
@@ -168,13 +187,25 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
     """TRÍCH XUẤT: lập chỉ mục dữ liệu đã kéo về -> thành bằng chứng xem được."""
     st = dev_common.dev_state(case, device)
     partial_err = st.get("error") if partial_acq else None
-    st.update(running=True, stage="extracting", phase="index", files=0, pct=0, done=False,
-              error=partial_err,
-              log="Đang lập chỉ mục dữ liệu thu dở…" if partial_acq else "Đang trích xuất & lập chỉ mục…")
+    st.update(
+        running=True,
+        stage="extracting",
+        phase="index",
+        files=0,
+        pct=0,
+        done=False,
+        error=partial_err,
+        log="Đang lập chỉ mục dữ liệu thu dở…" if partial_acq else "Đang trích xuất & lập chỉ mục…",
+    )
     try:
+
         def progress(done, total):
-            st.update(files=done, total_files=total, pct=round(100 * done / total) if total else 0,
-                      log=f"Đang trích xuất {done:,}/{total:,} tệp…")
+            st.update(
+                files=done,
+                total_files=total,
+                pct=round(100 * done / total) if total else 0,
+                log=f"Đang trích xuất {done:,}/{total:,} tệp…",
+            )
 
         if (dest / "_ios_backup").is_dir():
             st.update(log="Đang dựng lại tên tệp iPhone từ dữ liệu backup…")
@@ -208,19 +239,37 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
                     (str(dest),),
                 )
             st.update(
-                stage="partial", phase=None, running=False, done=False, error=partial_err,
+                stage="partial",
+                phase=None,
+                running=False,
+                done=False,
+                error=partial_err,
                 log="Thu dở — đã lập chỉ mục dữ liệu hiện có, có thể xem ngay và tiếp tục thu thập",
             )
             _event("acq.partial", case, device, (partial_err or "")[:200])
         else:
-            st.update(stage="done", phase=None, running=False, done=True, pct=100, log="Đã trích xuất xong; AI phân tích chạy nền")
+            st.update(
+                stage="done",
+                phase=None,
+                running=False,
+                done=True,
+                pct=100,
+                log="Đã trích xuất xong; AI phân tích chạy nền",
+            )
             _event("acq.done", case, device)
             ai_wake.set()
         from . import cds_sync  # thu xong hoặc thu dở -> tự đồng bộ sang CDS ngay khi CDS online
+
         cds_sync.reconcile_now.set()
         cds_sync.sync_wake.set()
     except Exception as e:  # noqa: BLE001
-        st.update(running=False, phase=None, stage="error", error=str(e)[:300], log=f"Lỗi trích xuất: {str(e)[:200]}")
+        st.update(
+            running=False,
+            phase=None,
+            stage="error",
+            error=str(e)[:300],
+            log=f"Lỗi trích xuất: {str(e)[:200]}",
+        )
         _event("acq.error", case, device, str(e)[:200])
 
 
@@ -246,8 +295,11 @@ def ai_loop() -> None:
                 st = dev_common.dev_state(case, device)
 
                 def progress(done, total, st=st):
-                    st.update(phase="ai", pct=round(100 * done / total) if total else 100,
-                              log=f"AI đang phân tích {done:,}/{total:,} tệp (ảnh, ghi âm, video, tài liệu scan)…")
+                    st.update(
+                        phase="ai",
+                        pct=round(100 * done / total) if total else 100,
+                        log=f"AI đang phân tích {done:,}/{total:,} tệp (ảnh, ghi âm, video, tài liệu scan)…",
+                    )
 
                 st.update(phase="ai", pct=0, log="AI bắt đầu phân tích…")
                 if not indexer.ai_pass(str(DATA), case, device, progress):
@@ -266,6 +318,7 @@ def package_worker(case: str, device: str, dest: Path, chained=False) -> bool:
     prev_stage = st.get("stage") or "done"
     st.update(running=True, phase="package", pct=0, error=None, log="Đang đóng gói image (.tar + SHA-256)…")
     try:
+
         def pkg_progress(done, total):
             pct = min(100, round(100 * done / total)) if total else 0
             if pct != st.get("pct"):
@@ -278,7 +331,11 @@ def package_worker(case: str, device: str, dest: Path, chained=False) -> bool:
         with get_conn() as c:
             pkg = c.execute("SELECT sha256, name FROM packages WHERE id=%s", (row_id,)).fetchone()
         st.update(
-            stage=prev_stage, phase=None, running=chained, done=(prev_stage == "done"), pct=100,
+            stage=prev_stage,
+            phase=None,
+            running=chained,
+            done=(prev_stage == "done"),
+            pct=100,
             image_id=row_id,
             image_sha256=(pkg["sha256"] if pkg else None),
             image_name=(pkg["name"] if pkg else arc.name),
@@ -287,7 +344,10 @@ def package_worker(case: str, device: str, dest: Path, chained=False) -> bool:
         return True
     except Exception as e:  # noqa: BLE001
         st.update(
-            stage="error" if chained else prev_stage, phase=None, running=False, done=False,
+            stage="error" if chained else prev_stage,
+            phase=None,
+            running=False,
+            done=False,
             error=dev_common.short_err(str(e)),
             log=f"Lỗi đóng gói: {dev_common.short_err(str(e))}",
         )

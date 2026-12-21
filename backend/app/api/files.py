@@ -768,7 +768,7 @@ def _list_locations(col: str, device: str | None) -> dict:
             sql_maps += " AND device = %s"
             m_params.append(device)
         for r in c.execute(sql_maps, m_params):
-            fid, dev, fname, fpath, txt = r["id"], r["device"], r["name"], r["path"], r["text_content"]
+            fid, dev, fpath, txt = r["id"], r["device"], r["path"], r["text_content"]
             d_lbl = dev or "Chưa phân thiết bị"
             for ts, place in _maps_search_entries(txt):
                 m_ll = re.search(r"\((-?\d{1,2}\.\d{4,})\s*,\s*(-?\d{1,3}\.\d{4,})\)", place)

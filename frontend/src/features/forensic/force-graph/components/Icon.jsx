@@ -42,18 +42,6 @@ const PATHS = {
       <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
     </>
   ),
-  panelLeft: (
-    <>
-      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-      <path d="M9 4.5v15" />
-    </>
-  ),
-  panelRight: (
-    <>
-      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-      <path d="M15 4.5v15" />
-    </>
-  ),
   user: (
     <>
       <circle cx="12" cy="8.5" r="3.5" />

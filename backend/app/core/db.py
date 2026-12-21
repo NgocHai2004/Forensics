@@ -1,5 +1,4 @@
 """PostgreSQL + pgvector connection pool and unified schema."""
-import os
 import threading
 from contextlib import contextmanager
 

@@ -4,7 +4,7 @@ import Graph2D from './graph/Graph2D.jsx';
 import DetailPanel, { Avatar, RelationPanel } from './components/DetailPanel.jsx';
 import LineSample from './components/LineSample.jsx';
 import {
-  assignHierarchy, buildAdjacency, CLUSTER_TYPES, detectCrossLinks, endId, findCoAppearClusters, generateDemo, KINDS,
+  assignHierarchy, buildAdjacency, CLUSTER_TYPES, detectCrossLinks, endId, findCoAppearClusters, KINDS,
   neighborhood, normalizeGraph,
 } from './graph/data.js';
 import Icon, { typeIcon } from './components/Icon.jsx';

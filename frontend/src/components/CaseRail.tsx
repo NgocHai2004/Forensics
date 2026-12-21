@@ -1,4 +1,5 @@
-import { Hints,hint } from './Hints'
+import { Hints } from './Hints'
+import { hint } from './hint'
 import './compact.css'
 import { ScanSearch } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'

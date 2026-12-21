@@ -50,12 +50,13 @@ def test_export_locations_comma_decimal(tmp_path: Path):
     aqf = tmp_path / "_aqf"
     aqf.mkdir()
     (aqf / "location.txt").write_text(
-        "Location[network 20,984011,105,741490
+        """Location[network 20,984011,105,741490
 Location[gps 10,500000,106,650000
 Location[network 20,984011,105,741490
-",
+""",
         encoding="utf-8",
     )
+    records.export_records(tmp_path)
     txt = (tmp_path / "_records" / "vi_tri.txt").read_text(encoding="utf-8")
     assert "Gần nhất | 20.984011, 105.741490 | Android (network)" in txt
     assert "Gần nhất | 10.500000, 106.650000 |" in txt

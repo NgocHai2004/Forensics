@@ -97,12 +97,6 @@ def build_graph(case: str, devs: list[dict], rows: list[tuple]) -> dict:
 @router.get("/api/graph")
 def graph(case: str):
     with get_conn() as c:
-        sig_row = c.execute("SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS mx FROM files WHERE collection=%s", (case,)).fetchone()
-        sig = (int(sig_row["n"]), int(sig_row["mx"]))
-        ck = (case, "en" if en else "vi")
-        cached = _forensic_cache.get(ck)
-        if cached and cached[0] == sig:
-            return cached[1]
         devs = indexer.devices(c, case)["items"]
         if not devs and not any(item["name"] == case for item in indexer.cases(c)):
             raise HTTPException(404, "không có vụ án")
@@ -221,7 +215,6 @@ _forensic_cache: dict[tuple[str, str], tuple[tuple[int, int], dict]] = {}
 @router.get("/api/graph/forensic")
 def forensic_graph(case: str, lang: str = "vi", device: str | None = None):
     en = lang.lower().startswith("en")
-    from .files import list_locations
 
     with get_conn() as c:
         is_all = (case == "__all__")

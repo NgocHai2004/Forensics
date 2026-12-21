@@ -8,8 +8,6 @@ import { Ctx, type ForensicCtx, type Selection } from '../features/forensic/cont
 import { DetailPanel } from '../features/forensic/DetailPanel'
 import { ForensicLoader } from '../components/ForensicLoader'
 import { LocalOverview } from '../components/LocalOverview'
-import { OverviewTab } from '../features/forensic/tabs/OverviewTab'
-import { ProjectOverview } from '../features/forensic/tabs/ProjectOverview'
 import { SearchTab } from '../features/forensic/tabs/SearchTab'
 import { FacesTab } from '../features/forensic/tabs/FacesTab'
 import { EntitiesTab } from '../features/forensic/tabs/EntitiesTab'

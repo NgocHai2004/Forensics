@@ -1,4 +1,5 @@
 """Đóng gói chứng cứ thành forensic archive + manifest SHA256 + verify (PostgreSQL)."""
+
 import hashlib
 import json
 import tarfile
@@ -99,8 +100,15 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
         arc_size = arc.stat().st_size
         man.write_text(
             json.dumps(
-                {"case_name": case_name, "archive": arc.name, "size": arc_size, "sha256": arc_sha, "files": manifest_files},
-                ensure_ascii=False, indent=1,
+                {
+                    "case_name": case_name,
+                    "archive": arc.name,
+                    "size": arc_size,
+                    "sha256": arc_sha,
+                    "files": manifest_files,
+                },
+                ensure_ascii=False,
+                indent=1,
             ),
             encoding="utf-8",
         )
@@ -113,8 +121,14 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
         verifying()
     ok, errors = verify_package(arc, man, arc_sha, arc_size)
     reason = ", ".join(errors[:10]) if errors else None
-    _set(row_id, status="verified" if ok else "corrupt", size=arc_size,
-         sha256=arc_sha, error=reason, log=reason or f"Đã xác minh {arc.name}")
+    _set(
+        row_id,
+        status="verified" if ok else "corrupt",
+        size=arc_size,
+        sha256=arc_sha,
+        error=reason,
+        log=reason or f"Đã xác minh {arc.name}",
+    )
     if not ok:
         raise ValueError(f"Gói không toàn vẹn: {reason}")
     return row_id, arc, man
