@@ -63,7 +63,35 @@ def _event(action: str, case: str, device: str, detail: str = "") -> None:
         print(f"audit {action} lỗi: {e}")
 
 
-def acquire_worker(serial: str, case: str, device: str, dest: Path) -> None:
+def select_source(serial):
+    """Resolve one explicit device before claiming a job."""
+    import subprocess
+    if not serial:
+        raise HTTPException(400, "Chọn thiết bị có số sê-ri trước khi thu thập")
+    adb = android_svc.adb_devices()
+    devices = [d for d in usb_svc.list_usb_devices(adb)["items"] if d["serial"] == serial]
+    if len(devices) > 1:
+        raise HTTPException(409, "Trùng số sê-ri, kiểm tra lại kết nối")
+    item = devices[0] if devices else {}
+    if item.get("type") == "hdd":
+        if not item.get("block") or not item.get("size"):
+            raise HTTPException(400, "Khe chưa có thẻ nhớ")
+        return "disk", item
+    if item.get("ios") or (not item and ios_svc.is_ios(serial)):
+        try:
+            result = subprocess.run(["idevicepair", "-u", ios_svc.udid_for(serial), "validate"],
+                                    capture_output=True, timeout=12)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise HTTPException(503, "Không kiểm tra được kết nối iOS") from exc
+        if result.returncode:
+            raise HTTPException(400, "Mở khóa iPhone/iPad và xác nhận tin cậy máy tính")
+        return "ios", None
+    if reason := android_svc.adb_ready(serial):
+        raise HTTPException(400, reason)
+    return "adb", None
+
+
+def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str) -> None:
     """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar + manifest SHA256."""
     st = dev_common.dev_state(case, device)
     st.update(
@@ -94,9 +122,12 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path) -> None:
 
         threading.Thread(target=_live_index, daemon=True, name=f"live-idx-{device}").start()
         try:
-            if disk := usb_svc.disk_of(serial, android_svc.adb_devices()):
+            current, disk = select_source(serial)
+            if current != method:
+                raise RuntimeError("Kết nối thiết bị đã thay đổi")
+            if disk:
                 _n, s = usb_svc.collect_disk(disk, dest, st)
-            elif ios_svc.is_ios(serial):
+            elif method == "ios":
                 _n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
             else:
                 _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st)
@@ -109,7 +140,7 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path) -> None:
                     (s, indexer.now(), sess_id),
                 )
         st.update(
-            stage="imaged", phase=None, running=False, done=True, pct=100,
+            stage="imaged", phase=None, running=True, done=False, pct=100,
             log="Đã kéo xong dữ liệu — sẵn sàng xem & đóng gói",
         )
     except Exception as e:  # noqa: BLE001
@@ -117,7 +148,7 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path) -> None:
         # chỉ có _ios_info.txt (thông tin máy) thì chưa thu được dữ liệu gì -> không coi là "thu dở"
         has_data = dest.is_dir() and any(f.is_file() and f.name != "_ios_info.txt" for f in dest.rglob("*"))
         st.update(
-            running=False,
+            running=has_data,
             phase=None,
             stage="partial" if has_data else "new",
             error=msg,
@@ -193,11 +224,12 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
         _event("acq.error", case, device, str(e)[:200])
 
 
-def acquire_then_extract(serial: str, case: str, device: str, dest: Path) -> None:
-    acquire_worker(serial, case, device, dest)
+def acquire_then_extract(serial: str, case: str, device: str, dest: Path, method: str) -> None:
+    acquire_worker(serial, case, device, dest, method)
     cur_stage = dev_common.dev_state(case, device)["stage"]
     if cur_stage in ("imaged", "partial"):
-        package_worker(case, device, dest)
+        if not package_worker(case, device, dest, chained=True):
+            return
         extract_worker(case, device, dest, partial_acq=(cur_stage == "partial"))
 
 
@@ -228,7 +260,7 @@ def ai_loop() -> None:
             print(f"AI nền lỗi: {type(e).__name__}: {e}")
 
 
-def package_worker(case: str, device: str, dest: Path) -> None:
+def package_worker(case: str, device: str, dest: Path, chained=False) -> bool:
     """ĐÓNG GÓI RIÊNG: nén dữ liệu đã thu thành .tar + manifest SHA-256."""
     st = dev_common.dev_state(case, device)
     prev_stage = st.get("stage") or "done"
@@ -239,19 +271,24 @@ def package_worker(case: str, device: str, dest: Path) -> None:
             if pct != st.get("pct"):
                 st.update(pct=pct, log=f"Đang đóng gói: {done / 2**30:.1f} / {total / 2**30:.1f} GB · {pct}%")
 
-        row_id, arc, _man = packaging.create_package(case, dest, PACKAGES, pkg_progress)
+        def verifying():
+            st.update(phase="verify", pct=0, log="Đang xác minh SHA-256 toàn gói và từng tệp…")
+
+        row_id, arc, _man = packaging.create_package(case, dest, PACKAGES, pkg_progress, verifying)
         with get_conn() as c:
             pkg = c.execute("SELECT sha256, name FROM packages WHERE id=%s", (row_id,)).fetchone()
         st.update(
-            stage=prev_stage, phase=None, running=False, done=(prev_stage == "done"), pct=100,
+            stage=prev_stage, phase=None, running=chained, done=(prev_stage == "done"), pct=100,
             image_id=row_id,
             image_sha256=(pkg["sha256"] if pkg else None),
             image_name=(pkg["name"] if pkg else arc.name),
             log=f"Đã đóng gói: {arc.name} ({arc.stat().st_size:,} bytes)",
         )
+        return True
     except Exception as e:  # noqa: BLE001
         st.update(
-            stage=prev_stage, phase=None, running=False,
+            stage="error" if chained else prev_stage, phase=None, running=False, done=False,
             error=dev_common.short_err(str(e)),
             log=f"Lỗi đóng gói: {dev_common.short_err(str(e))}",
         )
+        return False

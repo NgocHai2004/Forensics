@@ -926,7 +926,9 @@ export default function Devices() {
         if (!c.usb) return
         const ready = !!(c.usb.ios || c.usb.adb === 'device' || (c.usb.type === 'hdd' && c.usb.size))
         if (!ready || !c.serial) {
-          setErr(c.usb.type === 'hdd'
+          setErr(!c.serial ? L('Không xác định được số sê-ri', 'Missing serial number')
+            : c.usb.adb === 'offline' ? L('Thiết bị đang ngoại tuyến', 'Device offline')
+            : c.usb.type === 'hdd'
             ? L('Chưa có thẻ nhớ trong khe', 'No memory card inserted')
             : L('Chưa cấp quyền USB', 'USB not authorized'))
           return
@@ -1670,7 +1672,7 @@ export default function Devices() {
             // đóng gói lỗi (stage quay về 'new' kèm lỗi) cũng viền đỏ như trích xuất lỗi
             // lần chạy gần nhất lỗi (vd không kết nối được thiết bị) thì viền đỏ, kể cả máy đã trích xuất xong từ trước
             const border = st?.error ? STAGE_CONFIG.error.borderCls : isBusy ? 'border-l-amber-400' : cfg.borderCls
-            const statusText = (st?.phase === 'ai' && stage === 'done' ? L(`Đã trích xuất · AI phân tích nền ${st.pct}%`, `Extracted · AI background ${st.pct}%`) : (isVi ? cfg.label : cfg.enLabel)) +
+            const statusText = (st?.phase === 'verify' ? L('Đang xác minh SHA-256', 'Verifying SHA-256') : st?.phase === 'ai' && stage === 'done' ? L(`Đã trích xuất · AI phân tích nền ${st.pct}%`, `Extracted · AI background ${st.pct}%`) : (isVi ? cfg.label : cfg.enLabel)) +
               (stage === 'partial' && c.dev?.raw_count ? ` · ${c.dev.count.toLocaleString('vi')}/${c.dev.raw_count.toLocaleString('vi')} tệp` : '')
             const inf: DeviceInfo = c.dev?.info ?? {}
             const used = inf.storage_total ? inf.storage_total - (inf.storage_free ?? 0) : 0

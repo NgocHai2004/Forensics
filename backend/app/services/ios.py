@@ -34,7 +34,7 @@ def udid_for(serial: str) -> str:
         return serial
     tgt = serial.upper().replace("-", "")
     for s in out.split():
-        if tgt and tgt in s.upper().replace("-", ""):
+        if tgt and tgt == s.upper().replace("-", ""):
             return s.strip()
     return serial
 
@@ -46,7 +46,7 @@ def is_ios(serial: str) -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     tgt = serial.upper().replace("-", "")
-    return any(tgt in s.upper().replace("-", "") for s in out.split())
+    return any(tgt == s.upper().replace("-", "") for s in out.split())
 
 
 def product_type(serial: str) -> str:

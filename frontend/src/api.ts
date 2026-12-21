@@ -142,7 +142,7 @@ export interface DeviceAcqState {
   device: string
   serial: string | null
   stage: 'new' | 'imaging' | 'imaged' | 'partial' | 'extracting' | 'done' | 'error'
-  phase: 'count' | 'pull' | 'package' | 'index' | 'ai' | null
+  phase: 'count' | 'pull' | 'package' | 'verify' | 'index' | 'ai' | null
   files: number
   total_files: number
   bytes: number

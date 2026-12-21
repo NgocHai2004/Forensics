@@ -486,10 +486,8 @@ def device_image(req: DeviceActionReq):
     if case == "__all__":
         raise HTTPException(400, "Vui lòng vào một vụ án cụ thể trước khi thu thập")
     _not_extracted(case, device)
-    serial = _resolve_serial(req.serial)
-    disk = usb_svc.disk_of(serial, android_svc.adb_devices())
-    if disk and not disk["size"]:
-        raise HTTPException(400, "Khe chưa có thẻ nhớ")
+    serial = req.serial
+    method, disk = acquisition.select_source(serial)
     need = MIN_FREE + (2 * usb_svc.disk_used(f"/dev/{disk['block']}", disk["size"]) if disk else 0)
     if shutil.disk_usage(DATA).free < need:
         raise HTTPException(507, f"ổ dữ liệu không đủ chỗ (cần {need / 2**30:.0f} GB trống)")
@@ -498,9 +496,9 @@ def device_image(req: DeviceActionReq):
     for k in [k for k in _raw_cache if k[0] == str(dest)]:
         _raw_cache.pop(k, None)
     dev_common.claim(case, device, serial)
-    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest), daemon=True).start()
+    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest, method), daemon=True).start()
     with get_conn() as c:
-        audit(c, "device.image", f"{case}/{device}")
+        audit(c, "device.image", f"{case}/{device}", method)
     return {"status": "started", "serial": serial}
 
 
@@ -550,15 +548,16 @@ def pull_phone(req: PullReq):
         raise HTTPException(409, "đang kéo dữ liệu, chờ xong")
     case, device = clean_name(req.case), clean_name(req.device)
     _not_extracted(case, device)
-    serial = _resolve_serial(req.serial)
-    _ensure_device(case, device, serial)
+    serial = req.serial
+    method, disk = acquisition.select_source(serial)
+    _ensure_device(case, device, serial, "hdd" if disk else "phone")
     if shutil.disk_usage(DATA).free < MIN_FREE:
         raise HTTPException(507, "ổ dữ liệu sắp đầy (< 5 GB trống)")
     dest = UPLOADS / case / device
     dev_common.claim(case, device, serial)
-    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest), daemon=True).start()
+    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest, method), daemon=True).start()
     with get_conn() as c:
-        audit(c, "pull.start", f"{case}/{device}")
+        audit(c, "pull.start", f"{case}/{device}", method)
     return {"status": "started", "serial": serial}
 
 

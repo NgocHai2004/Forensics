@@ -3,6 +3,7 @@ import hashlib
 import json
 import tarfile
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -58,12 +59,12 @@ class _HashReader:
         return b
 
 
-def create_package(case_name, source_root, dest_dir, progress=None):
+def create_package(case_name, source_root, dest_dir, progress=None, verifying=None):
     """Đóng gói thư mục nguồn -> dest/<case>-<ts>.tar + .manifest.json. Trả (row_id, archive, manifest)."""
     source_root = Path(source_root)
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    ts = time.strftime("%Y%m%d-%H%M%S")
+    ts = time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:12]
     safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in case_name)
     arc = dest_dir / f"{safe}-{ts}.tar"
     man = dest_dir / f"{safe}-{ts}.manifest.json"
@@ -103,18 +104,19 @@ def create_package(case_name, source_root, dest_dir, progress=None):
             ),
             encoding="utf-8",
         )
-        _set(
-            row_id,
-            status="done",
-            size=arc_size,
-            sha256=arc_sha,
-            log=f"Xong: {arc.name} ({arc_size:,} bytes)",
-        )
     except Exception as e:
         _set(row_id, status="error", error=str(e), log=f"Lỗi: {e}")
         arc.unlink(missing_ok=True)
         man.unlink(missing_ok=True)
         raise
+    if verifying:
+        verifying()
+    ok, errors = verify_package(arc, man, arc_sha, arc_size)
+    reason = ", ".join(errors[:10]) if errors else None
+    _set(row_id, status="verified" if ok else "corrupt", size=arc_size,
+         sha256=arc_sha, error=reason, log=reason or f"Đã xác minh {arc.name}")
+    if not ok:
+        raise ValueError(f"Gói không toàn vẹn: {reason}")
     return row_id, arc, man
 
 
