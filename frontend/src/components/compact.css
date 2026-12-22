@@ -64,6 +64,38 @@
   gap: 2px;
   border-radius: 6px;
 }
+.df-work .df-head .df-tools .df-popup {
+  background: #ffffff;
+  color: #17263e;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 12px 30px #071b3470;
+}
+.df-work .df-head .df-tools .df-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #17263e;
+  opacity: 1;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.df-work .df-head .df-tools .df-popup button:hover,
+.df-work .df-head .df-tools .df-popup button:focus-visible {
+  background: #e0f2fe;
+  color: #075985;
+}
+.df-work .df-head .df-tools .df-popup button[aria-current='page'] {
+  background: #dbeafe;
+  color: #075985;
+}
 .df-work .df-status {
   height: 21px;
   font-size: 11px;
