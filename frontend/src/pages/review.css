@@ -24,6 +24,16 @@
   --on: #154269;
   color-scheme: dark;
 }
+.rv .rv-tree {flex:0 0 190px;width:190px;min-width:160px;max-width:230px;resize:horizontal;background:var(--paper);border-right:1px solid var(--border);padding:10px;overflow:auto}
+.rv .rv-tree h3 {font-size:13px;margin:6px 6px 14px;overflow-wrap:anywhere}
+.rv .rv-tree details {margin:8px 0}
+.rv .rv-tree summary {display:flex;gap:7px;align-items:center;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
+.rv .rv-tree button {display:flex;width:100%;justify-content:space-between;gap:8px;padding:7px 8px;border:0;text-align:left;background:transparent;cursor:pointer}
+.rv .rv-tree button:hover {background:var(--on)}
+.rv .rv-tree b {color:var(--muted)}
+.rv .rv-message {padding:12px;background:var(--on);border-radius:10px;overflow-wrap:anywhere}
+.rv .rv-message p {margin:6px 0}
+@media (max-width:1050px) {.rv .rv-tree {width:175px;min-width:145px}}
 .rv > * {
   overflow: auto;
   min-width: 0;

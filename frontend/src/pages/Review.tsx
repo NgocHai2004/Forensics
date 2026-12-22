@@ -159,7 +159,17 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
         className="rv-star"
         {...hint(star ? 'Bỏ chọn báo cáo' : 'Chọn tệp cho báo cáo')}
         aria-pressed={star}
-        onClick={() => setStar(!star)}
+        onClick={async () => {
+          const next = !star
+          setStar(next)
+          try {
+            await call(base.replace('ACTION', 'marks/' + row.id), 'PUT', { note, tag, starred: next, sha256: row.sha256 })
+            reload()
+          } catch (error) {
+            setStar(!next)
+            setMsg(String(error))
+          }
+        }}
       >
         <Star size={17} fill={star ? 'currentColor' : 'none'} />
       </button>{' '}
@@ -185,7 +195,7 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
           thái xóa
         </p>
       )}
-      {row.body && <pre>{row.body}</pre>}
+      {row.body && <div className="rv-message"><strong>{String(row.body).split(' | ')[1] || 'Sự kiện'}</strong><p>{String(row.body).split(' | ').slice(3).join(' | ') || row.body}</p><small>{row.dt || row.taken_at || row.mtime} · {row.path}</small></div>}
       {lines.length > 1 &&
         !/^\d{4}-/.test(lines[0][0]) &&
         ['calls', 'contacts', 'chat', 'accounts', 'gps'].includes(row.category) && (
@@ -203,7 +213,7 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
             ))}
           </details>
         )}
-      <details>
+      <details open>
         <summary>Thông tin nguồn</summary>
         <dl>
           {Object.entries({
@@ -241,7 +251,7 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
         <Save size={17} />
       </button>{' '}
       {msg}
-      {row.content && (
+      {row.content && !row.body && (
         <>
           <h4>Trích đoạn</h4>
           <pre>{row.content}</pre>
@@ -398,6 +408,7 @@ export default function Review() {
       .catch((e) => setErr(String(e)))
   }, [base])
   const [expanded, setExpanded] = useState(true)
+  const [treeOpen, setTreeOpen] = useState(true)
   const [items, setItems] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
     [idx, setIdx] = useState(0),
@@ -468,10 +479,6 @@ export default function Review() {
     setMode(m)
     setCategory(c)
     setApp('')
-    setQ('')
-    setDevice('')
-    setStart('')
-    setEnd('')
   }
   const { groups, devices, sources, events, tasks, sync } = summary
   const sum = (key: string, c = '') =>
@@ -541,8 +548,18 @@ export default function Review() {
             <Network size={17} />
           </Link>
         </nav>
+        {treeOpen && devices.length > 0 && <aside className="rv-tree" aria-label="Cây chứng cứ">
+          <h3>Hồ sơ · {name}</h3>
+          <button onClick={() => { reset(); setDevice('') }}>Mọi thiết bị <b>{sum('total')}</b></button>
+          {devices.map(d => <details key={d.name} open={device === d.name}>
+            <summary><Smartphone size={15} /> {d.name}</summary>
+            <button onClick={() => { reset(); setDevice(d.name); setCategory(''); setMode('all') }}>Tất cả <b>{groups.filter(g => g.device === d.name).reduce((n,g) => n + Number(g.total),0)}</b></button>
+            {Object.entries(types).map(([key,label]) => <button key={key} onClick={() => { reset(); setDevice(d.name); setCategory(key); setMode('all') }}>{label}<b>{groups.filter(g => g.device === d.name && g.category === key).reduce((n,g) => n + Number(g.total),0)}</b></button>)}
+          </details>)}
+        </aside>}
         <section>
           <header>
+            <button {...hint(treeOpen ? 'Ẩn cây chứng cứ' : 'Hiện cây chứng cứ')} onClick={() => setTreeOpen(!treeOpen)}><Files size={17}/></button>
             <h2>{mode === 'all' && category ? types[category] : modes[mode]}</h2>
             {!panel && (
               <div className="rv-pages">
