@@ -4,11 +4,11 @@
   z-index: 2147483647;
   max-width: min(300px, 92vw);
   padding: 5px 9px;
-  border: 1px solid #ffffff26;
+  border: 1px solid #cbd5e1;
   border-radius: 5px;
   box-shadow: 0 3px 12px #0f172a33;
-  background: #0f2138;
-  color: #fff;
+  background: #fff;
+  color: #17263e;
   font:
     500 12px/1.4 system-ui,
     sans-serif;

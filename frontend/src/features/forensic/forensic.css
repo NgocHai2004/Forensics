@@ -1263,7 +1263,7 @@
 .veronica-os .fx-info { display: inline-flex; vertical-align: middle; }
 .veronica-os .fx-info-btn { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text3, #9a9ab6); cursor: help; transition: color 0.12s, background 0.12s; }
 .veronica-os .fx-info-btn:hover, .veronica-os .fx-info-btn.is-open, .veronica-os .fx-info-btn:focus-visible { color: var(--accent-ink, #ffb088); background: var(--accent-wash, rgba(255, 101, 45, 0.07)); }
-.veronica-os .fx-info-pop { position: fixed; z-index: 70; display: flex; flex-direction: column; gap: 6px; width: max-content; max-width: min(380px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border, #36364c); background: var(--bg2, #181822); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4); font-size: 12.5px; font-weight: 400; line-height: 1.55; letter-spacing: 0; text-transform: none; color: var(--text2, #c0c0da); white-space: normal; text-align: left; }
+.veronica-os .fx-info-pop { position: fixed; z-index: 70; display: flex; flex-direction: column; gap: 6px; width: max-content; max-width: min(380px, calc(100vw - 16px)); padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25); font-size: 12.5px; font-weight: 400; line-height: 1.55; letter-spacing: 0; text-transform: none; color: #17263e; white-space: normal; text-align: left; }
 .veronica-os .fx-info-lead { color: var(--text, #f3f3fb); font-weight: 600; }
 .veronica-os .fx-info-more { display: block; }
 .veronica-os .fx-h3 .fx-info { margin-left: 2px; }
