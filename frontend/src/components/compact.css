@@ -154,6 +154,10 @@
   box-shadow: inset 0 -2px #7dd3fc;
   color: #fff;
 }
+.df-work .rv > nav :is(a, button):is(:hover, :focus-visible) {
+  background: #fff;
+  color: #17263e;
+}
 .df-work .rv > nav hr {
   grid-column: 1/-1;
   border-color: #34465e;
