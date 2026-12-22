@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import {
   LayoutGrid, List, Plus, Cpu, Filter, HardDrive, Inbox, Layers,
-  Download, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
+  AlertCircle, CheckCircle2, Clock, Download, Loader2, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
 } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
 import type { Device, DeviceAcqState, Subject, SubjectRole, SyncState } from '../api'
@@ -72,6 +72,21 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
   const [devDel, setDevDel] = useState<string | null>(null)
   const [devBusy, setDevBusy] = useState(false)
   const [assigningDevice, setAssigningDevice] = useState<string | null>(null)
+  const [acqMode, setAcqMode] = useState<string>('combined')
+  const [physTool, setPhysTool] = useState<string>('edl')
+  const [agentApp, setAgentApp] = useState<string>('')
+  const [agentSteps, setAgentSteps] = useState<number>(40)
+  const [backupPassword, setBackupPassword] = useState('')
+  const [loaderPath, setLoaderPath] = useState('')
+  const [sourceKind, setSourceKind] = useState<'usb' | 'laptop' | 'video'>('usb')
+  const [customDevName, setCustomDevName] = useState('')
+  const [sshHost, setSshHost] = useState('')
+  const [sshPort, setSshPort] = useState(22)
+  const [sshUser, setSshUser] = useState('')
+  const [sshPass, setSshPass] = useState('')
+  const [videoUrl, setVideoUrl] = useState('')
+  const [videoDuration, setVideoDuration] = useState(30)
+  const [videoFps, setVideoFps] = useState(1)
 
   const load = useCallback(async () => {
     if (!caseName) return
@@ -141,7 +156,14 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
     }
     try {
       if (subjectId != null) await api.createDevice(caseName, devName, u.type, subjectId)
-      await api.deviceImage(caseName, devName, u.serial)
+      const effectiveMode = (acqMode === 'physical' && !u.ios) ? physTool : acqMode
+      await api.deviceImage(caseName, devName, u.serial, {
+        mode: effectiveMode,
+        backup_password: backupPassword || undefined,
+        loader_path: loaderPath || undefined,
+        app_pkg: acqMode === 'agent' ? (agentApp || undefined) : undefined,
+        max_steps: acqMode === 'agent' ? agentSteps : undefined,
+      })
       return true
     } catch (e) {
       setErr((e as Error).message)
@@ -565,7 +587,66 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
             <dt>SHA-256</dt><dd className="break-all font-mono text-xs">{d.image_sha256 || acq?.image_sha256 || '—'}</dd>
           </dl>
         </div>
-        <div>{Object.values(d.app_counts ?? {}).some(v => v > 0) && <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive />}</div>
+        <div>
+          {(busy || acq?.error || (acq && stage !== 'new')) && (() => {
+            const stg: string = acq?.stage || stage
+            const errMsg = acq?.error
+            const connDone = stg !== 'imaging' || (acq?.phase !== 'count' && liveBytes > 0)
+            const readDone = ['packaging', 'imaged', 'extracting', 'indexing', 'done'].includes(stg)
+            const hashDone = Boolean(d.image_sha256 || acq?.image_sha256) || ['extracting', 'indexing', 'done'].includes(stg)
+            const extDone = stg === 'done'
+            const extActive = ['extracting', 'indexing'].includes(stg)
+            const StepIcon = ({ state }: { state: 'done' | 'active' | 'pending' | 'error' }) =>
+              state === 'done' ? <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+              : state === 'active' ? <Loader2 size={14} className="text-amber-600 animate-spin shrink-0" />
+              : state === 'error' ? <AlertCircle size={14} className="text-red-600 shrink-0" />
+              : <Clock size={14} className="text-slate-400 shrink-0" />
+            const hdrCls = (state: 'done' | 'active' | 'pending' | 'error') =>
+              state === 'done' ? (isDark ? 'bg-emerald-900/40 text-emerald-200' : 'bg-emerald-100/90 text-emerald-950')
+              : state === 'active' ? (isDark ? 'bg-amber-900/40 text-amber-200' : 'bg-amber-100/90 text-amber-950')
+              : state === 'error' ? (isDark ? 'bg-red-900/40 text-red-200' : 'bg-red-100 text-red-900')
+              : (isDark ? 'bg-white/5 text-slate-400' : 'bg-slate-100 text-slate-600')
+            const p1State = connDone ? 'done' : busy ? 'active' : errMsg ? 'error' : 'pending'
+            const p2State = hashDone ? 'done' : (stg === 'imaging' || stg === 'packaging') && busy ? 'active' : errMsg && !hashDone ? 'error' : 'pending'
+            const p3State = extDone ? 'done' : extActive && busy ? 'active' : errMsg && hashDone ? 'error' : 'pending'
+            return (
+              <div className={`mb-2 rounded-lg border text-xs overflow-hidden ${isDark ? 'border-white/10 bg-[#081733]' : 'border-slate-200 bg-white'}`}>
+                <div className={`px-2.5 py-1 font-semibold ${hdrCls(p1State)}`}>{L('Kết nối thiết bị', 'Device connection')}</div>
+                <div className="px-2.5 py-1.5 space-y-1">
+                  <div className="flex items-center gap-2"><StepIcon state="done" /><span>{L('Kiểm tra trình điều khiển & USB', 'Checking drivers & USB')}</span></div>
+                  <div className="flex items-center gap-2"><StepIcon state="done" /><span>{L('Thiết bị đã chọn:', 'Selected device:')} <b className="text-[#0284c7]">{d.name}{inf.model ? ` (${inf.model})` : ''}</b></span></div>
+                  <div className="flex items-center gap-2"><StepIcon state={connDone ? 'done' : busy ? 'active' : 'pending'} /><span>{L('Khởi tạo phiên & đọc thông số thiết bị', 'Initializing session & reading device info')}</span></div>
+                </div>
+                <div className={`px-2.5 py-1 font-semibold ${hdrCls(p2State)}`}>{L('Thu thập & Niêm phong dữ liệu', 'Data extraction')}</div>
+                <div className="px-2.5 py-1.5 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <StepIcon state={readDone ? 'done' : stg === 'imaging' && busy ? 'active' : errMsg && !readDone ? 'error' : 'pending'} />
+                    <span className="truncate">
+                      {L('Đọc dữ liệu thiết bị', 'Reading device data')}{' '}
+                      {(liveBytes > 0 || liveTotal > 0) && (
+                        <b>({fmtSize(liveBytes)}{liveTotal > 0 ? ` / ${fmtSize(liveTotal)}` : ''}{acq?.pct ? ` - ${acq.pct}%` : ''})</b>
+                      )}
+                    </span>
+                  </div>
+                  {busy && acq?.log && stg === 'imaging' && (
+                    <div className="pl-6 text-[11px] opacity-70 truncate">{trAcqMsg(acq.log, lang)}</div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <StepIcon state={hashDone ? 'done' : stg === 'packaging' && busy ? 'active' : 'pending'} />
+                    <span>{L('Tính hash SHA-256 & đóng gói toàn vẹn', 'Calculating SHA-256 hashes & packaging')}</span>
+                  </div>
+                </div>
+                <div className={`px-2.5 py-1 font-semibold ${hdrCls(p3State)}`}>{L('Giải mã khóa & Phân tích', 'Keys & artifact extraction')}</div>
+                <div className="px-2.5 py-1.5 space-y-1">
+                  <div className="flex items-center gap-2"><StepIcon state={extDone ? 'done' : extActive && busy ? 'active' : 'pending'} /><span>{L('Đọc khóa & giải mã (Keychain / SQLite)', 'Reading keys & decrypting')}</span></div>
+                  <div className="flex items-center gap-2"><StepIcon state={extDone ? 'done' : stg === 'indexing' && busy ? 'active' : 'pending'} /><span>{L('Phân tích ứng dụng, OS & khôi phục dữ liệu xóa', 'Parsing apps, OS & SQLite recovery')}</span></div>
+                  <div className="flex items-center gap-2"><StepIcon state={extDone ? 'done' : 'pending'} /><span>{L('Hoàn tất & sẵn sàng điều tra', 'Finish working with the device')}</span></div>
+                </div>
+              </div>
+            )
+          })()}
+          {Object.values(d.app_counts ?? {}).some(v => v > 0) && <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive />}
+        </div>
         <div className="flex flex-col gap-1 min-w-0">
           {actions}
           <button type="button" {...hint(L('Đổi tên','Rename'))} className="border border-current/20 rounded py-1 flex justify-center" onClick={() => setDevRename({oldName:d.name,value:d.name})}><EditName size={15}/></button>
@@ -1054,29 +1135,172 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
         className="df-form m-auto w-[min(440px,94vw)] rounded border border-slate-300 bg-white text-slate-800 backdrop:bg-slate-900/40">
         <form className="flex flex-col gap-4 p-5" onSubmit={async e => {
           e.preventDefault()
-          if (!candidate || starting) return
+          if (starting) return
           setStarting(true)
           try {
+            if (sourceKind === 'laptop') {
+              const devName = (customDevName || `Laptop_${sshHost}`).trim()
+              if (owner) await api.createDevice(caseName, devName, 'laptop', Number(owner))
+              await api.laptopAcquire({ case: caseName, device: devName, host: sshHost.trim(), port: sshPort || 22, username: sshUser.trim(), password: sshPass })
+              setActiveTab('all'); setQ(''); setMediaFilter('all'); closeAdd()
+              notify(L('Đã bắt đầu thu thập Laptop SSH','Laptop SSH acquisition started'))
+              return
+            }
+            if (sourceKind === 'video') {
+              const devName = (customDevName || `Video_Stream`).trim()
+              if (owner) await api.createDevice(caseName, devName, 'video', Number(owner))
+              await api.videoCapture({ case: caseName, device: devName, url: videoUrl.trim(), duration_sec: videoDuration || 30, fps: videoFps || 1 })
+              setActiveTab('all'); setQ(''); setMediaFilter('all'); closeAdd()
+              notify(L('Đã bắt đầu thu luồng Video','Video stream capture started'))
+              return
+            }
+            if (!candidate) return
             if (await acquire(candidate.name,candidate.u,owner ? Number(owner) : null)) {
               setActiveTab('all'); setQ(''); setMediaFilter('all'); closeAdd()
               notify(L('Đã bắt đầu thu thập','Acquisition started'))
             }
+          } catch (ex) {
+            setErr((ex as Error).message)
           } finally { setStarting(false) }
         }}>
           <h2 className="text-base font-semibold">{L('Thu thập thiết bị','Acquire device')}</h2>
-          <p>{L('1. Kết nối thiết bị qua USB và cấp quyền truy cập.','1. Connect via USB and allow access.')}</p>
-          <label className="grid gap-1">{L('2. Chọn thiết bị','2. Select device')}
-            <select required value={serial} onChange={e=>setSerial(e.target.value)}>
-              <option value="">{plugged.length ? L('Chọn thiết bị','Select device') : L('Đang chờ thiết bị mới…','Waiting for a new device…')}</option>
-              {plugged.map(x=><option key={x.name} disabled={!x.u.serial} value={x.u.serial || ''}>{x.name} · {x.u.serial}</option>)}
-            </select>
-          </label>
+          <div className="flex gap-1.5 text-xs">
+            <button type="button" onClick={()=>setSourceKind('usb')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='usb'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>{L('USB / Điện thoại / Ổ đĩa','USB / Phone / Disk')}</button>
+            <button type="button" onClick={()=>setSourceKind('laptop')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='laptop'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>{L('Laptop (SSH)','Laptop (SSH)')}</button>
+            <button type="button" onClick={()=>setSourceKind('video')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='video'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>{L('Video Stream','Video Stream')}</button>
+          </div>
+          {sourceKind === 'usb' && (
+            <>
+              <p>{L('1. Kết nối thiết bị qua USB và cấp quyền truy cập.','1. Connect via USB and allow access.')}</p>
+              <label className="grid gap-1">{L('2. Chọn thiết bị','2. Select device')}
+                <select required value={serial} onChange={e=>setSerial(e.target.value)}>
+                  <option value="">{plugged.length ? L('Chọn thiết bị','Select device') : L('Đang chờ thiết bị mới…','Waiting for a new device…')}</option>
+                  {plugged.map(x=><option key={x.name} disabled={!x.u.serial} value={x.u.serial || ''}>{x.name} · {x.u.serial}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+          {sourceKind === 'laptop' && (
+            <div className="grid gap-2">
+              <label className="grid gap-1">{L('Tên thiết bị trong vụ án','Device name')}
+                <input required value={customDevName} onChange={e=>setCustomDevName(e.target.value)} placeholder="Laptop_nghi_can" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="col-span-2 grid gap-1">{L('Địa chỉ IP / Host','Host / IP')}
+                  <input required value={sshHost} onChange={e=>setSshHost(e.target.value)} placeholder="192.168.1.50" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+                <label className="grid gap-1">Port
+                  <input type="number" value={sshPort} onChange={e=>setSshPort(Number(e.target.value)||22)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1">Username
+                  <input required value={sshUser} onChange={e=>setSshUser(e.target.value)} placeholder="user" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+                <label className="grid gap-1">{L('Mật khẩu SSH','SSH Password')}
+                  <input type="password" value={sshPass} onChange={e=>setSshPass(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+              </div>
+            </div>
+          )}
+          {sourceKind === 'video' && (
+            <div className="grid gap-2">
+              <label className="grid gap-1">{L('Tên nguồn Video','Video source name')}
+                <input required value={customDevName} onChange={e=>setCustomDevName(e.target.value)} placeholder="Camera_Cong_Chinh" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+              </label>
+              <label className="grid gap-1">{L('URL luồng (RTSP / HTTP / RTMP)','Stream URL')}
+                <input required value={videoUrl} onChange={e=>setVideoUrl(e.target.value)} placeholder="rtsp://192.168.1.100:554/stream1" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1">{L('Thời lượng ghi (giây)','Duration (sec)')}
+                  <input type="number" min={3} max={600} value={videoDuration} onChange={e=>setVideoDuration(Number(e.target.value)||30)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+                <label className="grid gap-1">FPS
+                  <input type="number" step="0.5" min={0.2} max={10} value={videoFps} onChange={e=>setVideoFps(Number(e.target.value)||1)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+              </div>
+            </div>
+          )}
           <label className="grid gap-1">{L('3. Chủ sở hữu','3. Owner')}
             <select value={owner} onChange={e=>setOwner(e.target.value)}>
               <option value="">{L('Chưa gán','Unassigned')}</option>
               {subjects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}
             </select>
           </label>
+          {sourceKind === 'usb' && (() => {
+            const isIos = Boolean(candidate?.u.ios)
+            const isDisk = candidate?.u.type === 'hdd'
+            return (
+              <>
+                <label className="grid gap-1">{L('4. Chế độ thu thập','4. Acquisition mode')}
+                  <select value={acqMode} onChange={e=>setAcqMode(e.target.value)}>
+                    {isDisk ? (
+                      <>
+                        <option value="combined">{L('Mount + Copy (Tệp đang tồn tại trên ổ/thẻ nhớ)','Mount + Copy (Existing files)')}</option>
+                        <option value="block_raw">{L('Block-level Raw (dd) + Sleuthkit (khôi phục file xóa)','Block-level Raw (dd) + Sleuthkit (deleted recovery)')}</option>
+                      </>
+                    ) : isIos ? (
+                      <>
+                        <option value="logical">{L('1. Logical (iOS tiêu chuẩn)','1. Logical (Standard iOS)')}</option>
+                        <option value="backup">{L('2. iTunes Backup (có mật khẩu / Keychain)','2. iTunes Backup (with password / Keychain)')}</option>
+                        <option value="ffs">{L('3. Full File System (iPhone Jailbreak/SSH)','3. Full File System (Jailbroken iOS SSH)')}</option>
+                        <option value="physical">{L('4. Physical (checkm8 / Ramdisk SSH)','4. Physical (checkm8 / Ramdisk SSH)')}</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="combined">{L('1. Combined (Gộp ADB + Backup + Storage + Agent)','1. Combined (ADB + Backup + Storage + Agent)')}</option>
+                        <option value="agent">{L('2. Android Agent (Mở app + Cuộn chụp + OCR)','2. Android Agent (Screen scroll + OCR)')}</option>
+                        <option value="filesystem">{L('3. File system (Máy đã Root: /data/data + /sdcard)','3. File system (Root: /data/data + /sdcard)')}</option>
+                        <option value="backup">{L('4. Backup (adb backup + /sdcard)','4. Backup (adb backup + /sdcard)')}</option>
+                        <option value="physical">{L('5. Physical (EDL / MTK / Heimdall / Fastboot)','5. Physical (EDL / MTK / Heimdall / Fastboot)')}</option>
+                      </>
+                    )}
+                  </select>
+                </label>
+                {isIos && (acqMode === 'logical' || acqMode === 'backup') && (
+                  <label className="grid gap-1">{L('Mật khẩu iTunes Backup (tùy chọn)','iTunes Backup password (optional)')}
+                    <input type="password" value={backupPassword} onChange={e=>setBackupPassword(e.target.value)} placeholder={L('Nhập nếu backup có mã hóa…','Enter if encrypted backup…')} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  </label>
+                )}
+                {!isIos && acqMode === 'agent' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1">{L('Ứng dụng mục tiêu','Target app')}
+                      <select value={agentApp} onChange={e=>setAgentApp(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-sm">
+                        <option value="">{L('Tất cả app đã cài','All installed apps')}</option>
+                        <option value="com.facebook.orca">Messenger</option>
+                        <option value="com.zing.zalo">Zalo</option>
+                        <option value="org.telegram.messenger">Telegram</option>
+                        <option value="com.whatsapp">WhatsApp</option>
+                        <option value="com.mservice.momotransfer">MoMo</option>
+                        <option value="com.grabtaxi.passenger">Grab</option>
+                        <option value="com.shopee.vn">Shopee</option>
+                      </select>
+                    </label>
+                    <label className="grid gap-1">{L('Số bước cuộn (steps)','Scroll steps')}
+                      <input type="number" min={5} max={200} value={agentSteps} onChange={e=>setAgentSteps(Number(e.target.value) || 40)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                    </label>
+                  </div>
+                )}
+                {!isIos && acqMode === 'physical' && (
+                  <div className="grid gap-2">
+                    <label className="grid gap-1">{L('Giao thức Physical','Physical protocol')}
+                      <select value={physTool} onChange={e=>setPhysTool(e.target.value)} className="rounded border border-slate-300 px-2 py-1.5 text-sm">
+                        <option value="edl">EDL Qualcomm 9008</option>
+                        <option value="mtk">MediaTek Preloader / BROM</option>
+                        <option value="heimdall">Samsung Download / Heimdall</option>
+                        <option value="fastboot">Fastboot</option>
+                      </select>
+                    </label>
+                    {physTool === 'edl' && (
+                      <label className="grid gap-1">{L('Đường dẫn Firehose Loader (.mbn/.elf)','Firehose Loader path (.mbn/.elf)')}
+                        <input type="text" value={loaderPath} onChange={e=>setLoaderPath(e.target.value)} placeholder="/data/loaders/prog_firehose_ddr.elf" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                      </label>
+                    )}
+                  </div>
+                )}
+              </>
+            )
+          })()}
           {err && <p role="alert" className="text-red-700">{err}</p>}
           <div className="flex justify-end gap-4">
             <button type="button" disabled={starting} onClick={closeAdd}>{L('Hủy','Cancel')}</button>

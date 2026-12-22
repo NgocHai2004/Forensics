@@ -120,7 +120,7 @@ TYPE = """CASE WHEN strpos(f.path,'/_chat/')>0 OR f.name LIKE 'tin_nhan_sms%%' T
  ELSE f.kind END"""
 APP = """CASE WHEN lower(f.path) LIKE '%%messenger%%' AND lower(f.path) NOT LIKE '%%telegram%%' THEN 'Messenger'
  WHEN lower(f.path) LIKE '%%facebook.orca%%' THEN 'Messenger'
- ELSE COALESCE(lower(substring(f.path from '(?i)(zalo|telegram|whatsapp|wechat|imessage|facebook|viber|instagram|tiktok)')),'') END"""
+ ELSE COALESCE(lower(substring(f.path from '(?i)(zalo|telegram|whatsapp_business|whatsapp|wechat|imessage|facebook|viber|instagram|tiktok|teams|linkedin|huawei|momo|grab|shopee|vietcombank|vietinbank)')),'') END"""
 BASE = """ FROM files f LEFT JOIN review_notes n ON n.file_id=f.id AND n.digest=f.sha256
  LEFT JOIN review_sources s ON s.case_id=%s AND starts_with(f.path,s.root||'/') WHERE f.collection=%s """
 FIELDS = (
@@ -190,8 +190,13 @@ def browse(
         sql = BASE
         for value, expr in [(category, TYPE), (device, "f.device"), (app, APP)]:
             if value:
-                sql += " AND " + expr + "=%s"
-                args.append(value)
+                vals = [v for v in value.split(",") if v]
+                if len(vals) == 1:
+                    sql += " AND " + expr + "=%s"
+                    args.append(vals[0])
+                elif vals:
+                    sql += " AND " + expr + " = ANY(%s)"
+                    args.append(vals)
         if q.strip():
             sql += " AND strpos(lower(concat_ws(' ',f.name,f.path,f.text_content,f.ocr_text,f.caption,n.note,n.tag,f.sha256)),lower(%s))>0"
             args.append(q.strip())
@@ -401,8 +406,13 @@ def timeline(
         base = BASE
         for expr, value in (("f.device", device), (APP, app), (TYPE, category)):
             if value:
-                base += " AND " + expr + "=%s"
-                args.append(value)
+                vals = [v for v in value.split(",") if v]
+                if len(vals) == 1:
+                    base += " AND " + expr + "=%s"
+                    args.append(vals[0])
+                elif vals:
+                    base += " AND " + expr + " = ANY(%s)"
+                    args.append(vals)
         sql = """WITH events AS (SELECT f.id,coalesce(line.dt,f.taken_at,f.mtime) AS dt,line.body
         FROM files f LEFT JOIN LATERAL (
           SELECT left(t,19) AS dt,t AS body

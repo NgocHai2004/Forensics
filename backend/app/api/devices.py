@@ -128,6 +128,11 @@ class DeviceActionReq(BaseModel):
     case: str
     device: str
     serial: str | None = None
+    mode: str = "logical"  # logical | backup | ffs | edl | mtk | heimdall | fastboot
+    backup_password: str = ""
+    loader_path: str = ""
+    app_pkg: str = ""
+    max_steps: int = 40
 
 
 class PullReq(BaseModel):
@@ -496,7 +501,7 @@ def device_image(req: DeviceActionReq):
     for k in [k for k in _raw_cache if k[0] == str(dest)]:
         _raw_cache.pop(k, None)
     dev_common.claim(case, device, serial)
-    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest, method), daemon=True).start()
+    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest, method, req.mode, req.backup_password, req.loader_path, req.app_pkg, req.max_steps), daemon=True).start()
     with get_conn() as c:
         audit(c, "device.image", f"{case}/{device}", method)
     return {"status": "started", "serial": serial}
@@ -648,3 +653,103 @@ def telegram_qr_status():
 @router.post("/api/telegram/qr/cancel")
 def telegram_qr_cancel():
     return telegram_qr.cancel_qr()
+
+
+@router.get("/api/device/physical-tools")
+def device_physical_tools():
+    from ..services import physical_ffs
+    return physical_ffs.probe_tools()
+
+
+@router.get("/api/sim/readers")
+def sim_readers():
+    from ..services import sim_reader
+    return sim_reader.probe_sim_readers()
+
+
+class CloudPullReq(BaseModel):
+    case: str
+    device: str
+    provider: str  # icloud | google | meta
+    username: str = ""
+    password: str = ""
+    twofa_code: str = ""
+    token: str = ""
+
+
+@router.post("/api/cloud/pull")
+def cloud_pull_endpoint(req: CloudPullReq):
+    from ..services import cloud_pull
+    case, device = clean_name(req.case), clean_name(req.device)
+    dest = UPLOADS / case / device
+    dest.mkdir(parents=True, exist_ok=True)
+    if req.provider == "icloud":
+        return cloud_pull.pull_icloud(req.username, req.password, dest, req.twofa_code)
+    return cloud_pull.pull_token_json(req.provider, req.token, dest)
+
+
+class LaptopAcqReq(BaseModel):
+    case: str
+    device: str
+    host: str
+    port: int = 22
+    username: str
+    password: str = ""
+    key_path: str = ""
+    pull_logs: bool = True
+
+
+@router.post("/api/laptop/acquire")
+def laptop_acquire(req: LaptopAcqReq):
+    case, device = clean_name(req.case), clean_name(req.device)
+    if case == "__all__":
+        raise HTTPException(400, "Vui lòng vào một vụ án cụ thể trước khi thu thập")
+    _not_extracted(case, device)
+    _ensure_device(case, device, f"ssh://{req.host}:{req.port}", "laptop")
+    dest = UPLOADS / case / device
+    for k in [k for k in _raw_cache if k[0] == str(dest)]:
+        _raw_cache.pop(k, None)
+    dev_common.claim(case, device, f"ssh://{req.host}:{req.port}")
+    from ..services import laptop as laptop_svc
+    threading.Thread(
+        target=acquisition.acquire_custom_then_extract,
+        args=(case, device, dest, "laptop_ssh", lambda st: laptop_svc.collect_laptop_ssh(
+            req.host, req.port, req.username, dest, password=req.password, key_path=req.key_path, pull_logs=req.pull_logs, st=st
+        )),
+        daemon=True,
+    ).start()
+    with get_conn() as c:
+        audit(c, "laptop.acquire", f"{case}/{device}", f"{req.username}@{req.host}:{req.port}")
+    return {"status": "started", "device": device}
+
+
+class VideoCaptureReq(BaseModel):
+    case: str
+    device: str
+    url: str
+    duration_sec: int = 30
+    fps: float = 1.0
+
+
+@router.post("/api/video/capture")
+def video_capture(req: VideoCaptureReq):
+    case, device = clean_name(req.case), clean_name(req.device)
+    if case == "__all__":
+        raise HTTPException(400, "Vui lòng vào một vụ án cụ thể trước khi thu thập")
+    _not_extracted(case, device)
+    _ensure_device(case, device, req.url[:80], "video")
+    dest = UPLOADS / case / device
+    for k in [k for k in _raw_cache if k[0] == str(dest)]:
+        _raw_cache.pop(k, None)
+    dev_common.claim(case, device, req.url[:80])
+    from ..services import video_capture as vid_svc
+    threading.Thread(
+        target=acquisition.acquire_custom_then_extract,
+        args=(case, device, dest, "video_stream", lambda st: vid_svc.capture_video_stream(
+            req.url, dest, duration_sec=req.duration_sec, fps=req.fps, st=st
+        )),
+        daemon=True,
+    ).start()
+    with get_conn() as c:
+        audit(c, "video.capture", f"{case}/{device}", req.url[:120])
+    return {"status": "started", "device": device}

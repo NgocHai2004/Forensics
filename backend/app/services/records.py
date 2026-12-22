@@ -9,6 +9,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
+from . import app_parsers, extended_artifacts, sqlite_recovery
 from .common import APPLE_EPOCH, ro_sqlite, safe_name, vn_time, write_parts
 
 
@@ -847,6 +848,11 @@ def export_records(dest: Path, errors=None) -> int:
         _export_android_calendar,
         _export_android_alarms,
         _export_android_accounts_network,
+        extended_artifacts.export_android_extended,
+        extended_artifacts.export_ios_extended,
+        extended_artifacts.export_reverse_artifacts,
+        app_parsers.export_all,
+        sqlite_recovery.export_sqlite_deleted,
     ):
         try:
             total += fn(dest, out)

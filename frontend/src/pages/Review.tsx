@@ -34,6 +34,8 @@ import {
   FileType,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  Folders,
   Smartphone,
   Info,
 } from 'lucide-react'
@@ -409,6 +411,41 @@ export default function Review() {
   }, [base])
   const [expanded, setExpanded] = useState(true)
   const [treeOpen, setTreeOpen] = useState(true)
+  const [treeExp, setTreeExp] = useState<Record<string, boolean>>({ sources: true, devices: true })
+  const toggleExp = (k: string) => setTreeExp((prev) => ({ ...prev, [k]: !prev[k] }))
+  const isChecked = (cur: string, val: string) =>
+    cur === '' ? true : cur === '__none__' ? false : cur.split(',').includes(val)
+  const toggleMulti = (cur: string, val: string, allVals: string[]) => {
+    const set = new Set(cur === '' ? allVals : cur === '__none__' ? [] : cur.split(',').filter(Boolean))
+    if (set.has(val)) set.delete(val)
+    else set.add(val)
+    if (set.size === 0) return '__none__'
+    if (allVals.length > 0 && allVals.every((v) => set.has(v))) return ''
+    return Array.from(set).join(',')
+  }
+  const fmtCount = (n: number) => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  const catColor = (k: string) =>
+    ({
+      contacts: '#0284c7',
+      calls: '#16a34a',
+      chat: '#0ea5e9',
+      accounts: '#6366f1',
+      gps: '#e11d48',
+      image: '#d97706',
+      audio: '#8b5cf6',
+      video: '#dc2626',
+      document: '#2563eb',
+      other: '#64748b',
+    }[k] || '#64748b')
+  const appColor = (a: string) => {
+    const l = a.toLowerCase()
+    if (l.includes('whatsapp')) return '#22c55e'
+    if (l.includes('messenger') || l.includes('facebook')) return '#0084ff'
+    if (l.includes('teams')) return '#6366f1'
+    if (l.includes('zalo') || l.includes('telegram')) return '#0ea5e9'
+    if (l.includes('call') || l.includes('phone') || l.includes('event')) return '#16a34a'
+    return '#0284c7'
+  }
   const [items, setItems] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
     [idx, setIdx] = useState(0),
@@ -513,50 +550,411 @@ export default function Review() {
       }
     >
       <div className={'rv ' + (theme === 'dark' ? 'night' : '')}>
-        <nav aria-label="Công cụ điều tra">
-          {['tasks', 'verify', 'history', 'all'].map((k) => (
-            <button
-              key={k}
-              {...hint(modes[k])}
-              className={mode === k && !category ? 'on' : ''}
-              onClick={() => show(k)}
-            >
-              <Glyph id={k} />
-            </button>
-          ))}
-          <hr />
-          {Object.entries(types).map(([k, v]) => (
-            <button
-              key={k}
-              {...hint(v + ' · ' + sum('total', k).toLocaleString('vi') + ' tệp')}
-              className={category === k ? 'on' : ''}
-              onClick={() => show('all', k)}
-            >
-              <Glyph id={k} />
-            </button>
-          ))}
-          <hr />
-          {['communications', 'databases', 'timeline', 'duplicates', 'deleted', 'ocr', 'marked'].map((k) => (
-            <button key={k} {...hint(modes[k])} className={mode === k ? 'on' : ''} onClick={() => show(k)}>
-              <Glyph id={k} />
-            </button>
-          ))}
-          <Link to={link + '/faces'} {...hint('Khuôn mặt · CDS')}>
-            <ScanFace size={17} />
-          </Link>
-          <Link to={link + '/entities'} {...hint('Thực thể · CDS')}>
-            <Network size={17} />
-          </Link>
-        </nav>
-        {treeOpen && devices.length > 0 && <aside className="rv-tree" aria-label="Cây chứng cứ">
-          <h3>Hồ sơ · {name}</h3>
-          <button onClick={() => { reset(); setDevice('') }}>Mọi thiết bị <b>{sum('total')}</b></button>
-          {devices.map(d => <details key={d.name} open={device === d.name}>
-            <summary><Smartphone size={15} /> {d.name}</summary>
-            <button onClick={() => { reset(); setDevice(d.name); setCategory(''); setMode('all') }}>Tất cả <b>{groups.filter(g => g.device === d.name).reduce((n,g) => n + Number(g.total),0)}</b></button>
-            {Object.entries(types).map(([key,label]) => <button key={key} onClick={() => { reset(); setDevice(d.name); setCategory(key); setMode('all') }}>{label}<b>{groups.filter(g => g.device === d.name && g.category === key).reduce((n,g) => n + Number(g.total),0)}</b></button>)}
-          </details>)}
-        </aside>}
+
+        {treeOpen && (() => {
+          const allCats = Object.keys(types).filter((k) => sum('total', k) > 0)
+          const allDevs = devices.map((d) => d.name)
+          const hasFilter = Boolean(device || category || app)
+          const allAppsChecked = app === ''
+          const allDevsChecked = device === ''
+          return (
+            <aside className="rv-tree" aria-label="Bộ lọc chứng cứ">
+              <div className="rv-tree-head">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <ListFilter size={14} /> Bộ lọc
+                </span>
+                {hasFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      reset()
+                      setDevice('')
+                      setCategory('')
+                      setApp('')
+                    }}
+                    {...hint('Xóa tất cả bộ lọc')}
+                  >
+                    <FilterX size={12} /> Bỏ lọc
+                  </button>
+                )}
+              </div>
+              <div className="rv-tree-body">
+                {allCats.map((key) => {
+                  const cnt = sum('total', key)
+                  const catApps = Array.from(
+                    new Set(groups.filter((g) => g.category === key && g.app).map((g) => String(g.app))),
+                  ).sort()
+                  const isOpen = Boolean(treeExp['cat:' + key])
+                  const checked = isChecked(category, key)
+                  const CatIcon = icons[key] || Files
+                  return (
+                    <div key={key}>
+                      <div className={'rv-tree-row' + (category === key ? ' on' : '')}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          aria-label={types[key]}
+                          onChange={() => {
+                            reset()
+                            setCategory(toggleMulti(category, key, allCats))
+                            if (panel) setMode('all')
+                          }}
+                        />
+                        {catApps.length > 0 ? (
+                          <button
+                            type="button"
+                            className="rv-tree-chev"
+                            onClick={() => toggleExp('cat:' + key)}
+                            aria-label={isOpen ? 'Thu gọn' : 'Mở rộng'}
+                          >
+                            {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                          </button>
+                        ) : (
+                          <span className="rv-tree-chev" />
+                        )}
+                        <span className="rv-tree-ico" style={{ color: catColor(key) }}>
+                          <CatIcon size={15} />
+                        </span>
+                        <button
+                          type="button"
+                          className="rv-tree-lbl parent"
+                          onClick={() => {
+                            reset()
+                            setCategory(category === key ? '' : key)
+                            if (panel) setMode('all')
+                          }}
+                        >
+                          {types[key]}
+                        </button>
+                        <span className="rv-tree-cnt">{fmtCount(cnt)}</span>
+                      </div>
+                      {catApps.length > 0 && isOpen && (
+                        <div className="rv-tree-children">
+                          {catApps.map((a) => {
+                            const acnt = groups
+                              .filter((g) => g.category === key && g.app === a)
+                              .reduce((n, g) => n + Number(g.total), 0)
+                            return (
+                              <div key={a} className={'rv-tree-row' + (app === a && category === key ? ' on' : '')}>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked(app, a)}
+                                  aria-label={a}
+                                  onChange={() => {
+                                    reset()
+                                    setApp(toggleMulti(app, a, apps))
+                                    if (panel) setMode('all')
+                                  }}
+                                />
+                                <span className="rv-tree-chev" />
+                                <span className="rv-tree-ico" style={{ color: appColor(a) }}>
+                                  <MessageCircleMore size={14} />
+                                </span>
+                                <button
+                                  type="button"
+                                  className="rv-tree-lbl"
+                                  onClick={() => {
+                                    reset()
+                                    setCategory(key)
+                                    setApp(app === a ? '' : a)
+                                    if (panel) setMode('all')
+                                  }}
+                                >
+                                  {a}
+                                </button>
+                                <span className="rv-tree-cnt">{fmtCount(acnt)}</span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+
+                {apps.length > 0 && (
+                  <div>
+                    <div className="rv-tree-row">
+                      <input
+                        type="checkbox"
+                        checked={allAppsChecked}
+                        aria-label="Nguồn dữ liệu"
+                        onChange={() => {
+                          reset()
+                          setApp(allAppsChecked ? '__none__' : '')
+                          if (panel) setMode('all')
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="rv-tree-chev"
+                        onClick={() => toggleExp('sources')}
+                        aria-label={treeExp.sources ? 'Thu gọn' : 'Mở rộng'}
+                      >
+                        {treeExp.sources ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      </button>
+                      <span className="rv-tree-ico" style={{ color: '#d97706' }}>
+                        <Folders size={15} />
+                      </span>
+                      <button
+                        type="button"
+                        className="rv-tree-lbl parent"
+                        onClick={() => toggleExp('sources')}
+                      >
+                        Nguồn dữ liệu
+                      </button>
+                      <span className="rv-tree-cnt">{fmtCount(apps.length)}</span>
+                    </div>
+                    {treeExp.sources && (
+                      <div className="rv-tree-children">
+                        {apps.map((a) => {
+                          const acnt = groups
+                            .filter((g) => g.app === a)
+                            .reduce((n, g) => n + Number(g.total), 0)
+                          return (
+                            <div key={a} className={'rv-tree-row' + (app === a ? ' on' : '')}>
+                              <input
+                                type="checkbox"
+                                checked={isChecked(app, a)}
+                                aria-label={a}
+                                onChange={() => {
+                                  reset()
+                                  setApp(toggleMulti(app, a, apps))
+                                  if (panel) setMode('all')
+                                }}
+                              />
+                              <span className="rv-tree-chev" />
+                              <span className="rv-tree-ico" style={{ color: appColor(a) }}>
+                                <MessageCircleMore size={15} />
+                              </span>
+                              <button
+                                type="button"
+                                className="rv-tree-lbl"
+                                onClick={() => {
+                                  reset()
+                                  setApp(app === a ? '' : a)
+                                  if (panel) setMode('all')
+                                }}
+                              >
+                                {a}
+                              </button>
+                              <span className="rv-tree-cnt">{fmtCount(acnt)}</span>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {devices.length > 0 && (
+                  <div>
+                    <div className="rv-tree-row">
+                      <input
+                        type="checkbox"
+                        checked={allDevsChecked}
+                        aria-label="Thiết bị"
+                        onChange={() => {
+                          reset()
+                          setDevice(allDevsChecked ? '__none__' : '')
+                          if (panel) setMode('all')
+                        }}
+                      />
+                      <button
+                        type="button"
+                        className="rv-tree-chev"
+                        onClick={() => toggleExp('devices')}
+                        aria-label={treeExp.devices ? 'Thu gọn' : 'Mở rộng'}
+                      >
+                        {treeExp.devices ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      </button>
+                      <span className="rv-tree-ico" style={{ color: '#0284c7' }}>
+                        <Smartphone size={15} />
+                      </span>
+                      <button
+                        type="button"
+                        className="rv-tree-lbl parent"
+                        onClick={() => toggleExp('devices')}
+                      >
+                        Thiết bị
+                      </button>
+                      <span className="rv-tree-cnt">{fmtCount(devices.length)}</span>
+                    </div>
+                    {treeExp.devices && (
+                      <div className="rv-tree-children">
+                        {devices.map((d) => {
+                          const dcnt = groups
+                            .filter((g) => g.device === d.name)
+                            .reduce((n, g) => n + Number(g.total), 0)
+                          const dOpen = Boolean(treeExp['dev:' + d.name])
+                          return (
+                            <div key={d.name}>
+                              <div className={'rv-tree-row' + (device === d.name ? ' on' : '')}>
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked(device, d.name)}
+                                  aria-label={d.name}
+                                  onChange={() => {
+                                    reset()
+                                    setDevice(toggleMulti(device, d.name, allDevs))
+                                    if (panel) setMode('all')
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="rv-tree-chev"
+                                  onClick={() => toggleExp('dev:' + d.name)}
+                                  aria-label={dOpen ? 'Thu gọn' : 'Mở rộng'}
+                                >
+                                  {dOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                </button>
+                                <span className="rv-tree-ico" style={{ color: '#0284c7' }}>
+                                  <Smartphone size={14} />
+                                </span>
+                                <button
+                                  type="button"
+                                  className="rv-tree-lbl"
+                                  onClick={() => {
+                                    reset()
+                                    setDevice(device === d.name ? '' : d.name)
+                                    setCategory('')
+                                    if (panel) setMode('all')
+                                  }}
+                                >
+                                  {d.name}
+                                </button>
+                                <span className="rv-tree-cnt">{fmtCount(dcnt)}</span>
+                              </div>
+                              {dOpen && (
+                                <div className="rv-tree-children">
+                                  {Object.entries(types)
+                                    .filter(([key]) =>
+                                      groups.some((g) => g.device === d.name && g.category === key && Number(g.total) > 0),
+                                    )
+                                    .map(([key, label]) => {
+                                      const ccnt = groups
+                                        .filter((g) => g.device === d.name && g.category === key)
+                                        .reduce((n, g) => n + Number(g.total), 0)
+                                      const CatIcon = icons[key] || Files
+                                      return (
+                                        <div
+                                          key={key}
+                                          className={'rv-tree-row' + (device === d.name && category === key ? ' on' : '')}
+                                        >
+                                          <input
+                                            type="checkbox"
+                                            checked={isChecked(device, d.name) && isChecked(category, key)}
+                                            aria-label={label}
+                                            onChange={() => {
+                                              reset()
+                                              setDevice(toggleMulti(device, d.name, allDevs))
+                                              setCategory(toggleMulti(category, key, allCats))
+                                              if (panel) setMode('all')
+                                            }}
+                                          />
+                                          <span className="rv-tree-chev" />
+                                          <span className="rv-tree-ico" style={{ color: catColor(key) }}>
+                                            <CatIcon size={14} />
+                                          </span>
+                                          <button
+                                            type="button"
+                                            className="rv-tree-lbl"
+                                            onClick={() => {
+                                              reset()
+                                              setDevice(d.name)
+                                              setCategory(key)
+                                              if (panel) setMode('all')
+                                            }}
+                                          >
+                                            {label}
+                                          </button>
+                                          <span className="rv-tree-cnt">{fmtCount(ccnt)}</span>
+                                        </div>
+                                      )
+                                    })}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+                <div>
+                  <div className="rv-tree-row">
+                    <span className="rv-tree-chev" style={{ width: 14 }} />
+                    <button
+                      type="button"
+                      className="rv-tree-chev"
+                      onClick={() => toggleExp('modes')}
+                      aria-label={treeExp.modes ? 'Thu gọn' : 'Mở rộng'}
+                    >
+                      {treeExp.modes ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                    </button>
+                    <span className="rv-tree-ico" style={{ color: '#0369a1' }}>
+                      <ListChecks size={15} />
+                    </span>
+                    <button
+                      type="button"
+                      className="rv-tree-lbl parent"
+                      onClick={() => toggleExp('modes')}
+                    >
+                      Công cụ điều tra
+                    </button>
+                  </div>
+                  {treeExp.modes && (
+                    <div className="rv-tree-children">
+                      {(['all', 'communications', 'databases', 'timeline', 'duplicates', 'deleted', 'ocr', 'marked', 'tasks', 'verify', 'history'] as const).map((k) => {
+                        const MIcon = icons[k] || Files
+                        const mcnt =
+                          k === 'all' ? sum('total')
+                          : k === 'marked' ? sum('marked')
+                          : k === 'deleted' ? sum('recovered')
+                          : k === 'ocr' ? sum('ocr')
+                          : k === 'verify' ? packs.filter((p) => p.status === 'verified').length
+                          : null
+                        return (
+                          <div key={k} className={'rv-tree-row' + (mode === k && !category ? ' on' : '')}>
+                            <span className="rv-tree-chev" style={{ width: 14 }} />
+                            <span className="rv-tree-chev" />
+                            <span className="rv-tree-ico" style={{ color: mode === k ? '#0284c7' : '#64748b' }}>
+                              <MIcon size={14} />
+                            </span>
+                            <button
+                              type="button"
+                              className="rv-tree-lbl"
+                              onClick={() => show(k)}
+                            >
+                              {modes[k]}
+                            </button>
+                            {mcnt !== null && <span className="rv-tree-cnt">{fmtCount(mcnt)}</span>}
+                          </div>
+                        )
+                      })}
+                      <Link to={link + '/faces'} className="rv-tree-row" style={{ textDecoration: 'none', color: 'inherit' }}>
+                        <span className="rv-tree-chev" style={{ width: 14 }} />
+                        <span className="rv-tree-chev" />
+                        <span className="rv-tree-ico" style={{ color: '#0284c7' }}>
+                          <ScanFace size={14} />
+                        </span>
+                        <span className="rv-tree-lbl">Khuôn mặt · CDS</span>
+                      </Link>
+                      <Link to={link + '/entities'} className="rv-tree-row" style={{ textDecoration: 'none', color: 'inherit' }}>
+                        <span className="rv-tree-chev" style={{ width: 14 }} />
+                        <span className="rv-tree-chev" />
+                        <span className="rv-tree-ico" style={{ color: '#6366f1' }}>
+                          <Network size={14} />
+                        </span>
+                        <span className="rv-tree-lbl">Thực thể · CDS</span>
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </aside>
+          )
+        })()}
         <section>
           <header>
             <button {...hint(treeOpen ? 'Ẩn cây chứng cứ' : 'Hiện cây chứng cứ')} onClick={() => setTreeOpen(!treeOpen)}><Files size={17}/></button>

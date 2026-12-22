@@ -446,7 +446,25 @@ export const api = {
   phoneStatus: () => req<PhoneStatus>('/api/phone/status'),
   deviceStatus: () => req<{ items: DeviceAcqState[] }>('/api/device/status'),
   deviceEstimate: (serial: string) => req<{ bytes: number; files: number | null }>(`/api/device/estimate?serial=${encodeURIComponent(serial)}`),
-  deviceImage: (c: string, device: string, serial?: string) => req<{ status: 'started'; serial: string }>('/api/device/image', { case: c, device, serial: serial || null }),
+  devicePhysicalTools: () => req<Record<string, { available: boolean; path: string }>>('/api/device/physical-tools'),
+  deviceImage: (
+    c: string,
+    device: string,
+    serial?: string,
+    opts?: { mode?: string; backup_password?: string; loader_path?: string; app_pkg?: string; max_steps?: number },
+  ) =>
+    req<{ status: 'started'; serial: string }>('/api/device/image', {
+      case: c,
+      device,
+      serial: serial || null,
+      ...(opts || {}),
+    }),
+  cloudPull: (body: { case: string; device: string; provider: string; username?: string; password?: string; twofa_code?: string; token?: string }) =>
+    req<Record<string, unknown>>('/api/cloud/pull', body),
+  laptopAcquire: (body: { case: string; device: string; host: string; port?: number; username: string; password?: string; key_path?: string; pull_logs?: boolean }) =>
+    req<{ status: 'started'; device: string }>('/api/laptop/acquire', body),
+  videoCapture: (body: { case: string; device: string; url: string; duration_sec?: number; fps?: number }) =>
+    req<{ status: 'started'; device: string }>('/api/video/capture', body),
   devicePackage: (caseName: string, device: string) =>
     req<{ status: string }>('/api/device/package', { method: 'POST', body: JSON.stringify({ case: caseName, device }) }),
   deviceExtract: (c: string, device: string) => req<{ status: 'started' }>('/api/device/extract', { case: c, device }),

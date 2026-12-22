@@ -94,7 +94,7 @@ def select_source(serial):
     return "adb", None
 
 
-def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str) -> None:
+def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str, acq_mode: str = "logical", backup_password: str = "", loader_path: str = "", app_pkg: str = "", max_steps: int = 40) -> None:
     """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar + manifest SHA256."""
     st = dev_common.dev_state(case, device)
     st.update(
@@ -116,19 +116,34 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str)
         dest.mkdir(parents=True, exist_ok=True)
         with get_conn() as c:
             sess_id = c.execute(
-                "INSERT INTO sessions(case_name, device, operator, started_at, finished_at, files, bytes, status, error) "
-                "VALUES (%s, %s, NULL, %s, NULL, 0, 0, 'running', NULL) RETURNING id",
-                (case, device, indexer.now()),
+                "INSERT INTO sessions(case_name, device, operator, started_at, finished_at, files, bytes, status, error, backup_password, backup_encryption) "
+                "VALUES (%s, %s, NULL, %s, NULL, 0, 0, 'running', NULL, %s, %s) RETURNING id",
+                (case, device, indexer.now(), backup_password or None, "on" if backup_password else None),
             ).fetchone()["id"]
-        current, disk = select_source(serial)
-        if current != method:
-            raise RuntimeError("Kết nối thiết bị đã thay đổi")
-        if disk:
-            _n, s = usb_svc.collect_disk(disk, dest, st)
-        elif method == "ios":
-            _n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
+        if acq_mode in ("edl", "mtk", "heimdall", "fastboot") or (acq_mode == "physical" and method != "ios"):
+            pmode = "edl" if acq_mode == "physical" else acq_mode
+            from . import physical_ffs
+            res = physical_ffs.acquire_physical(pmode, dest, loader_path=loader_path)
+            if not res.get("ok"):
+                raise RuntimeError(res.get("error") or res.get("stderr") or f"Lỗi {acq_mode}")
+            _n, s = 1, Path(res["output"]).stat().st_size if res.get("output") else 0
         else:
-            _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st)
+            current, disk = select_source(serial)
+            if current != method:
+                raise RuntimeError("Kết nối thiết bị đã thay đổi")
+            if disk:
+                if acq_mode == "block_raw":
+                    from . import block_acquire
+                    _n, s = block_acquire.collect_disk_block_raw(disk, dest, st)
+                else:
+                    _n, s = usb_svc.collect_disk(disk, dest, st)
+            elif method == "ios":
+                if acq_mode in ("ffs", "physical"):
+                    _n, s = ios_svc.collect_ios_ffs(serial, dest, st)
+                else:
+                    _n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
+            else:
+                _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st, acq_mode=acq_mode, app_pkg=app_pkg, max_steps=max_steps)
         with get_conn() as c:
             if sess_id is not None:
                 c.execute(
@@ -250,8 +265,8 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
         _event("acq.error", case, device, str(e)[:200])
 
 
-def acquire_then_extract(serial: str, case: str, device: str, dest: Path, method: str) -> None:
-    acquire_worker(serial, case, device, dest, method)
+def acquire_then_extract(serial: str, case: str, device: str, dest: Path, method: str, acq_mode: str = "logical", backup_password: str = "", loader_path: str = "", app_pkg: str = "", max_steps: int = 40) -> None:
+    acquire_worker(serial, case, device, dest, method, acq_mode=acq_mode, backup_password=backup_password, loader_path=loader_path, app_pkg=app_pkg, max_steps=max_steps)
     st = dev_common.dev_state(case, device)
     cur_stage = st["stage"]
     if cur_stage in ("imaged", "partial"):
@@ -332,3 +347,37 @@ def package_worker(case: str, device: str, dest: Path, chained=False) -> bool:
             log=f"Lỗi đóng gói: {dev_common.short_err(str(e))}",
         )
         return False
+
+
+def acquire_custom_then_extract(case: str, device: str, dest: Path, kind: str, fn) -> None:
+    """Chạy thu thập tuỳ chỉnh (Laptop SSH / Video stream) rồi đóng gói + trích xuất như luồng chính."""
+    st = dev_common.dev_state(case, device)
+    st.update(running=True, serial=kind, stage="imaging", phase="pull", files=0, total_files=0, bytes=0, total_bytes=0, pct=0, done=False, error=None, log=f"Bắt đầu thu thập {kind}…")
+    sess_id = None
+    try:
+        dest.mkdir(parents=True, exist_ok=True)
+        with get_conn() as c:
+            sess_id = c.execute(
+                "INSERT INTO sessions(case_name, device, operator, started_at, finished_at, files, bytes, status, error) "
+                "VALUES (%s, %s, NULL, %s, NULL, 0, 0, 'running', NULL) RETURNING id",
+                (case, device, indexer.now()),
+            ).fetchone()["id"]
+        n, s = fn(st)
+        with get_conn() as c:
+            if sess_id is not None:
+                c.execute("UPDATE sessions SET finished_at=%s, files=%s, bytes=%s, status='ok' WHERE id=%s", (indexer.now(), n, s, sess_id))
+            c.execute("UPDATE devices SET stage='imaged', files=%s, bytes=%s, error=NULL WHERE case_name=%s AND name=%s", (n, s, case, device))
+        st.update(stage="imaged", files=n, total_files=n, bytes=s, pct=100, running=False)
+        _event("acq.imaged", case, device, f"{kind} {n} tệp, {s} byte")
+    except Exception as e:
+        if sess_id is not None:
+            with get_conn() as c:
+                c.execute("UPDATE sessions SET finished_at=%s, status='error', error=%s WHERE id=%s", (indexer.now(), str(e)[:300], sess_id))
+        with get_conn() as c:
+            c.execute("UPDATE devices SET stage='error', error=%s WHERE case_name=%s AND name=%s", (str(e)[:300], case, device))
+        st.update(running=False, phase=None, stage="error", error=str(e)[:300], log=f"Lỗi thu thập {kind}: {str(e)[:200]}")
+        _event("acq.error", case, device, str(e)[:200])
+        return
+
+    if package_worker(case, device, dest, chained=True):
+        extract_worker(case, device, dest, partial_acq=False)

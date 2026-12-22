@@ -130,7 +130,7 @@ def _pull_units(serial: str, dest: Path) -> list[tuple[str, Path]]:
     return [(f"/sdcard/{n}", dest / "sdcard" / Path(n).parent) for n in _units_from_du(out)] or [("/sdcard/", dest)]
 
 
-def androidqf_collect(serial: str, dest: Path) -> None:
+def androidqf_collect(serial: str, dest: Path, run_root: bool = True, run_agent: bool = True, run_backup: bool = True) -> None:
     """Thu thập dữ liệu hệ thống phong phú như AndroidQF: getprop đầy đủ, settings,
     danh sách gói, service/process, logcat, bugreport và bảng kê file kèm checksum.
     Không cần root, không xóa dữ liệu trên máy."""
@@ -204,17 +204,20 @@ def androidqf_collect(serial: str, dest: Path) -> None:
             with ThreadPoolExecutor(max_workers=4) as ex:
                 list(ex.map(_pull_apk, apks))
     # 10) Nếu máy đã root sẵn: chỉ đọc (tar) dữ liệu app chat/trình duyệt (/data/data), không ghi/xóa trên máy
-    _collect_root_apps(serial, dest)
+    if run_root:
+        _collect_root_apps(serial, dest)
     # 10b) Tự động mở và cuộn đọc lịch sử/chat các app chính trước khi hiện hộp thoại adb backup
-    try:
-        from . import screen_agent
-        screen_agent.crawl_installed_apps(serial, dest)
-    except Exception as _sa_err:  # noqa: BLE001
-        import traceback
-        print(f"[screen_agent] ERROR: {_sa_err}", flush=True)
-        traceback.print_exc()
+    if run_agent:
+        try:
+            from . import screen_agent
+            screen_agent.crawl_installed_apps(serial, dest)
+        except Exception as _sa_err:  # noqa: BLE001
+            import traceback
+            print(f"[screen_agent] ERROR: {_sa_err}", flush=True)
+            traceback.print_exc()
     # 10c) ADB Backup các app còn cho phép allowBackup=true (cần người dùng xác nhận trên màn hình máy, không cần root)
-    _collect_adb_backup(serial, dest)
+    if run_backup:
+        _collect_adb_backup(serial, dest)
     # 11) Bugreport mất 2-5 phút và dữ liệu chính đã thu qua dumpsys/logcat -> mặc định bỏ qua (bật bằng MF_BUGREPORT=1)
     if os.environ.get("MF_BUGREPORT") == "1":
         try:
@@ -429,12 +432,21 @@ def tar_stream(serial: str, dest: Path, st: dict, total: int,
     return n, s
 
 
-def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, int, Path | None]:
+def collect_android(serial: str, case: str, dest: Path, st: dict, acq_mode: str = "combined", app_pkg: str = "", max_steps: int = 40) -> tuple[int, int, Path | None]:
     """Thu thập dữ liệu Android qua ADB (sim.txt, /sdcard + thẻ nhớ, _aqf/).
     Trả (files, bytes, streamed_tar_path_or_None)."""
     sim = sim_props(serial)
     if sim:
         (dest / "sim.txt").write_text("\n".join(f"{k} = {v}" for k, v in sim.items()) + "\n", encoding="utf-8")
+    if acq_mode == "agent":
+        from . import screen_agent
+        st.update(phase="pull", log="Android Agent: đang mở app & cuộn chụp màn hình…")
+        if app_pkg:
+            screen_agent._worker(serial, case, dest.name, dest, app_pkg, "up", max_steps)
+        else:
+            screen_agent.crawl_installed_apps(serial, dest, case, dest.name)
+        n, sz = tree(dest)
+        return n, sz, None
     # Chỉ lấy du -sk để ước lượng %; bỏ find | wc -l để kéo ngay không chờ đếm file
     out = subprocess.run([ADB, "-s", serial, "shell", "du -sk /sdcard/ 2>/dev/null"],
                          capture_output=True, text=True, timeout=120).stdout.split()
@@ -447,7 +459,12 @@ def collect_android(serial: str, case: str, dest: Path, st: dict) -> tuple[int, 
 
     def aqf():  # thu thập hệ thống (getprop/dumpsys/bugreport/contacts/sms/apk) song song với pull
         try:
-            androidqf_collect(serial, dest)
+            androidqf_collect(
+                serial, dest,
+                run_root=(acq_mode in ("combined", "logical", "filesystem")),
+                run_agent=(acq_mode in ("combined", "logical")),
+                run_backup=(acq_mode in ("combined", "logical", "backup")),
+            )
         except Exception as e:  # noqa: BLE001 - thu thập phụ không được làm hỏng luồng chính
             aqf_err.append(str(e)[:120])
 

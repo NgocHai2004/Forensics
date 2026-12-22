@@ -563,3 +563,37 @@ def export_chats(dest: Path) -> None:
             fn(dest)
         except Exception as e:  # noqa: BLE001 - một bộ đọc lỗi không chặn trích xuất
             print(f"{fn.__name__} lỗi: {e}")
+
+
+def collect_ios_ffs(serial: str, dest: Path, st: dict, ssh_port: int = 2222) -> tuple[int, int]:
+    """Pull iOS Full File System over USB SSH (iproxy) for jailbroken / checkm8 / palera1n devices."""
+    import shutil
+    import tarfile
+    import time
+
+    if not shutil.which("iproxy") or not shutil.which("ssh"):
+        raise RuntimeError("Thiếu iproxy hoặc ssh client trong container để kéo iOS FFS")
+    udid = udid_for(serial)
+    ffs_dir = dest / "_ios_ffs"
+    ffs_dir.mkdir(parents=True, exist_ok=True)
+    st.update(log="Đang mở tunnel USB SSH (iproxy) tới iPhone jailbreak…")
+    proxy = subprocess.Popen(["iproxy", str(ssh_port), "44", "-u", udid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(1.5)
+        tar_path = ffs_dir / "ios_ffs_var.tar"
+        cmd = [
+            "ssh", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=8", "-p", str(ssh_port),
+            "root@127.0.0.1", "tar -cf - /private/var/mobile /private/var/Keychains 2>/dev/null",
+        ]
+        with tar_path.open("wb") as out_f:
+            proc = subprocess.run(cmd, stdout=out_f, stderr=subprocess.PIPE, timeout=1800)
+        if proc.returncode != 0 or tar_path.stat().st_size < 1024:
+            tar_path.unlink(missing_ok=True)
+            raise RuntimeError("Không kết nối được SSH root trên iPhone (cần jailbreak / checkm8 / palera1n + SSH)")
+        with tarfile.open(tar_path) as tf:
+            tf.extractall(ffs_dir)
+        cnt = sum(1 for f in ffs_dir.rglob("*") if f.is_file())
+        size = sum(f.stat().st_size for f in ffs_dir.rglob("*") if f.is_file())
+        return cnt, size
+    finally:
+        proxy.terminate()

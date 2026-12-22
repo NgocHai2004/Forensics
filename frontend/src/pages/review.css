@@ -24,16 +24,26 @@
   --on: #154269;
   color-scheme: dark;
 }
-.rv .rv-tree {flex:0 0 190px;width:190px;min-width:160px;max-width:230px;resize:horizontal;background:var(--paper);border-right:1px solid var(--border);padding:10px;overflow:auto}
-.rv .rv-tree h3 {font-size:13px;margin:6px 6px 14px;overflow-wrap:anywhere}
-.rv .rv-tree details {margin:8px 0}
-.rv .rv-tree summary {display:flex;gap:7px;align-items:center;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
-.rv .rv-tree button {display:flex;width:100%;justify-content:space-between;gap:8px;padding:7px 8px;border:0;text-align:left;background:transparent;cursor:pointer}
-.rv .rv-tree button:hover {background:var(--on)}
-.rv .rv-tree b {color:var(--muted)}
+.rv .rv-tree {flex:0 0 248px;width:248px;min-width:190px;max-width:340px;resize:horizontal;background:var(--paper);border-right:1px solid var(--border);padding:0;overflow:hidden;display:flex;flex-direction:column}
+.rv .rv-tree-head {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;background:#0284c7;color:#fff;font-size:13px;font-weight:600;flex-shrink:0}
+.rv .rv-tree-head button {display:inline-flex;align-items:center;gap:4px;border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:4px;padding:2px 6px;font-size:11px;cursor:pointer}
+.rv .rv-tree-head button:hover {background:rgba(255,255,255,.28)}
+.rv .rv-tree-body {flex:1;overflow:auto;padding:6px 4px}
+.rv .rv-tree-row {display:flex;align-items:center;gap:4px;min-height:26px;padding:2px 6px;border-radius:4px;font-size:13px;user-select:none}
+.rv .rv-tree-row:hover {background:var(--on)}
+.rv .rv-tree-row.on {background:var(--on);font-weight:600}
+.rv .rv-tree-row input[type="checkbox"] {width:14px;height:14px;margin:0 2px 0 0;accent-color:var(--accent);cursor:pointer;flex-shrink:0}
+.rv .rv-tree-chev {width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;border:0;background:transparent;padding:0;color:var(--muted);cursor:pointer;flex-shrink:0}
+.rv .rv-tree-chev:hover {color:var(--ink)}
+.rv .rv-tree-ico {width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.rv .rv-tree-lbl {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;text-align:left;border:0;background:transparent;padding:0;color:inherit;font:inherit}
+.rv .rv-tree-lbl.parent {font-weight:600}
+.rv .rv-tree-cnt {margin-left:auto;padding-left:6px;font-size:12px;font-variant-numeric:tabular-nums;color:#15803d;font-weight:500;flex-shrink:0}
+.rv.night .rv-tree-cnt {color:#4ade80}
+.rv .rv-tree-children {padding-left:16px}
 .rv .rv-message {padding:12px;background:var(--on);border-radius:10px;overflow-wrap:anywhere}
 .rv .rv-message p {margin:6px 0}
-@media (max-width:1050px) {.rv .rv-tree {width:175px;min-width:145px}}
+@media (max-width:1050px) {.rv .rv-tree {flex-basis:210px;width:210px;min-width:170px}}
 .rv > * {
   overflow: auto;
   min-width: 0;

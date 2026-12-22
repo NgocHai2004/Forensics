@@ -1610,6 +1610,16 @@ def crawl_installed_apps(serial: str, dest: Path, case: str = "", device: str = 
          "Dismiss prompts if any, read all visible notes and scroll down."),
         ("miui_notes", "com.miui.notes", 8, None,
          "Dismiss prompts if any, read all visible notes and scroll down."),
+        ("momo", "com.mservice.momotransfer", 8, None,
+         "If unlocked/logged in, open Transaction History (Lịch sử giao dịch) and scroll down to capture recent transfers."),
+        ("grab", "com.grabtaxi.passenger", 8, None,
+         "If logged in, open Activity / History (Hoạt động) and Saved places, scroll down."),
+        ("shopee", "com.shopee.vn", 8, None,
+         "If logged in, open Tôi -> Đơn mua / Lịch sử đơn hàng and Chat messages, scroll down."),
+        ("vietcombank", "com.VCB", 6, None,
+         "If unlocked, capture visible recent transaction history or notifications."),
+        ("vietinbank", "com.vietinbank.ipay", 6, None,
+         "If unlocked, capture visible recent transaction history or notifications."),
     ]
 
     vision_pool = ThreadPoolExecutor(max_workers=32)
