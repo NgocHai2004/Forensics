@@ -17,12 +17,13 @@ from data_pipeline.etl import indexer
 from ..core.config import DATA, UPLOADS, MIN_FREE, clean_name
 from ..core.db import get_conn
 from ..services.acquisition import ai_wake
+from ..services import parsers, carving
 
 
 class Source(BaseModel):
     device: str
     path: str = Field(min_length=1, max_length=1024)
-    method: Literal["folder", "archive", "allocated", "deleted", "file"]
+    method: Literal["folder", "archive", "allocated", "deleted", "file", "carve"]
     md5: bool = False
     expected: str = Field(default="", pattern="^([a-fA-F0-9]{64})?$")
     offset: int = Field(default=0, ge=0, le=2**48)
@@ -158,7 +159,13 @@ def process(src, root, job, case, item, temporary):
         if item.expected and h.hexdigest() != item.expected.lower():
             raise ValueError("SHA-256 nguồn không khớp")
         update("running", "Đang đọc dữ liệu")
-        if item.method == "archive":
+        limited = False
+        if item.method == "carve":
+            update("running", "Đang tìm JPEG và PNG theo chữ ký…")
+            found, limited = carving.carve(src, root, item.offset)
+            if not found:
+                raise ValueError("Không đủ chỗ lưu ảnh" if limited else "Không tìm thấy ảnh JPEG/PNG hợp lệ")
+        elif item.method == "archive":
             unpack(src, root)
         elif item.method == "file":
             dest = root / Path(item.path).name
@@ -195,6 +202,9 @@ def process(src, root, job, case, item, temporary):
                     raise ValueError("Nguồn thay đổi trong quá trình nhập")
         if not any(p.is_file() for p in root.rglob("*")):
             raise ValueError("Không tìm thấy tệp phù hợp")
+        update("running", "Đang phân tích ứng dụng và bản ghi")
+        results = [] if item.method == "carve" else parsers.imported(root)
+        detail, errors = parsers.summary(results)
         update("running", "Đang lập chỉ mục")
         indexing = True
         indexer.scan(str(root), str(DATA), None, case, item.device, ai=False)
@@ -210,7 +220,13 @@ def process(src, root, job, case, item, temporary):
         if not run or run["status"] != "done" or not counts["n"]:
             raise ValueError((run or {}).get("message") or "Chưa lập được chỉ mục")
         ai_wake.set()
-        update("partial" if counts["errors"] else "done", f"{counts['n']} tệp · {counts['errors']} lỗi")
+        issues = counts["errors"] + errors
+        if limited:
+            detail = "Đã dừng do giới hạn số ảnh hoặc dung lượng"
+        update(
+            "partial" if issues or limited else "done",
+            f"{counts['n']} tệp · {issues} lỗi · {detail}".rstrip(" ·"),
+        )
     except Exception as exc:
         if not indexing and root.name.startswith("import_") and root.is_relative_to(UPLOADS.resolve()):
             # Keep failed input out of subsequent scans of the device.

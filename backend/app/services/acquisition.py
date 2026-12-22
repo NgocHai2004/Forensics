@@ -13,7 +13,7 @@ from ..core.db import get_conn
 from . import android as android_svc
 from . import common as dev_common
 from . import ios as ios_svc
-from . import packaging, records as records_svc, usb as usb_svc
+from . import packaging, parsers, usb as usb_svc
 
 from collections import deque
 
@@ -120,32 +120,15 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str)
                 "VALUES (%s, %s, NULL, %s, NULL, 0, 0, 'running', NULL) RETURNING id",
                 (case, device, indexer.now()),
             ).fetchone()["id"]
-        live_stop = threading.Event()
-
-        def _live_index():
-            last_cnt = 0
-            while not live_stop.wait(10.0):
-                try:
-                    cnt, _ = dev_common.tree(dest)
-                    if cnt > last_cnt:
-                        last_cnt = cnt
-                        indexer.scan(str(dest), str(DATA), None, case, device, ai=False)
-                except Exception:
-                    pass
-
-        threading.Thread(target=_live_index, daemon=True, name=f"live-idx-{device}").start()
-        try:
-            current, disk = select_source(serial)
-            if current != method:
-                raise RuntimeError("Kết nối thiết bị đã thay đổi")
-            if disk:
-                _n, s = usb_svc.collect_disk(disk, dest, st)
-            elif method == "ios":
-                _n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
-            else:
-                _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st)
-        finally:
-            live_stop.set()
+        current, disk = select_source(serial)
+        if current != method:
+            raise RuntimeError("Kết nối thiết bị đã thay đổi")
+        if disk:
+            _n, s = usb_svc.collect_disk(disk, dest, st)
+        elif method == "ios":
+            _n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
+        else:
+            _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st)
         with get_conn() as c:
             if sess_id is not None:
                 c.execute(
@@ -210,27 +193,21 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
         if (dest / "_ios_backup").is_dir():
             st.update(log="Đang dựng lại tên tệp iPhone từ dữ liệu backup…")
             ios_svc.reconstruct_files(dest, case, device)
-            if (dest / "_ios_files").is_dir():
-                st.update(log="Đang đọc tin nhắn Zalo, iMessage, WhatsApp…")
-                ios_svc.export_chats(dest)
             with get_conn() as c:
                 c.execute("DELETE FROM files WHERE path LIKE %s", (f"{dest}/_ios_backup/%",))
                 if (dest / "_ios_files").is_dir():
                     c.execute("DELETE FROM files WHERE path LIKE %s", (f"{dest}/_ios_partial/%",))
-        elif (dest / "_root_data").is_dir():
-            try:
-                ios_svc.export_messenger(dest)
-            except Exception as e:  # noqa: BLE001
-                print(f"export_messenger lỗi: {e}")
         if str(dest) in dev_common.REIMAGED:
             dev_common.REIMAGED.discard(str(dest))
             with get_conn() as c:
                 for d in ("_ios_files", "_chat", "_records"):
                     c.execute("DELETE FROM files WHERE path LIKE %s", (f"{dest}/{d}/%",))
-        try:
-            records_svc.export_records(dest)
-        except Exception as e:  # noqa: BLE001
-            print(f"export_records lỗi: {e}")
+        st.update(log="Đang phân tích ứng dụng và bản ghi…")
+        detail, errors = parsers.summary(parsers.run(dest))
+        _event("parser.partial" if errors else "parser.done", case, device, detail)
+        if errors:
+            partial_acq = True
+            partial_err = " · ".join(filter(None, [partial_err, detail]))
         indexer.scan(str(dest), str(DATA), progress, case, device, ai=False)
         if partial_acq:
             with get_conn() as c:
@@ -244,7 +221,7 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
                 running=False,
                 done=False,
                 error=partial_err,
-                log="Thu dở — đã lập chỉ mục dữ liệu hiện có, có thể xem ngay và tiếp tục thu thập",
+                log=partial_err or "Chưa thu thập đủ dữ liệu",
             )
             _event("acq.partial", case, device, (partial_err or "")[:200])
         else:
@@ -275,10 +252,13 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
 
 def acquire_then_extract(serial: str, case: str, device: str, dest: Path, method: str) -> None:
     acquire_worker(serial, case, device, dest, method)
-    cur_stage = dev_common.dev_state(case, device)["stage"]
+    st = dev_common.dev_state(case, device)
+    cur_stage = st["stage"]
     if cur_stage in ("imaged", "partial"):
+        acquisition_error = st.get("error")
         if not package_worker(case, device, dest, chained=True):
             return
+        st["error"] = acquisition_error
         extract_worker(case, device, dest, partial_acq=(cur_stage == "partial"))
 
 

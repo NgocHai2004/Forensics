@@ -10,6 +10,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from ..core.db import get_conn
 from .sources import Source, enqueue
+from .inspect_file import inspect_file
+from ..services import parsers
 
 
 def actor(request: Request):
@@ -25,6 +27,16 @@ def actor(request: Request):
 
 
 router = APIRouter(prefix="/api/review", dependencies=[Depends(actor)])
+
+
+router.add_api_route("/inspect/{fid}", inspect_file, methods=["GET"])
+
+
+@router.get("/parsers")
+def parser_list():
+    return [dict(key=p.key, label=p.label, version=p.version) for p in parsers.PLUGINS] + [
+        dict(key="records", label="Bản ghi hệ thống, Telegram, Messenger JSON và Takeout", version="1")
+    ]
 
 
 def case_id(c, case):
@@ -102,7 +114,7 @@ def source(case: str, item: Source, user=Depends(actor)):
 
 
 # Percent signs inside parameterized psycopg queries are escaped.
-TYPE = """CASE WHEN f.path LIKE '%%/_chat/%%' OR f.name LIKE 'tin_nhan_sms%%' THEN 'chat'
+TYPE = """CASE WHEN strpos(f.path,'/_chat/')>0 OR f.name LIKE 'tin_nhan_sms%%' THEN 'chat'
  WHEN f.name LIKE 'danh_ba%%' THEN 'contacts' WHEN f.name LIKE 'cuoc_goi%%' THEN 'calls'
  WHEN f.name LIKE 'tai_khoan%%' THEN 'accounts' WHEN f.name LIKE 'vi_tri%%' THEN 'gps'
  ELSE f.kind END"""
@@ -113,7 +125,7 @@ BASE = """ FROM files f LEFT JOIN review_notes n ON n.file_id=f.id AND n.digest=
  LEFT JOIN review_sources s ON s.case_id=%s AND starts_with(f.path,s.root||'/') WHERE f.collection=%s """
 FIELDS = (
     """f.id,f.name,f.kind,f.path,f.device,f.size,f.sha256,f.mtime,f.taken_at,f.indexed_at,f.lat,f.lon,
- n.starred,n.note,n.tag,s.origin,s.method,s.sha256 AS source_hash,s.actor,s.started,
+ n.starred,n.note,n.tag,s.origin,CASE WHEN starts_with(f.path,s.root||'/_derived') THEN 'derived' ELSE s.method END AS method,s.sha256 AS source_hash,s.actor,s.started,
  left(f.text_content,3000) AS content,left(f.ocr_text,1500) AS ocr,left(f.caption,500) AS caption,
  """
     + TYPE
@@ -140,7 +152,7 @@ def summary(case: str):
                 + """ AS app,f.device,count(*) AS total,
             sum(f.size) AS bytes,count(*) FILTER(WHERE n.starred) AS marked,
             count(*) FILTER(WHERE f.ocr_text<>'') AS ocr,count(*) FILTER(WHERE f.ai_pending=1) AS pending,
-            count(*) FILTER(WHERE s.method='deleted') AS recovered"""
+            count(*) FILTER(WHERE s.method IN ('deleted','carve') AND NOT starts_with(f.path,s.root||'/_derived')) AS recovered"""
                 + BASE
                 + " GROUP BY 1,2,3",
                 cid,
@@ -189,7 +201,8 @@ def browse(
                 args.append(value)
         sql += {
             "marked": " AND n.starred",
-            "deleted": " AND s.method='deleted'",
+            "deleted": " AND s.method IN ('deleted','carve') AND NOT starts_with(f.path,s.root||'/_derived')",
+            "databases": " AND (f.ext='sqlite' OR lower(f.name) ~ '[.](db|sqlite|sqlite3|sqlitedb)$')",
             "ocr": " AND f.ocr_text<>''",
             "duplicates": """ AND f.sha256<>'' AND EXISTS
                 (SELECT 1 FROM files b WHERE b.collection=f.collection AND b.sha256=f.sha256 AND b.id<>f.id)""",
@@ -206,18 +219,27 @@ def browse(
         return dict(total=total, items=items)
 
 
+FULL_FIELDS = (
+    FIELDS.replace("left(f.text_content,3000)", "f.text_content")
+    .replace("left(f.ocr_text,1500)", "f.ocr_text")
+    .replace("left(f.caption,500)", "f.caption")
+)
+
+
 @router.get("/report/{fmt}")
 def report(case: str, fmt: str, user=Depends(actor)):
     from docx import Document
     from openpyxl import Workbook
     from datetime import datetime, timezone
 
+    if fmt == "jsonl":
+        return full_export(case, user)
     if fmt not in ("docx", "xlsx", "pdf"):
         raise HTTPException(400, "Định dạng không hỗ trợ")
     with get_conn() as c:
         cid = case_id(c, case)
         rows = c.execute(
-            "SELECT " + FIELDS + BASE + " AND n.starred ORDER BY f.id LIMIT 1001", (cid, case)
+            "SELECT " + FULL_FIELDS + BASE + " AND n.starred ORDER BY f.id LIMIT 1001", (cid, case)
         ).fetchall()
         if not 1 <= len(rows) <= 1000:
             raise HTTPException(400, "Chọn từ 1 đến 1000 chứng cứ")
@@ -238,7 +260,7 @@ def report(case: str, fmt: str, user=Depends(actor)):
             app="Ứng dụng",
             tag="Nhãn",
             note="Ghi chú",
-            content="Trích đoạn",
+            content="Nội dung đã lập chỉ mục",
             ocr="OCR (AI)",
         )
         out = io.BytesIO()
@@ -289,9 +311,16 @@ def report(case: str, fmt: str, user=Depends(actor)):
             sheet.append([clean(title)])
             sheet.append(list(cols.values()))
             for row in rows:
-                sheet.append([clean(row[k]) for k in cols])
-                for cell in sheet[sheet.max_row]:
-                    cell.data_type = "s"
+                values = [clean(row[k]) for k in cols]
+                for start in range(0, max(map(len, values)), 32000):
+                    sheet.append(
+                        [
+                            v[start : start + 32000] if start == 0 or i else str(row["id"])
+                            for i, v in enumerate(values)
+                        ]
+                    )
+                    for cell in sheet[sheet.max_row]:
+                        cell.data_type = "s"
             book.save(out)
         event(
             c,
@@ -357,13 +386,15 @@ def upload_source(
 @router.get("/timeline")
 def timeline(
     case: str,
+    mode: str = "timeline",
+    peer: str = "",
     device: str = "",
     app: str = "",
     q: str = "",
     start: str = "",
     end: str = "",
     category: str = "",
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=1000000),
 ):
     with get_conn() as c:
         args = [case_id(c, case), case]
@@ -382,6 +413,12 @@ def timeline(
             " WHERE f.collection", " JOIN events e ON e.id=f.id WHERE f.collection"
         )
         args.insert(0, case)
+        if mode == "communications":
+            sql += " AND (" + TYPE + ") IN ('calls','chat') AND e.body IS NOT NULL AND strpos(e.body,' | ')>0"
+            if peer:
+                sql += """ AND (split_part(e.body,' | ',2)=%s OR split_part(e.body,' | ',3)=%s
+                  OR (f.name LIKE 'cuoc_goi%%' AND substring(split_part(e.body,' | ',2) from '[(]([^()]*)[)]$')=%s))"""
+                args.extend([peer, peer, peer])
         if q:
             sql += " AND strpos(lower(concat_ws(' ',f.name,e.body,n.tag,n.note)),lower(%s))>0"
             args.append(q)
@@ -400,3 +437,32 @@ def timeline(
             sql + " ORDER BY w.dt DESC,f.id DESC,w.body", [*args, 50 * (page - 1), args[1], case]
         ).fetchall()
         return dict(items=rows, total=rows[0]["total"] if rows else 0)
+
+
+def full_export(case, user):
+    """Stream all marked index records without materializing the whole case."""
+    import json
+    from fastapi.responses import StreamingResponse
+
+    with get_conn() as c:
+        cid = case_id(c, case)
+
+    def lines():
+        digest = hashlib.sha256()
+        count = 0
+        with get_conn() as c:
+            with c.transaction(), c.cursor(name="marked_export") as cur:
+                cur.itersize = 25
+                cur.execute("SELECT " + FULL_FIELDS + BASE + " AND n.starred ORDER BY f.id", (cid, case))
+                for record in cur:
+                    data = (json.dumps(record, ensure_ascii=False, default=str) + "\n").encode()
+                    digest.update(data)
+                    count += 1
+                    yield data
+            event(c, cid, user, "Xuất JSONL", f"{count} chứng cứ · {digest.hexdigest()}")
+
+    return StreamingResponse(
+        lines(),
+        media_type="application/x-ndjson",
+        headers={"Content-Disposition": f'attachment; filename="case-{cid}.jsonl"'},
+    )

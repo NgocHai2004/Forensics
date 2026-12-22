@@ -1,3 +1,5 @@
+import { EvidenceInspector } from './EvidenceInspector'
+import { Database, Binary, MessageCircleMore, FileJson, ListFilter } from 'lucide-react'
 import { Clock3, Camera, CalendarDays, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { hint } from '../components/hint'
 import {
@@ -37,6 +39,8 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 const icons: Record<string, LucideIcon> = {
+  databases: Database,
+  communications: MessageCircleMore,
   tasks: ListChecks,
   verify: ShieldCheck,
   history: History,
@@ -84,17 +88,20 @@ const types: Record<string, string> = {
   other: 'Khác',
 }
 const modes: Record<string, string> = {
+  databases: 'Cơ sở dữ liệu',
+  communications: 'Liên lạc',
   all: 'Tất cả',
   timeline: 'Dòng thời gian',
   duplicates: 'Tệp trùng SHA-256',
   ocr: 'Có chữ OCR',
-  deleted: 'Tệp phục hồi',
+  deleted: 'Phục hồi dữ liệu',
   marked: 'Đã chọn báo cáo',
   tasks: 'Nguồn & tác vụ',
   verify: 'Toàn vẹn',
   history: 'Bàn giao & nhật ký',
 }
 const methods: Record<string, string> = {
+  carve: 'Ảnh RAW · tìm JPEG/PNG theo chữ ký',
   file: 'Một tệp',
   archive: 'Gói TAR / ZIP, bản sao lưu dạng nén',
   folder: 'Thư mục / bản sao lưu',
@@ -130,6 +137,7 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
     [tag, setTag] = useState(row.tag || ''),
     [star, setStar] = useState(!!row.starred)
   const [msg, setMsg] = useState('')
+  const [inspect, setInspect] = useState(false)
   const url = '/file/' + row.id
   async function save() {
     try {
@@ -155,12 +163,28 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
       >
         <Star size={17} fill={star ? 'currentColor' : 'none'} />
       </button>{' '}
+      <button {...hint('Xem HEX và bảng SQLite')} onClick={() => setInspect(true)}>
+        <Binary size={17} />
+      </button>
+      {inspect && (
+        <EvidenceInspector
+          url={base.replace('ACTION', 'inspect/' + row.id)}
+          name={row.name}
+          close={() => setInspect(false)}
+        />
+      )}
       <a href={url} target="_blank" rel="noreferrer">
         #{row.id} · {row.name} ↗
       </a>
       {row.kind === 'image' && <img src={'/thumb/' + row.id} alt={row.name} />}
       {row.kind === 'video' && <video controls src={url} />}
       {row.kind === 'audio' && <audio controls src={url} />}
+      {row.method === 'carve' && (
+        <p>
+          Ảnh tìm theo chữ ký · vị trí byte 0x{row.name.split('_')[1]?.split('.')[0]} · chưa xác định trạng
+          thái xóa
+        </p>
+      )}
       {row.body && <pre>{row.body}</pre>}
       {lines.length > 1 &&
         !/^\d{4}-/.test(lines[0][0]) &&
@@ -186,7 +210,7 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
             'Thiết bị': row.device,
             'Ứng dụng': row.app,
             'Nguồn nhập': row.origin,
-            'Phương thức': methods[row.method],
+            'Phương thức': row.method === 'derived' ? 'Bản ghi phân tích' : methods[row.method],
             'Tiếp nhận': row.actor,
             'Ngày nhập': row.started,
             'Đường dẫn': row.path,
@@ -236,12 +260,22 @@ function Details({ row, base, reload }: { row: Row; base: string; reload: () => 
     </aside>
   )
 }
-function Intake({ devices, base, reload }: { devices: Row[]; base: string; reload: () => void }) {
-  const [method, setMethod] = useState('archive'),
+function Intake({
+  devices,
+  base,
+  reload,
+  recovery = false,
+}: {
+  recovery?: boolean
+  devices: Row[]
+  base: string
+  reload: () => void
+}) {
+  const [method, setMethod] = useState(recovery ? 'carve' : 'archive'),
     [local, setLocal] = useState(true),
     [busy, setBusy] = useState(false),
     [msg, setMsg] = useState('')
-  const raw = ['allocated', 'deleted'].includes(method)
+  const raw = ['allocated', 'deleted', 'carve'].includes(method)
   const upload = local && method !== 'folder'
   return (
     <form
@@ -284,11 +318,13 @@ function Intake({ devices, base, reload }: { devices: Row[]; base: string; reloa
       <fieldset>
         <legend>2 · Nguồn</legend>
         <select value={method} onChange={(e) => setMethod(e.target.value)}>
-          {Object.entries(methods).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
+          {Object.entries(methods)
+            .filter(([k]) => !recovery || ['deleted', 'carve'].includes(k))
+            .map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
         </select>
         {method !== 'folder' && (
           <label>
@@ -307,8 +343,12 @@ function Intake({ devices, base, reload }: { devices: Row[]; base: string; reloa
           </label>
         )}
         <p>
-          {raw ? 'Chỉ ảnh RAW đã giải mã. Phục hồi dựa trên metadata còn lại. ' : ''}Nguồn lớn dùng thư mục
-          máy chủ /evidence/case.
+          {method === 'carve'
+            ? 'RAW đã giải mã · sector 512 B · ảnh liền mạch ≤ 32 MiB, tối đa 10.000 ảnh. '
+            : raw
+              ? 'Chỉ ảnh RAW đã giải mã. Phục hồi dựa trên metadata còn lại. '
+              : ''}
+          Nguồn lớn dùng thư mục máy chủ /evidence/case.
         </p>
       </fieldset>
       <fieldset>
@@ -346,16 +386,24 @@ export default function Review() {
     [category, setCategory] = useState(''),
     [app, setApp] = useState(''),
     [device, setDevice] = useState('')
+  const [peer, setPeer] = useState('')
   const [q, setQ] = useState(''),
     [start, setStart] = useState(''),
     [end, setEnd] = useState(''),
     [page, setPage] = useState(1)
+  const [plugins, setPlugins] = useState<Row[]>([])
+  useEffect(() => {
+    call(base.replace('ACTION', 'parsers'))
+      .then(setPlugins)
+      .catch((e) => setErr(String(e)))
+  }, [base])
   const [expanded, setExpanded] = useState(true)
   const [items, setItems] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
     [idx, setIdx] = useState(0),
     [version, setVersion] = useState(0)
   const reload = () => setVersion((v) => v + 1)
+  const jRunning = summary.sources.some((s) => s.state === 'running')
   const panel = ['tasks', 'verify', 'history'].includes(mode)
   useEffect(() => {
     let alive = true
@@ -369,12 +417,12 @@ export default function Review() {
       .catch((e) => {
         if (alive) setErr(String(e))
       })
-    const timer = mode === 'tasks' ? setTimeout(reload, 5000) : 0
+    const timer = mode === 'tasks' || (mode === 'deleted' && jRunning) ? setTimeout(reload, 5000) : 0
     return () => {
       alive = false
       clearTimeout(timer)
     }
-  }, [base, name, mode, version])
+  }, [base, name, mode, version, jRunning])
   useEffect(() => {
     if (panel) return
     let alive = true
@@ -382,9 +430,9 @@ export default function Review() {
     const timer = setTimeout(
       () =>
         call(
-          base.replace('ACTION', mode === 'timeline' ? 'timeline' : 'files') +
+          base.replace('ACTION', ['timeline', 'communications'].includes(mode) ? 'timeline' : 'files') +
             '&' +
-            new URLSearchParams({ mode, q, app, device, start, end, category, page: String(page) }),
+            new URLSearchParams({ mode, peer, q, app, device, start, end, category, page: String(page) }),
         )
           .then((j) => {
             if (alive) {
@@ -408,7 +456,7 @@ export default function Review() {
       alive = false
       clearTimeout(timer)
     }
-  }, [base, mode, q, app, device, start, end, category, page, version, panel])
+  }, [base, mode, peer, q, app, device, start, end, category, page, version, panel])
   function reset() {
     setPage(1)
     setIdx(0)
@@ -416,6 +464,7 @@ export default function Review() {
   }
   function show(m: string, c = '') {
     reset()
+    setPeer('')
     setMode(m)
     setCategory(c)
     setApp('')
@@ -428,6 +477,22 @@ export default function Review() {
   const sum = (key: string, c = '') =>
     groups.reduce((n, g) => n + (!c || c === g.category ? Number(g[key]) : 0), 0)
   const row = items[idx]
+  function contact(f: Row) {
+    const parts = String(f.body).split(' | ')
+    return (
+      (f.category === 'calls' || f.name.startsWith('tin_nhan_sms') ? parts[1] : parts[2]) ||
+      parts[1] ||
+      f.name
+    )
+  }
+  function communicationText(f: Row) {
+    const parts = String(f.body).split(' | ')
+    return (
+      (f.category === 'calls' || f.name.startsWith('tin_nhan_sms') ? parts[2] : parts[1]) +
+      ' · ' +
+      parts.slice(3).join(' | ')
+    )
+  }
   const apps = Array.from(new Set(groups.map((g) => g.app).filter(Boolean))).sort()
   return (
     <CaseShell
@@ -464,7 +529,7 @@ export default function Review() {
             </button>
           ))}
           <hr />
-          {['timeline', 'duplicates', 'deleted', 'ocr', 'marked'].map((k) => (
+          {['communications', 'databases', 'timeline', 'duplicates', 'deleted', 'ocr', 'marked'].map((k) => (
             <button key={k} {...hint(modes[k])} className={mode === k ? 'on' : ''} onClick={() => show(k)}>
               <Glyph id={k} />
             </button>
@@ -562,6 +627,14 @@ export default function Review() {
                 </article>
               ))}
               <Intake devices={devices} base={base} reload={reload} />
+              <details>
+                <summary>Bộ đọc ứng dụng ({plugins.length})</summary>
+                {plugins.map((p) => (
+                  <p key={p.key}>
+                    {p.label} · v{p.version}
+                  </p>
+                ))}
+              </details>
               <h3>Trung tâm tác vụ</h3>
               {sources.map((s) => (
                 <article key={s.id}>
@@ -676,6 +749,32 @@ export default function Review() {
           )}
           {!panel && (
             <>
+              {mode === 'deleted' && (
+                <>
+                  <details>
+                    <summary>Phục hồi từ ảnh RAW</summary>
+                    <Intake recovery devices={devices} base={base} reload={reload} />
+                  </details>
+                  {sources
+                    .filter((s) => ['carve', 'deleted'].includes(s.method))
+                    .slice(0, 3)
+                    .map((s) => (
+                      <p key={s.id}>
+                        #{s.id} · {s.origin} · {states[s.state]} · {s.detail}
+                      </p>
+                    ))}
+                </>
+              )}
+              {mode === 'communications' && peer && (
+                <button
+                  onClick={() => {
+                    reset()
+                    setPeer('')
+                  }}
+                >
+                  {peer} ×
+                </button>
+              )}
               <div className="rv-filter">
                 <input
                   type="search"
@@ -753,18 +852,30 @@ export default function Review() {
               </div>
               {mode === 'marked' && sum('marked') > 0 && (
                 <p>
+                  <a
+                    href={base.replace('ACTION', 'report/jsonl')}
+                    {...hint('Tải toàn bộ bản ghi đã chọn · JSONL')}
+                  >
+                    <FileJson size={17} />
+                  </a>{' '}
                   {sum('marked')} tệp ·{' '}
-                  <a href={base.replace('ACTION', 'report/docx')} {...hint('Xuất Word')}>
-                    <FileText size={17} />
-                  </a>{' '}
-                  ·{' '}
-                  <a href={base.replace('ACTION', 'report/xlsx')} {...hint('Xuất Excel')}>
-                    <FileSpreadsheet size={17} />
-                  </a>{' '}
-                  ·{' '}
-                  <a href={base.replace('ACTION', 'report/pdf')} {...hint('Xuất PDF')}>
-                    <FileType size={17} />
-                  </a>
+                  {sum('marked') > 1000 ? (
+                    <small>Trên 1.000 tệp · dùng JSONL</small>
+                  ) : (
+                    <>
+                      <a href={base.replace('ACTION', 'report/docx')} {...hint('Xuất Word')}>
+                        <FileText size={17} />
+                      </a>{' '}
+                      ·{' '}
+                      <a href={base.replace('ACTION', 'report/xlsx')} {...hint('Xuất Excel')}>
+                        <FileSpreadsheet size={17} />
+                      </a>{' '}
+                      ·{' '}
+                      <a href={base.replace('ACTION', 'report/pdf')} {...hint('Xuất PDF')}>
+                        <FileType size={17} />
+                      </a>
+                    </>
+                  )}
                 </p>
               )}
               {mode === 'timeline' && (
@@ -779,8 +890,8 @@ export default function Review() {
                     <th>Thời gian</th>
                     <th>Thiết bị</th>
                     <th>Nguồn</th>
-                    <th>Chứng cứ</th>
-                    <th>Trích đoạn</th>
+                    <th>{mode === 'communications' ? 'Liên hệ / Nhóm' : 'Chứng cứ'}</th>
+                    <th>{mode === 'communications' ? 'Nội dung' : 'Trích đoạn'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -791,7 +902,9 @@ export default function Review() {
                           <span
                             tabIndex={0}
                             className="rv-time"
-                            {...hint(f.body ? 'Sự kiện' : f.taken_at ? 'Ghi nhận' : 'Sửa tệp')}
+                            {...hint(
+                              f.body ? 'Giờ sự kiện theo bản ghi nguồn' : f.taken_at ? 'Ghi nhận' : 'Sửa tệp',
+                            )}
                           >
                             {f.body ? (
                               <CalendarDays size={14} />
@@ -806,18 +919,41 @@ export default function Review() {
                         <td title={f.device}>{f.device}</td>
                         <td>{f.app || types[f.category]}</td>
                         <td>
-                          <button onClick={() => setExpanded(true)}>
-                            {f.starred ? '★ ' : ''}
-                            {f.name}
-                          </button>
+                          {mode === 'communications' ? (
+                            <button
+                              {...hint('Lọc theo liên hệ hoặc nhóm')}
+                              onClick={() => {
+                                reset()
+                                setPeer(
+                                  f.category === 'calls'
+                                    ? contact(f).match(/\(([^()]*)\)$/)?.[1] || contact(f)
+                                    : contact(f),
+                                )
+                              }}
+                            >
+                              <ListFilter size={13} />
+                              {contact(f)}
+                            </button>
+                          ) : (
+                            <button onClick={() => setExpanded(true)}>
+                              {f.starred ? '★ ' : ''}
+                              {f.name}
+                            </button>
+                          )}
                         </td>
                         <td>
                           <small className="rv-snippet">
-                            {f.method === 'deleted' ? 'Phục hồi · ' : ''}
+                            {f.method === 'carve'
+                              ? 'Theo chữ ký · '
+                              : f.method === 'deleted'
+                                ? 'Theo metadata · '
+                                : ''}
                             {f.tag}{' '}
-                            {f.body ||
-                              f.note ||
-                              f.content?.replace(/^\d{4}-\d{2}-\d{2} [\d:]+ \| /, '').slice(0, 100)}
+                            {mode === 'communications'
+                              ? communicationText(f)
+                              : f.body ||
+                                f.note ||
+                                f.content?.replace(/^\d{4}-\d{2}-\d{2} [\d:]+ \| /, '').slice(0, 100)}
                           </small>
                         </td>
                       </tr>

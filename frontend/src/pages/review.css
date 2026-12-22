@@ -296,3 +296,74 @@
   font-size: 19px;
   color: var(--accent);
 }
+
+.rv .rv-inspect {
+  margin: auto;
+  background: var(--paper);
+  color: var(--ink);
+  width: min(1050px, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 16px 50px #0004;
+}
+.rv .rv-inspect::backdrop {
+  background: #07142c99;
+}
+.rv .rv-inspect header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.rv .rv-inspect button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.rv .rv-inspect button[aria-pressed='true'] {
+  background: var(--on);
+  color: var(--accent);
+}
+.df-work .rv .rv-inspect pre {
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre;
+  font: 13px/1.6 monospace;
+  background: var(--bg);
+  padding: 12px;
+}
+.df-work .rv .rv-inspect form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.rv .rv-inspect input {
+  width: 130px;
+}
+.rv .rv-grid {
+  overflow: auto;
+  max-height: 62vh;
+}
+.df-work .rv .rv-grid table {
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+}
+.df-work .rv .rv-grid table :is(th, td) {
+  display: table-cell;
+  top: 0;
+  width: auto;
+  min-width: 100px;
+  max-width: 300px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rv .rv-inspect article {
+  overflow-wrap: anywhere;
+}

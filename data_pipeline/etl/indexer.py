@@ -473,7 +473,7 @@ def _sqlite_carve_deleted(db_path: str, max_chars: int = 30000) -> list[tuple[st
                 strs = _carve_strings(pg[8:] if len(pg) > 8 else pg, seen)
                 if strs:
                     loc = f"SQLite freelist trang {pno}"
-                    line = f"[Đã xóa trong SQLite · freelist trang {pno}] " + " | ".join(strs)
+                    line = f"[Chuỗi còn sót trong SQLite · chưa xác minh · freelist trang {pno}] " + " | ".join(strs)
                     units.append((loc, line))
                     total += len(line)
                     if total >= max_chars:
@@ -504,7 +504,7 @@ def _sqlite_carve_deleted(db_path: str, max_chars: int = 30000) -> list[tuple[st
                     fb = nxt_fb
                 if strs:
                     loc = f"SQLite vùng trống trang {pno}"
-                    line = f"[Đã xóa trong SQLite · trang {pno}] " + " | ".join(strs)
+                    line = f"[Chuỗi còn sót trong SQLite · chưa xác minh · trang {pno}] " + " | ".join(strs)
                     units.append((loc, line))
                     total += len(line)
                     if total >= max_chars:
@@ -914,6 +914,10 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
             row["error"] = f"{len(fails)} khung/trang lỗi: {fails[0]}"[:500]
     if kind != "image" and row["text_content"] is None and chunks:
         row["text_content"] = "\n".join(c[2] for c in chunks)[:MAX_TEXT]
+        if ext=="txt" and ("/_chat/" in path or "/_records/" in path):
+            # Preserve boundaries of long messages across search chunks.
+            with open(path, encoding="utf-8",errors="replace") as stream:
+                row["text_content"]=stream.read(MAX_TEXT).replace("\x00","")
     conn.execute(
         "UPDATE files SET taken_at=%(taken_at)s, lat=%(lat)s, lon=%(lon)s, width=%(width)s, height=%(height)s, "
         "caption=%(caption)s, ocr_text=%(ocr_text)s, tags=%(tags)s, text_content=%(text_content)s, "

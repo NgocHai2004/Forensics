@@ -813,7 +813,7 @@ def _export_ios_photo_locations(dest: Path, out: Path) -> int:
     return len(rows)
 
 
-def export_records(dest: Path) -> int:
+def export_records(dest: Path, errors=None) -> int:
     """Xuất toàn bộ bản ghi cấu trúc (danh bạ, cuộc gọi, SMS, thông báo, hệ thống, Safari, KnowledgeC, ghi chú)."""
     out = dest / "_records"
     out.mkdir(exist_ok=True)
@@ -851,7 +851,10 @@ def export_records(dest: Path) -> int:
         try:
             total += fn(dest, out)
         except Exception as e:  # noqa: BLE001
-            print(f"{fn.__name__} lỗi: {e}")
+            if errors is not None:
+                errors.append(dict(key=fn.__name__, count=0, error=str(e)[:200] or type(e).__name__))
+            else:
+                print(f"{fn.__name__} lỗi: {e}")
     scr = dest / "_aqf/screen"
     if scr.is_dir():
         for f in sorted(scr.glob("*.txt")):
