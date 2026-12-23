@@ -127,6 +127,17 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str,
             if not res.get("ok"):
                 raise RuntimeError(res.get("error") or res.get("stderr") or f"Lỗi {acq_mode}")
             _n, s = 1, Path(res["output"]).stat().st_size if res.get("output") else 0
+            # nối FFS -> carving: raw image thiếu filesystem -> photorec lấy lại file đã mất
+            _img = res.get("output")
+            if _img and Path(_img).is_file():
+                from . import carving
+                try:
+                    _c, _ = carving.photorec_carve(Path(_img), dest)
+                    if _c:
+                        _n += _c
+                        st.update(log=f"Đã carving +{_c} file từ image {pmode} — sẵn sàng xem và đóng gói")
+                except Exception:  # noqa: BLE001 - carving fail không giết acquisition
+                    pass
         else:
             current, disk = select_source(serial)
             if current != method:

@@ -6,7 +6,7 @@ RUN cargo build --release
 
 FROM python:3.12-slim
 WORKDIR /srv
-RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core ffmpeg adb fastboot heimdall-flash libimobiledevice-utils usbmuxd sleuthkit testdisk foremost tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng pcscd libpcsclite-dev openssh-client sshpass git swig gcc libc6-dev libusb-1.0-0 libpython3-dev libfuse2 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core ffmpeg adb fastboot heimdall-flash libimobiledevice-utils usbmuxd irecovery libusbmuxd-tools sleuthkit testdisk foremost tesseract-ocr tesseract-ocr-vie tesseract-ocr-eng pcscd libpcsclite-dev openssh-client sshpass git swig gcc libc6-dev libusb-1.0-0 libpython3-dev libfuse2 && rm -rf /var/lib/apt/lists/*
 COPY --from=rust-build /build/target/release/mf-fast /usr/local/bin/mf-fast
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir hatchling timecode
