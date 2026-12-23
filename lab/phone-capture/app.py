@@ -149,6 +149,10 @@ def ios_ui(xml: str, split_label: bool = False):
                 pick = []
             pick.sort(key=lambda n: (round((rect(n)[1] + rect(n)[3] / 2) / 10), rect(n)[0]))
             memo[e] = list(dict.fromkeys(label(n) for n in pick))
+            if len(pick) == 1 and pick[0].tag == "XCUIElementTypeButton" and pick[0].get("label") and pick[0].get("value"):
+                # dòng Telegram (một Button, có khung bọc): label = "Tên\nGhim / Tắt thông báo / chưa đọc",
+                # value = "Tin nhắn\nTừ: người gửi\ntin\ngiờ"
+                memo[e].append(pick[0].get("value"))
         return memo[e]
 
     def rows_of(e):
@@ -162,9 +166,9 @@ def ios_ui(xml: str, split_label: bool = False):
     groups = [e for e in root.iter() if len(e) > 1]
     box = max((e for e in groups if e.tag in IOS_SCROLL), key=lambda e: len(rows_of(e)), default=None)
     if box is None or len(rows_of(box)) < 2:
-        # không có khung cuộn chuẩn (Telegram): khung phải dài quá đáy màn hình và có từ 3 dòng, để popup vài nút
-        # không bị coi là danh sách rồi bị bấm
-        box = max((e for e in groups if sum(rect(e)[1::2]) > sh and len(rows_of(e)) >= 3),
+        # không có khung cuộn chuẩn (Telegram): khung phải dài quá đáy màn hình (hoặc cao hơn màn hình: cuộn tới cuối thì khung
+        # kết thúc ngay trên thanh tab, không còn quá đáy) và có từ 3 dòng, để popup vài nút không bị coi là danh sách rồi bị bấm
+        box = max((e for e in groups if (sum(rect(e)[1::2]) > sh or rect(e)[3] > sh) and len(rows_of(e)) >= 3),
                   key=lambda e: len(rows_of(e)), default=None)
     if box is None:
         return [], tuple(t for n in root.iter() if vis(n) for t in [label(n)] if t)
@@ -600,7 +604,7 @@ def parse_dates(texts) -> list[date]:
 def row_name(sig: str) -> tuple[str, list[str]]:
     """(tên, các chữ còn lại) của một dòng. Bỏ qua chữ cái / con số của ảnh đại diện đứng trước tên
     (ảnh nhóm Zalo trên iPhone có chữ "F" và số thành viên "12" đứng trước tên nhóm)."""
-    parts = sig.split("|")
+    parts = [ln for p in sig.split("|") for ln in p.split("\n")]  # dòng Telegram: tên, rồi "Pinned", "Muted"... cách nhau bằng xuống dòng
     i = next((k for k, p in enumerate(parts) if len(p.strip()) > 1 and not p.strip().isdigit()), 0)
     return parts[i], parts[:i] + parts[i + 1:]
 
@@ -622,7 +626,7 @@ def wait(s: float):
 
 
 # --- K1 (Android) / K8 (iPhone): vòng lặp tự động, chạy nền, một lượt một lúc ---
-JOB = {"running": False, "stop": False, "status": "chưa chạy"}
+JOB = {"running": False, "stop": False, "status": "chưa chạy", "warn": []}  # warn: việc còn thiếu, hiện ở trạng thái thay cho "xong"
 
 
 def capture_chat(dev_id: str, max_pages: int, tag: str):
@@ -659,18 +663,57 @@ def capture_chat(dev_id: str, max_pages: int, tag: str):
     log(dev_id, "dừng vì đủ số trang tối đa, có thể chưa hết", tag=tag, pages=max_pages)
 
 
+def report_gaps(dev_id: str, src: str, rows: list):
+    """Nhóm cần lấy thành viên mà bảng không có thành viên nào (không mở được, trang thông tin không đọc được, quá số chat tối đa):
+    ghi nhật ký và nhắc ở trạng thái lượt chạy, không để thành "xong".
+    shortcut: nhóm mà tin cuối do chính mình gửi không nhận ra được là nhóm, nên không thể biết là thiếu."""
+    got = {g for g, _, _ in rows if g}
+    want = [row_name(s)[0] for g, s, _ in rows if not g and (wanted(s) if FILTER["names"] else looks_group(s))]
+    miss = [w for w in dict.fromkeys(want) if w not in got]
+    if miss:
+        log(dev_id, "chưa lấy được thành viên của nhóm", app=src, nhom=miss)
+        JOB["warn"].append(f"{src}: chưa lấy thành viên của {len(miss)} nhóm ({', '.join(miss)})")
+
+
+def same_list(before: set, entries: list) -> bool:
+    """Màn hình đang là danh sách đã thấy trước khi bấm vào chat: còn hiện ít nhất nửa số tên dòng lúc đó.
+    So tên các dòng chứ không so từng chữ: tin mới đến làm dòng đổi tin cuối, giờ, thứ tự."""
+    return len(before & {row_name(e[0])[0] for e in entries}) >= max(1, len(before) // 2)
+
+
+def back_button(dev) -> bool:
+    """Bấm nút "Quay lại" ở góc trên trái (toạ độ đọc từ cây giao diện, chỉ iPhone). False nếu màn hình không có nút đó."""
+    hit = find_text(dev, lambda t: fold(t).strip() in ("quay lai", "back"), 0, 0.15)
+    if hit:
+        dev.tap(*hit)
+    return bool(hit)
+
+
 def capture_list(dev_id: str, max_entries: int, max_pages: int, prefix: str = "", members: list | None = None):
     """Mở từng mục của danh sách đang hiện, chụp hết, quay lại; hết mục mới thì cuộn danh sách xuống.
     Lọc người: chỉ mở chat có tên khớp, tìm đủ thì dừng. Lọc ngày: bỏ qua chat có tin cuối trước ngày bắt đầu.
     members: không chụp tin mà lấy thành viên nhóm ghi vào đây; chỉ mở dòng trông như nhóm, hoặc đúng tên trong bộ lọc."""
     dev = get_dev(dev_id)
     names, since = FILTER["names"], FILTER["since"]
-    done, found, n = set(), set(), 0
+    done, found, n, before = set(), set(), 0, set()  # before: tên các dòng trên danh sách ngay trước khi bấm vào chat
     while n < max_entries and not JOB["stop"]:
         if names and found >= set(names):
             log(dev_id, "đã tìm đủ người cần chụp", names=names)
             return
         entries, texts = dev.ui()
+        for k in range(4):  # iPhone: vuốt Back hay hụt (màn hình vẫn là chat / trang thông tin), mà cứ tin là đã về danh sách thì
+            # đọc nhầm bong bóng tin nhắn thành dòng, rồi báo "hết danh sách": phải thấy lại đúng danh sách lúc trước khi bấm vào
+            if not before or not isinstance(dev, IOS) or same_list(before, entries):
+                break
+            if k == 3:
+                raise RuntimeError("không về được danh sách chat sau 3 lần Quay lại: dừng, không báo là đã đủ")
+            how = "bấm nút Quay lại" if back_button(dev) else "vuốt Back lại"  # không có nút thì vuốt lại, không đoán là đã ở gốc
+            if how == "vuốt Back lại":
+                dev.back()
+            log(dev_id, f"chưa về tới danh sách, {how}", lan=k + 1, man_hinh=[row_name(e[0])[0][:30] for e in entries[:3]])
+            wait(WAIT_BACK)
+            entries, texts = dev.ui()
+        before = set()
         pick = None
         for e in entries:
             sig = e[0]
@@ -695,6 +738,7 @@ def capture_list(dev_id: str, max_entries: int, max_pages: int, prefix: str = ""
                 return
             continue
         sig, x, y, _ = pick  # mỗi vòng chỉ mở một mục rồi đọc lại màn hình: quay lại xong danh sách có thể xê dịch
+        before = {row_name(e[0])[0] for e in entries}
         done.add(sig)
         if names:
             found.add(wanted(sig))
@@ -710,7 +754,7 @@ def capture_list(dev_id: str, max_entries: int, max_pages: int, prefix: str = ""
             fetch_members(dev_id, tag, sig, members, max_pages)
         dev.back()
         log(dev_id, "quay lại", tag=tag)
-        wait(WAIT_BACK)
+        wait(WAIT_BACK)  # đầu vòng sau so màn hình với `before` để biết đã về tới danh sách chưa
 
 
 def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entries: int, max_pages: int,
@@ -786,6 +830,8 @@ def capture_all(dev_id: str, apps: list[str], pin: str, airplane: bool, max_entr
                     dev.launch(key)  # mở lại để về đầu danh sách
                     wait(WAIT_LAUNCH)
                     capture_list(dev_id, max_entries, max_pages, prefix=f"{key}_", members=rows)
+                    if not JOB["stop"]:
+                        report_gaps(dev_id, name, rows)
             finally:
                 write_table(dev_id, key, rows)
         dev.home()
@@ -806,15 +852,59 @@ NOT_CONTACT = re.compile(r"the cua toi|my card|[\d .,]+ (lien he|contacts?)")
 MEMBERS = re.compile(r"\b(thanh vien|members?|participants?|nguoi tham gia)\b")
 # chữ trên nút có thể thay đổi nhóm hoặc gửi gì đó đi: không bao giờ bấm
 DENY = re.compile(r"\b(them|add|moi|invite|roi|leave|xoa|delete|chan|block|bao cao|report|duyet|link)\b")
-TABLE_HEAD = ["nguồn", "loại", "thuộc nhóm", "tên / số", "chữ khác trên dòng", "ảnh"]
+TABLE_HEAD = ["nguồn", "loại", "thuộc nhóm", "tên / số", "ghim", "tắt thông báo", "chưa đọc", "tin cuối từ", "tin cuối",
+              "giờ", "trạng thái", "chữ khác trên dòng", "ảnh"]
+PIN = re.compile(r"pinned|da ghim")
+MUTE = re.compile(r"muted|da tat thong bao")
+UNREAD = re.compile(r"(\d+ tin nhan )?chua doc|unread( reactions?| mentions?)?")
+SENT = ("tin nhan gui di", "outgoing message")  # Telegram: tin cuối do chủ máy gửi
+STATUS = re.compile(r"da doc|da gui|da nhan|read|sent|delivered|seen")
+TIME = re.compile(r"\d{1,2}:\d{2}( ?[ap]m)?|\d{1,2}[/.]\d{1,2}([/.]\d{2,4})?|t\.?[2-7]|cn|chu nhat|hom nay|hom qua|today|"
+                  r"yesterday|mon|tue|wed|thu|fri|sat|sun")
+
+
+def row_fields(sig: str) -> dict:
+    """Tách chữ của một dòng chat thành cột: ghim, tắt thông báo, chưa đọc, người gửi tin cuối, tin cuối, giờ, trạng thái.
+    App không gắn sẵn các nhãn này (Zalo, Messenger...): chữ sau tên vào "tin cuối", trừ giờ nếu đứng cuối."""
+    name, rest = row_name(sig)
+    f, left = dict.fromkeys(("pin", "mute", "unread", "sender", "status", "text", "time"), ""), []
+    f["name"] = name
+    for t in rest:
+        k = fold(t).strip()
+        if PIN.fullmatch(k):
+            f["pin"] = "có"
+        elif MUTE.fullmatch(k):
+            f["mute"] = "có"
+        elif UNREAD.fullmatch(k):
+            f["unread"] = t.strip()
+        elif k in ("tin nhan", "message", "messages"):
+            pass
+        elif k in SENT:
+            f["sender"] = "Bạn"
+        elif k.startswith(("tu: ", "from: ")):
+            f["sender"] = t.split(": ", 1)[1].strip()
+        elif STATUS.fullmatch(k) and not left:
+            f["status"] = t.strip()
+        elif t.strip():
+            left.append(t.strip())
+    if left and TIME.fullmatch(fold(left[-1])):
+        f["time"] = left.pop()
+    f["text"] = " ".join(left)
+    return f
 
 
 def looks_group(sig: str) -> bool:
-    """Đoán dòng chat là nhóm: tên có chữ "nhóm"/"group", hoặc tin cuối dạng "Tên: ..." mà Tên không phải mình.
+    """Đoán dòng chat là nhóm: tên có chữ "nhóm"/"group", hoặc tin cuối của người khác tên chat (Telegram: "Từ: người gửi";
+    Zalo...: "Tên: ..." mà Tên không phải mình).
     shortcut: chỉ đoán theo chữ trên dòng; nhóm có tin cuối do mình gửi hay tin hệ thống thì sót, gõ tên nhóm vào bộ lọc để lấy chắc."""
-    name, rest = row_name(sig)
-    return bool(re.search(r"\b(nhom|group)\b", fold(name))) or any(
-        (m := re.match(r"([^:]{1,30}):\s", t)) and fold(m[1]).strip() not in ME for t in rest)
+    f = row_fields(sig)
+    n = fold(f["name"]).strip()
+    if re.search(r"\b(nhom|group)\b", n):
+        return True
+    if f["sender"]:  # chat 1-1: người gửi là chính tên chat ("BotFather, Verified" thì người gửi là "BotFather")
+        s = fold(f["sender"]).strip()
+        return s not in ME and s != n.split(",")[0].strip()
+    return any((m := re.match(r"([^:]{1,30}):\s", t)) and fold(m[1]).strip() not in ME for t in row_name(sig)[1])
 
 
 def overlap(a: list, b: list) -> int:
@@ -899,9 +989,10 @@ def fetch_members(dev_id: str, tag: str, sig: str, rows: list, max_pages: int):
                 wait(WAIT_SWIPE)
         found = []
         scan(dev_id, f"{tag}_TV", found, max_pages, group=name)
-        # bỏ dòng tiêu đề / dòng đếm: "12 thành viên", "Xem thành viên (13)", "Members"
-        rows.extend(r for r in found if not re.fullmatch(r"(xem )?([\d .,]+ )?(thanh vien|members?)( \([\d .,]+\))?",
-                                                          fold(r[1]).strip()))
+        # bỏ dòng tiêu đề / dòng đếm: "12 thành viên", "Xem thành viên (13)", "Members"; và nút "Thêm người" (Telegram)
+        rows.extend(r for r in found if not re.fullmatch(
+            r"(xem )?([\d .,]+ )?(thanh vien|members?)( \([\d .,]+\))?|them nguoi|add people|them thanh vien|add members?",
+            fold(r[1]).strip()))
     for _ in range(depth):
         dev.back()
         wait(WAIT_BACK)
@@ -929,14 +1020,20 @@ def write_table(dev_id: str, key: str, rows: list):
             first, rest = row_name(sig)
             kind = (src.lower() if key in SYSTEM else "thành viên" if g else "nhóm" if first in groups
                     else "nhóm?" if looks_group(sig) else "chat")
-            w.writerow([xl(v) for v in (src, kind, g, first, " · ".join(rest), shot)])
+            if key in SYSTEM or g:  # danh bạ, cuộc gọi, thành viên: giữ nguyên chữ, không có cột chat
+                extra = [""] * 7 + [" · ".join(rest)]
+            else:
+                f = row_fields(sig)
+                extra = [f[k] for k in ("pin", "mute", "unread", "sender", "text", "time", "status")] + [""]
+            w.writerow([xl(v) for v in (src, kind, g, first, *extra, shot)])
     add_file(dev_id, p, "lưu bảng", app=src, dong=len(rows))
 
 
 def run_job(dev_id: str, fn, *args):
     try:
         fn(dev_id, *args)
-        JOB["status"] = "đã dừng theo yêu cầu" if JOB["stop"] else "xong"
+        JOB["status"] = ("đã dừng theo yêu cầu" if JOB["stop"] else
+                         "xong nhưng thiếu: " + "; ".join(JOB["warn"]) if JOB["warn"] else "xong")
     except Exception as e:  # luồng nền: đưa lỗi lên giao diện và nhật ký thay vì chết lặng
         JOB["status"] = f"lỗi: {e}"
         log(dev_id, "lỗi", detail=str(e))
@@ -1128,11 +1225,34 @@ def get_log(dev: str):
     return {"dir": d.name, "items": [json.loads(x) for x in reversed(lines)]}
 
 
+_SUM: dict = {}   # (đường dẫn bảng, giờ sửa) -> [nguồn, số dòng chính, số thành viên]: bảng đã đọc thì không đọc lại
+_MODE: dict = {}  # tên phiên -> chế độ chạy, lấy từ dòng "bắt đầu tự động" trong nhật ký (ghi một lần, không đổi nữa)
+
+
+def session_info(p: Path) -> dict:
+    """Tóm tắt một phiên để chọn trong danh sách: số ảnh, mỗi bảng (nguồn, số dòng, số thành viên), chế độ chạy."""
+    tables = []
+    for t in sorted(p.glob("danh_sach_*.csv"), key=lambda t: t.stat().st_mtime):
+        k = (str(t), t.stat().st_mtime_ns)
+        if k not in _SUM:
+            with open(t, encoding="utf-8-sig", newline="") as f:
+                rows = [r for r in list(csv.reader(f))[1:] if len(r) > 2]
+            _SUM[k] = [rows[0][0] if rows else t.stem[len("danh_sach_"):], sum(not r[2] for r in rows), sum(bool(r[2]) for r in rows)]
+        tables.append(_SUM[k])
+    if p.name not in _MODE and (p / "log.jsonl").exists():
+        with open(p / "log.jsonl", encoding="utf-8") as f:
+            for _, line in zip(range(20), f):
+                if '"bắt đầu tự động"' in line:
+                    _MODE[p.name] = json.loads(line).get("mode", "")
+                    break
+    return {"dir": p.name, "shots": len(list(p.glob("*.png"))), "tables": tables, "mode": _MODE.get(p.name, "")}
+
+
 @app.get("/api/sessions")
 def sessions():
     """Các phiên đã chụp, mới nhất trước (tên thư mục bắt đầu bằng ngày giờ)."""
     ds = sorted((p for p in RUNS.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
-    return [{"dir": p.name, "shots": len(list(p.glob("*.png")))} for p in ds]
+    return [session_info(p) for p in ds]
 
 
 def run_dir(name: str) -> Path:
@@ -1146,8 +1266,11 @@ def read_rows(d: Path) -> list[list[str]]:
     rows = []
     for p in sorted(d.glob("danh_sach_*.csv"), key=lambda p: p.stat().st_mtime):
         with open(p, encoding="utf-8-sig", newline="") as f:
-            rows += [[v[1:] if v[:1] == "'" and v[1:2] in ("=", "+", "-", "@") else v for v in r]
-                     for r in list(csv.reader(f))[1:]]
+            data = list(csv.reader(f))
+        old = len(data[0]) == 6 if data else False  # bảng của bản cũ: nguồn, loại, nhóm, tên, chữ khác, ảnh
+        for r in data[1:]:
+            r = [v[1:] if v[:1] == "'" and v[1:2] in ("=", "+", "-", "@") else v for v in r]
+            rows.append(r[:4] + [""] * 7 + r[4:] if old else r)
     return rows
 
 
@@ -1162,7 +1285,8 @@ GROUP_KINDS = ("nhóm", "nhóm?")
 CAVEATS = ("dừng vì đủ số trang tối đa, có thể chưa hết",
            "trang này không khớp dòng nào với trang trước: có thể sót hoặc lặp dòng", "bỏ qua app chưa cài",
            "không mở được app", "bỏ qua app: không tìm thấy danh sách chat", "không thấy tên nhóm ở đầu chat, bỏ qua",
-           "không thấy mục thành viên: không phải nhóm", "lỗi")
+           "không thấy mục thành viên: không phải nhóm", "chưa lấy được thành viên của nhóm",
+           "chưa về tới danh sách, bấm nút Quay lại", "lỗi")
 
 
 def ordered(rows: list) -> list:
@@ -1261,8 +1385,9 @@ def build_xlsx(d: Path) -> bytes:
                 [[s, g, len(m), ", ".join(m) or None, None if m else "chưa lấy thành viên"]
                  for s, g in groups for m in [[r[3] for r in rows if r[0] == s and r[2] == g]]])
     for s in sources:
-        table_sheet(s, ["Loại", "Thuộc nhóm", "Tên / số", "Chữ khác trên dòng", "Ảnh", "SHA-256 của ảnh"],
-                    [[r[1], r[2] or None, r[3], r[4] or None, r[5], sha.get(r[5])]
+        table_sheet(s, ["Loại", "Thuộc nhóm", "Tên / số", "Ghim", "Tắt thông báo", "Chưa đọc", "Tin cuối từ", "Tin cuối", "Giờ",
+                        "Trạng thái", "Chữ khác trên dòng", "Ảnh", "SHA-256 của ảnh"],
+                    [[r[1], r[2] or None, r[3], *(v or None for v in r[4:12]), r[12], sha.get(r[12])]
                      for r in ordered([r for r in rows if r[0] == s])])
     buf = io.BytesIO()
     wb.save(buf)
@@ -1306,7 +1431,7 @@ def auto_start(a: Act):
         fn, args = capture_chat, (a.max_pages, f"C{datetime.now():%H%M%S}")
     FILTER.update(names=[n.strip() for n in a.names.split(",") if n.strip()], since=a.date_from, until=a.date_to,
                   speed=a.speed)
-    JOB.update(running=True, stop=False, status="đang chạy")
+    JOB.update(running=True, stop=False, status="đang chạy", warn=[])
     log(a.dev, "bắt đầu tự động", mode=a.mode, apps=a.apps, airplane=a.airplane, members=a.members, max_pages=a.max_pages,
         max_entries=a.max_entries, nguoi=FILTER["names"], tu_ngay=str(a.date_from or ""), den_ngay=str(a.date_to or ""),
         toc_do=a.speed)
