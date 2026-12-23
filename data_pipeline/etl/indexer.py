@@ -606,14 +606,43 @@ def describe(llm, jpeg, fails):
         fails.append(f"{type(e).__name__}: {e}")
 
 
-def same_image(conn, sha):
+def same_image(conn, sha, dh=None):
     """Ảnh trùng nội dung (cùng SHA-256) đã có kết quả AI -> dùng lại, không gọi LLM lần nữa."""
     r = conn.execute(
         "SELECT caption, ocr_text, tags FROM files WHERE sha256 = %s AND kind = 'image' "
         "AND caption IS NOT NULL AND error IS NULL LIMIT 1",
         (sha,),
     ).fetchone()
-    return r and {"caption": r["caption"], "ocr_text": r["ocr_text"] or "", "tags": json.loads(r["tags"] or "[]")}
+    if r:
+        return {"caption": r["caption"], "ocr_text": r["ocr_text"] or "", "tags": json.loads(r["tags"] or "[]")}
+    if dh is None:
+        return None
+    return _dhash_match(dh)
+
+
+# --- dhash 8x8: near-duplicate detection ---
+_DHASH_CACHE: dict = {}
+
+
+def _dhash_int(data):
+    try:
+        im = ImageOps.exif_transpose(Image.open(BytesIO(data))).convert("L")
+    except Exception:
+        return None
+    w, h = im.size
+    if w < 2 or h < 2:
+        return None
+    im = im.resize((9, 8))
+    px = list(im.getdata())
+    bits = sum(1 if px[i] < px[i + 1] else 0 for i in range(71))
+    return bits
+
+
+def _dhash_match(dh):
+    for k, v in _DHASH_CACHE.items():
+        if (k ^ dh).bit_count() <= 8:
+            return v
+    return None
 
 
 def pdf_chunks(path, llm, fails, defer=None):
@@ -845,9 +874,12 @@ def index_one(conn, llm, path, data_dir, collection=None, device=None, ai=True, 
             elif not ai:
                 pending = max(row["width"], row["height"]) > AI_MIN_SIDE
             else:
-                d = same_image(conn, row["sha256"]) or llm.describe_image(jpeg)
+                _dh = _dhash_int(jpeg)
+                d = same_image(conn, row["sha256"], _dh) or llm.describe_image(jpeg)
                 row["caption"], row["ocr_text"] = d["caption"], d["ocr_text"]
                 row["tags"] = json.dumps(d["tags"], ensure_ascii=False)
+                if _dh is not None:
+                    _DHASH_CACHE[_dh] = {"caption": d["caption"], "ocr_text": d["ocr_text"], "tags": d["tags"]}
                 chunks = [(None, "image", f"{d['caption']}\n{d['ocr_text']}")]
         elif no_ai:
             row["tags"] = '["cache"]'
