@@ -10,7 +10,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
-from . import app_parsers, extended_artifacts, recovery_extras, sqlite_recovery, email_parser
+from . import app_parsers, extended_artifacts, recovery_extras, sqlite_recovery, email_parser, cdr_parser
 from .common import APPLE_EPOCH, ro_sqlite, safe_name, vn_time, write_parts
 
 
@@ -860,6 +860,7 @@ def export_records(dest: Path, errors=None) -> int:
         recovery_extras.export_trash_and_recycle,
         recovery_extras.export_ott_cache,
         email_parser.export_email_records,
+        cdr_parser.export_cdr_records,
     ):
         try:
             total += fn(dest, out)
