@@ -14,7 +14,7 @@ from ..core.config import MIN_FREE
 HEAD = re.compile(
     b"\xff\xd8\xff"
     b"|\x89PNG\r\n\x1a\n"
-    b"|%PDF-1\."
+    rb"|%PDF-1\."
     b"|SQLite format 3\x00"
     b"|PK\x03\x04"
     b"|OggS"
