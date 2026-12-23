@@ -121,7 +121,7 @@ def _units_from_du(out: str) -> list[str]:
 def _pull_units(serial: str, dest: Path) -> list[tuple[str, Path]]:
     """/sdcard chia theo từng mục; Android/ và Android/data/ tách sâu thêm một cấp (ảnh/tệp Zalo, Telegram... nằm ở đó).
     Hợp các mục = toàn bộ /sdcard như trước. Không liệt kê được -> kéo cả /sdcard một luồng như cũ."""
-    sh = ('cd /sdcard/ && for x in * .[!.]* ..?* Android/* Android/data/*; do case "$x" in Android|Android/data) ;; '
+    sh = ('cd /sdcard/ && for x in * .[!.]* ..?* Android/* Android/data/* Android/media/*; do case "$x" in Android|Android/data|Android/media) ;; '
           '*) [ -e "$x" ] && du -sk "$x";; esac; done 2>/dev/null')
     try:
         out = subprocess.run([ADB, "-s", serial, "shell", sh], capture_output=True, text=True, timeout=600).stdout
@@ -161,6 +161,14 @@ def androidqf_collect(serial: str, dest: Path, run_root: bool = True, run_agent:
         ("usagestats.txt", "dumpsys usagestats", 90),
         ("telephony.txt", "dumpsys telephony.registry; echo '---ISUB---'; dumpsys isub", 60),
         ("clipboard.txt", "dumpsys clipboard", 30),
+        ("batterystats.txt", "dumpsys batterystats --history 2>/dev/null || dumpsys batterystats", 90),
+        ("power.txt", "dumpsys power", 60),
+        ("usb.txt", "dumpsys usb", 60),
+        ("connectivity.txt", "dumpsys connectivity", 60),
+        ("sensorservice.txt", "dumpsys sensorservice", 60),
+        ("bluetooth_opp.txt", "content query --uri content://btopp/btopp 2>/dev/null || true", 60),
+        ("user_dictionary.txt", "content query --uri content://user_dictionary/words 2>/dev/null || true", 60),
+        ("dropbox.txt", "dumpsys dropbox --print 2>/dev/null | head -n 4000 || true", 60),
         ("media_images.txt", "content query --uri content://media/external/images/media --projection _display_name:_data:date_taken:latitude:longitude:size --sort 'date_taken DESC'", 90),
         ("media_video.txt", "content query --uri content://media/external/video/media --projection _display_name:_data:date_taken:duration:size --sort 'date_taken DESC'", 90),
         ("media_audio.txt", "content query --uri content://media/external/audio/media --projection _display_name:_data:date_added:duration:size --sort 'date_added DESC'", 90),
@@ -228,9 +236,16 @@ def androidqf_collect(serial: str, dest: Path, run_root: bool = True, run_agent:
 
 _ROOT_APP_DIRS = (
     "/data/data/com.facebook.orca/databases",
+    "/data/data/com.facebook.orca/cache",
     "/data/data/com.zing.zalo/databases",
+    "/data/data/com.zing.zalo/cache",
+    "/data/data/com.zing.zalo/app_webview",
     "/data/data/org.telegram.messenger/files",
+    "/data/data/org.telegram.messenger/cache",
     "/data/data/com.whatsapp/databases",
+    "/data/data/com.whatsapp/cache",
+    "/data/data/com.viber.voip/databases",
+    "/data/data/com.viber.voip/cache",
     "/data/data/com.android.chrome/app_chrome/Default",
 )
 
@@ -432,7 +447,54 @@ def tar_stream(serial: str, dest: Path, st: dict, total: int,
     return n, s
 
 
-def collect_android(serial: str, case: str, dest: Path, st: dict, acq_mode: str = "combined", app_pkg: str = "", max_steps: int = 40) -> tuple[int, int, Path | None]:
+
+def _pull_incremental_android(serial: str, dest: Path, st: dict) -> tuple[int, int] | None:
+    """Chi kéo tệp mới hoặc đổi kích thước trên /sdcard (bỏ qua toàn bộ tệp cũ đã lưu trong dest/sdcard)."""
+    out_root = dest / "sdcard"
+    if not out_root.is_dir():
+        return None
+    st.update(phase="pull", log="Đang quét danh sách tệp mới trên Android (bỏ qua tệp cũ)…")
+    try:
+        res = subprocess.run(
+            [ADB, "-s", serial, "shell", "cd /sdcard && find . -type f -exec stat -c '%s|%n' {} + 2>/dev/null"],
+            capture_output=True, text=True, timeout=180,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    lines = [l.strip() for l in (res.stdout or "").splitlines() if "|" in l]
+    if not lines:
+        return None
+    to_pull: list[tuple[str, Path, int]] = []
+    for line in lines:
+        sz_s, _, rel_s = line.partition("|")
+        if not sz_s.isdigit():
+            continue
+        sz = int(sz_s)
+        rel = Path(rel_s.lstrip("./"))
+        if not rel.parts or rel.is_absolute() or ".." in rel.parts:
+            continue
+        local_f = out_root / rel
+        if local_f.is_file() and local_f.stat().st_size == sz:
+            continue
+        to_pull.append((f"/sdcard/{rel.as_posix()}", local_f, sz))
+    total_new = sum(x[2] for x in to_pull)
+    st.update(total_files=len(to_pull), total_bytes=total_new, files=0, bytes=0, pct=0,
+              log=f"Tìm thấy {len(to_pull):,} tệp mới/thay đổi ({total_new / 1048576:.1f} MB) — đang kéo…")
+    done_n = done_b = 0
+    for remote_p, local_f, sz in to_pull:
+        local_f.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            subprocess.run([ADB, "-s", serial, "pull", "-a", remote_p, str(local_f)], capture_output=True, timeout=300)
+            if local_f.is_file():
+                done_n += 1
+                done_b += local_f.stat().st_size
+                st.update(files=done_n, bytes=done_b, pct=min(99, round(100 * done_b / total_new)) if total_new else 100)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return done_n, done_b
+
+
+def collect_android(serial: str, case: str, dest: Path, st: dict, acq_mode: str = "combined", app_pkg: str = "", max_steps: int = 40, incremental: bool = False) -> tuple[int, int, Path | None]:
     """Thu thập dữ liệu Android qua ADB (sim.txt, /sdcard + thẻ nhớ, _aqf/).
     Trả (files, bytes, streamed_tar_path_or_None)."""
     sim = sim_props(serial)
@@ -462,8 +524,8 @@ def collect_android(serial: str, case: str, dest: Path, st: dict, acq_mode: str 
             androidqf_collect(
                 serial, dest,
                 run_root=(acq_mode in ("combined", "logical", "filesystem")),
-                run_agent=(acq_mode in ("combined", "logical")),
-                run_backup=(acq_mode in ("combined", "logical", "backup")),
+                run_agent=(not incremental and acq_mode in ("combined", "logical")),
+                run_backup=(not incremental and acq_mode in ("combined", "logical", "backup")),
             )
         except Exception as e:  # noqa: BLE001 - thu thập phụ không được làm hỏng luồng chính
             aqf_err.append(str(e)[:120])
@@ -476,7 +538,9 @@ def collect_android(serial: str, case: str, dest: Path, st: dict, acq_mode: str 
     streamed = None
     raw_arc = arc_tf = None
     try:
-        streamed = tar_stream(serial, dest, st, total, None)
+        streamed = _pull_incremental_android(serial, dest, st) if incremental else None
+        if streamed is None:
+            streamed = tar_stream(serial, dest, st, total, None)
         if streamed is None:
             arc_tf.close(); arc_tf = None
             raw_arc.close(); raw_arc = None

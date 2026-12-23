@@ -5,7 +5,7 @@ import { AudioLines, CalendarRange, Database, FileText, Film, Filter, Image as I
 import { api, CASE_STATUS, CATEGORY_LABEL, fmtBytes, fmtNum } from "../api";
 import { useFx } from "../context";
 import { CAT_COLOR, ErrorBox, Panel } from "../ui";
-import { DeviceGrid, EntityTypesCard, SubjectsCard, SummaryCard, TimelineCard, TopPeers, TopPersons } from "./OverviewCards";
+import { DeviceGrid, EntityTypesCard, SensorTimelineCard, SubjectsCard, SummaryCard, TimelineCard, TopPeers, TopPersons } from "./OverviewCards";
 
 type Stats = {
   totals: { files: number; top_files: number; original_bytes: string; all_bytes: string; duplicate_files: number };
@@ -204,6 +204,7 @@ export function OverviewTab({ tools }: { tools?: ReactNode }) {
           </div>
         </Panel>
         <EntityTypesCard />
+        <SensorTimelineCard />
         <SummaryCard name={c.name} description={c.description} caseRow={c} devices={s.sources.length} files={s.totals.files} bytes={s.totals.original_bytes} events={hist?.total ?? null} from={hist?.from ?? null} to={hist?.to ?? null} />
       </div>
     </div>

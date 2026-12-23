@@ -94,7 +94,7 @@ def select_source(serial):
     return "adb", None
 
 
-def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str, acq_mode: str = "logical", backup_password: str = "", loader_path: str = "", app_pkg: str = "", max_steps: int = 40) -> None:
+def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str, acq_mode: str = "logical", backup_password: str = "", loader_path: str = "", app_pkg: str = "", max_steps: int = 40, incremental: bool = False) -> None:
     """ĐÓNG IMAGE: kéo dữ liệu thô + thu thập hệ thống, rồi đóng gói tar + manifest SHA256."""
     st = dev_common.dev_state(case, device)
     st.update(
@@ -141,9 +141,9 @@ def acquire_worker(serial: str, case: str, device: str, dest: Path, method: str,
                 if acq_mode in ("ffs", "physical"):
                     _n, s = ios_svc.collect_ios_ffs(serial, dest, st)
                 else:
-                    _n, s = ios_svc.collect_ios(serial, dest, st, sess_id)
+                    _n, s = ios_svc.collect_ios(serial, dest, st, sess_id, incremental=incremental)
             else:
-                _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st, acq_mode=acq_mode, app_pkg=app_pkg, max_steps=max_steps)
+                _n, s, _arc_path = android_svc.collect_android(serial, case, dest, st, acq_mode=acq_mode, app_pkg=app_pkg, max_steps=max_steps, incremental=incremental)
         with get_conn() as c:
             if sess_id is not None:
                 c.execute(
@@ -265,8 +265,8 @@ def extract_worker(case: str, device: str, dest: Path, partial_acq: bool = False
         _event("acq.error", case, device, str(e)[:200])
 
 
-def acquire_then_extract(serial: str, case: str, device: str, dest: Path, method: str, acq_mode: str = "logical", backup_password: str = "", loader_path: str = "", app_pkg: str = "", max_steps: int = 40) -> None:
-    acquire_worker(serial, case, device, dest, method, acq_mode=acq_mode, backup_password=backup_password, loader_path=loader_path, app_pkg=app_pkg, max_steps=max_steps)
+def acquire_then_extract(serial: str, case: str, device: str, dest: Path, method: str, acq_mode: str = "logical", backup_password: str = "", loader_path: str = "", app_pkg: str = "", max_steps: int = 40, incremental: bool = False) -> None:
+    acquire_worker(serial, case, device, dest, method, acq_mode=acq_mode, backup_password=backup_password, loader_path=loader_path, app_pkg=app_pkg, max_steps=max_steps, incremental=incremental)
     st = dev_common.dev_state(case, device)
     cur_stage = st["stage"]
     if cur_stage in ("imaged", "partial"):

@@ -171,13 +171,34 @@ def create_image(req: ImageReq):
 def list_images(case: str):
     case = clean_name(case)
     with get_conn() as c:
-        return [
+        items = [
             dict(r) for r in c.execute(
                 "SELECT id, source, name, size, sha256, status, error, created_at "
                 "FROM packages WHERE case_name=%s ORDER BY id DESC",
                 (case,),
             ).fetchall()
         ]
+    for it in items:
+        stem = it["name"].removesuffix(".tar.gz").removesuffix(".tar")
+        man = PACKAGES / f"{stem}.manifest.json"
+        ex_c, rec_c = None, None
+        if man.is_file():
+            try:
+                m = json.loads(man.read_text(encoding="utf-8"))
+                ex_c = m.get("extracted_count")
+                rec_c = m.get("recovered_count")
+                if ex_c is None and isinstance(m.get("files"), list):
+                    rec_c = sum(1 for x in m["files"] if packaging._is_recovered_rel(x.get("rel", "")))
+                    ex_c = len(m["files"]) - rec_c
+            except Exception:
+                pass
+        it["extracted_count"] = ex_c
+        it["recovered_count"] = rec_c
+        if ex_c is not None and rec_c is not None:
+            it["image_kind"] = "mixed" if (ex_c > 0 and rec_c > 0) else ("recovered" if rec_c > 0 else "extracted")
+        else:
+            it["image_kind"] = "extracted"
+    return items
 
 
 @router.get("/api/images/{img_id}/file")

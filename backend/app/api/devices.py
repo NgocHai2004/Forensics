@@ -49,9 +49,11 @@ APP_SQL = {
     "skype": "kind IN ('chat','appdata') AND (path ILIKE '%%skype%%' OR path ILIKE '%%teams%%')",
     "notes": "path ILIKE '%%/_records/ghi_chu/%%' OR path ILIKE '%%/_records/man_hinh_keep%%' OR path ILIKE '%%/_records/man_hinh_%%notes%%' OR path ILIKE '%%NoteStore.sqlite' OR path ILIKE '%%com.coloros.note/%%' OR path ILIKE '%%com.miui.notes/%%' OR path ILIKE '%%com.samsung.android.app.notes/%%' OR path ILIKE '%%com.google.android.keep/%%'",
     "calendar": "kind IN ('chat','appdata') AND path ILIKE '%%calendar%%'",
-    "wifi": "path ILIKE '%%/_aqf/wifi%%' OR path ILIKE '%%/_records/wifi%%' OR path ILIKE '%%/com.apple.wifi.known-networks.plist' OR path ILIKE '%%/SystemConfiguration/com.apple.wifi%%.plist' OR path ILIKE '%%/WifiConfigStore%%.xml'",
+    "wifi": "path ILIKE '%%/_aqf/wifi%%' OR path ILIKE '%%/_records/wifi%%' OR path ILIKE '%%/_records/ket_noi_mang%%' OR path ILIKE '%%/com.apple.wifi.known-networks.plist' OR path ILIKE '%%/SystemConfiguration/com.apple.wifi%%.plist' OR path ILIKE '%%/WifiConfigStore%%.xml'",
     "wallet": "kind IN ('chat','appdata') AND (path ILIKE '%%wallet%%' OR path ILIKE '%%banking%%' OR path ILIKE '%%momo%%')",
     "apk": "kind = 'setting' OR path ILIKE '%%.apk'",
+    "trash": "path ILIKE '%%/_recovered_trash/%%' OR path ILIKE '%%/_records/thung_rac%%' OR path ILIKE '%%/.trashed-%%' OR path ILIKE '%%/.Trash/%%' OR path ILIKE '%%/$Recycle.Bin/%%'",
+    "ott_cache": "path ILIKE '%%/_recovered_ott_cache/%%' OR path ILIKE '%%/_records/cache_app_ott%%'",
 }
 
 # Mục là bản ghi: số trên icon = số dòng bản ghi (tin, cuộc gọi, liên hệ, mạng Wi-Fi, ghi chú), không phải số tệp.
@@ -133,6 +135,7 @@ class DeviceActionReq(BaseModel):
     loader_path: str = ""
     app_pkg: str = ""
     max_steps: int = 40
+    incremental: bool = False
 
 
 class PullReq(BaseModel):
@@ -490,7 +493,10 @@ def device_image(req: DeviceActionReq):
     case, device = clean_name(req.case), clean_name(req.device)
     if case == "__all__":
         raise HTTPException(400, "Vui lòng vào một vụ án cụ thể trước khi thu thập")
-    _not_extracted(case, device)
+    if not req.incremental:
+        _not_extracted(case, device)
+    elif dev_common.dev_state(case, device).get("running"):
+        raise HTTPException(409, "thiết bị đang thu thập")
     serial = req.serial
     method, disk = acquisition.select_source(serial)
     need = MIN_FREE + (2 * usb_svc.disk_used(f"/dev/{disk['block']}", disk["size"]) if disk else 0)
@@ -498,10 +504,24 @@ def device_image(req: DeviceActionReq):
         raise HTTPException(507, f"ổ dữ liệu không đủ chỗ (cần {need / 2**30:.0f} GB trống)")
     _ensure_device(case, device, serial, "hdd" if disk else "phone")
     dest = UPLOADS / case / device
+    if not dest.exists():
+        with get_conn() as c:
+            r = c.execute("SELECT path FROM files WHERE collection=%s AND device=%s LIMIT 1", (case, device)).fetchone()
+        if r and r.get("path"):
+            p_str = str(Path(r["path"]).resolve())
+            marker = f"/{device}/"
+            if marker in p_str:
+                old_dev_dir = Path(p_str.split(marker, 1)[0]) / device
+                if old_dev_dir.is_dir() and old_dev_dir != dest:
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    old_dev_dir.rename(dest)
+                    op, np = f"{old_dev_dir}/", f"{dest}/"
+                    with get_conn() as c:
+                        c.execute("UPDATE files SET path=%s || SUBSTRING(path FROM %s) WHERE collection=%s AND device=%s AND LEFT(path, %s)=%s", (np, len(op) + 1, case, device, len(op), op))
     for k in [k for k in _raw_cache if k[0] == str(dest)]:
         _raw_cache.pop(k, None)
     dev_common.claim(case, device, serial)
-    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest, method, req.mode, req.backup_password, req.loader_path, req.app_pkg, req.max_steps), daemon=True).start()
+    threading.Thread(target=acquisition.acquire_then_extract, args=(serial, case, device, dest, method, req.mode, req.backup_password, req.loader_path, req.app_pkg, req.max_steps, req.incremental), daemon=True).start()
     with get_conn() as c:
         audit(c, "device.image", f"{case}/{device}", method)
     return {"status": "started", "serial": serial}
@@ -681,11 +701,24 @@ class CloudPullReq(BaseModel):
 def cloud_pull_endpoint(req: CloudPullReq):
     from ..services import cloud_pull
     case, device = clean_name(req.case), clean_name(req.device)
+    if case == "__all__":
+        raise HTTPException(400, "Vui lòng vào một vụ án cụ thể trước khi thu thập Cloud")
+    _ensure_device(case, device, f"cloud://{req.provider}", "other")
     dest = UPLOADS / case / device
     dest.mkdir(parents=True, exist_ok=True)
-    if req.provider == "icloud":
-        return cloud_pull.pull_icloud(req.username, req.password, dest, req.twofa_code)
-    return cloud_pull.pull_token_json(req.provider, req.token, dest)
+    res = (
+        cloud_pull.pull_icloud(req.username, req.password, dest, req.twofa_code)
+        if req.provider == "icloud"
+        else cloud_pull.pull_token_json(req.provider, req.token, dest)
+    )
+    if res.get("ok"):
+        threading.Thread(
+            target=indexer.scan,
+            args=(str(dest), str(DATA), None, case, device),
+            kwargs={"ai": False},
+            daemon=True,
+        ).start()
+    return res
 
 
 class LaptopAcqReq(BaseModel):

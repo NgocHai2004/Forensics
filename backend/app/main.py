@@ -1,5 +1,7 @@
 """FastAPI application entrypoint: lifespan, routers, and SPA fallback."""
 import json
+import os
+from pathlib import Path
 import threading
 from contextlib import asynccontextmanager
 
@@ -16,6 +18,7 @@ from .services import acquisition, cds_sync
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI):
+    Path(os.environ.get('TMPDIR', '/tmp')).mkdir(parents=True, exist_ok=True)
     init_schema()
     with get_conn() as c:
         c.execute("UPDATE review_sources SET state='error',detail='Bị gián đoạn khi khởi động lại' WHERE state='running'")

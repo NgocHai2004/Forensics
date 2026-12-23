@@ -2172,6 +2172,20 @@
 .veronica-os .fx-ovcat-ico { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; color: var(--cat); background: color-mix(in srgb, var(--cat) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cat) 38%, transparent); }
 .veronica-os .fx-ovcat button { grid-template-columns: 24px minmax(0, 1fr) auto 64px; }
 .veronica-os .fx-ovd > .fx-area-ents .fx-ent-chips--scroll { max-height: none; }
+/* ---- Cảm biến & sức khoẻ theo thời gian (12/2026) ---- */
+.veronica-os .fx-sens { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.veronica-os .fx-sens-sum { display: flex; align-items: center; gap: 7px; padding: 6px 9px; border-radius: 9px; border: 1px solid var(--fx-line, rgba(148,163,184,.18)); background: rgba(255,255,255,0.02); color: inherit; font: inherit; font-size: 13px; width: 100%; text-align: left; cursor: pointer; }
+.veronica-os .fx-sens-sum > span { color: var(--text2, #c0c0da); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-sens-sum > b { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text, #f3f3fb); }
+.veronica-os .fx-sens-sum[aria-expanded="true"] { border-color: rgba(34,211,238,.45); background: rgba(34,211,238,.05); }
+.veronica-os .fx-sens-sum[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.veronica-os .fx-sens-list { list-style: none; margin: 6px 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.veronica-os .fx-sens-list li { display: grid; grid-template-columns: 124px minmax(0,1fr) auto; gap: 8px; padding: 4px 0; border-bottom: 1px dashed color-mix(in srgb, var(--fx-line,#94a3b8) 40%, transparent); font-size: 12.5px; }
+.veronica-os .fx-sens-list li:last-child { border-bottom: 0; }
+.veronica-os .fx-sens-list .fx-sens-ts { font-variant-numeric: tabular-nums; color: var(--text3,#9a9ab6); white-space: nowrap; }
+.veronica-os .fx-sens-list .fx-sens-label { color: var(--text2,#c0c0da); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veronica-os .fx-sens-list .fx-sens-val { font-variant-numeric: tabular-nums; color: var(--text,#f3f3fb); text-align: right; }
+
 @media (min-width: 1280px) and (min-height: 600px) {
   .veronica-os .cview.fx .fx-center:has(> .fx-cases--view > .fx-ov) { overflow: hidden; display: flex; flex-direction: column; padding-bottom: 14px; }
   .veronica-os .cview.fx .fx-cases--view:has(> .fx-ov) { flex: 1 1 auto; min-height: 0; }

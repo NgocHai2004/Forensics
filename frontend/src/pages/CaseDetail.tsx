@@ -64,7 +64,7 @@ const VIEW_LABEL = { column: 'Column view', grid: 'Grid view', conversation: 'Co
 
 export interface ArtifactItem {
   id: string
-  category: 'chat' | 'call' | 'contact' | 'media' | 'document' | 'other'
+  category: 'chat' | 'call' | 'contact' | 'media' | 'document' | 'other' | 'network' | 'health' | 'activity' | 'account' | 'system_rec' | 'browser' | 'share' | 'recovered_rec'
   subCategory: string
   chatId: string
   profileName: string
@@ -270,6 +270,24 @@ function EvidenceWorkspace() {
   // State bộ lọc và chế độ xem Magnet AXIOM
   const [selectedCategory, setSelectedCategory] = useState<string>(sp.get('category') === 'devinfo' ? 'devinfo' : 'all')
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>('all')
+  const [originFilter, setOriginFilter] = useState<'all' | 'extracted' | 'recovered'>('all')
+  const recoverySourceLabel = (a: { raw?: { path?: string } }) => {
+    const p = (a.raw?.path || '').toLowerCase()
+    if (p.includes('/_recovered_ott_cache/') || p.includes('/_records/cache_app_ott')) return L('Cache app OTT', 'OTT Cache')
+    if (p.includes('/_records/khoi_phuc_sqlite_deleted') || p.includes('/_records/sqlite_deleted')) return 'SQLite Deleted'
+    if (p.includes('/$recycle.bin/') || p.includes('/.trash/') || p.includes('/.trashes/')) return L('Thùng rác PC', 'PC Trash')
+    if (p.includes('/.trashed-') || p.includes('/_recovered_trash/') || p.includes('/_records/thung_rac') || p.includes('/.thumbnails/')) return L('Thùng rác thiết bị', 'Device Trash')
+    if (/\/offset_[0-9a-f]{16}\./.test(p)) return L('Carving chữ ký', 'File Carving')
+    return ''
+  }
+  const isRecoveredArtifact = (a: { category?: string; raw?: { path?: string; tags?: unknown; is_recovered?: boolean } }) => {
+    if (a.category === 'recovered_rec') return true
+    if (a.raw?.is_recovered) return true
+    const p = (a.raw?.path || '').toLowerCase()
+    const tg = a.raw?.tags
+    const hasTr = Array.isArray(tg) ? (tg as string[]).includes('trashed') : typeof tg === 'string' && tg.includes('trashed')
+    return hasTr || /(\/_recovered_trash\/|\/_recovered_ott_cache\/|\/_records\/thung_rac|\/_records\/cache_app_ott|\/_records\/sqlite_deleted|\/\.trashed-|\/\.trash\/|\/\$recycle\.bin\/|\/\.thumbnails\/|\/offset_[0-9a-f]{16}\.)/.test(p)
+  }
   const [searchQuery, setSearchQuery] = useState('')
   const [activeSearch, setActiveSearch] = useState('')
   // Bộ lọc nâng cao: khoảng ngày, người vật, chỉ hiện bản ghi có QR
@@ -675,6 +693,83 @@ function EvidenceWorkspace() {
         }
       }
 
+      // 3b. Dữ liệu cấu trúc ngoại tuyến / hệ thống / khôi phục trong _records/*.txt (làm sạch & chia nhóm hiển thị)
+      if ((f.path.includes('/_records/') || f.path.includes('\\_records\\')) && f.text_content) {
+        const fn = f.name.toLowerCase()
+        let recCat: ArtifactItem['category'] | null = null
+        let defaultSub = 'Bản ghi hệ thống'
+        if (/^(ket_noi_mang|tram_phat_song|wifi)/.test(fn)) {
+          recCat = 'network'
+          defaultSub = fn.includes('tram_phat_song') ? 'Trạm phát sóng BTS' : 'Wi-Fi & Bluetooth'
+        } else if (fn.startsWith('suc_khoe')) {
+          recCat = 'health'
+          defaultSub = 'Sức khỏe & Vận động'
+        } else if (/^(lich_su_kien|bao_thuc|nhat_ky_su_dung|pin_sac|cam_bien_ket_noi|he_thong|lich_su_kien)/.test(fn)) {
+          recCat = 'activity'
+          defaultSub = fn.includes('pin_sac') ? 'Pin, Sạc & USB' : fn.includes('nhat_ky') ? 'Lịch sử dùng app' : fn.includes('bao_thuc') ? 'Báo thức' : fn.includes('cam_bien') ? 'Cảm biến & Kết nối' : 'Sự kiện & Hệ thống'
+        } else if (/^(tai_khoan|quyen_ung_dung)/.test(fn)) {
+          recCat = 'account'
+          defaultSub = fn.includes('quyen') ? 'Quyền ứng dụng (TCC)' : 'Tài khoản thiết bị'
+        } else if (/^(webkit_|man_hinh_chrome|man_hinh_opera|man_hinh_coccoc|man_hinh_heytap)/.test(fn)) {
+          recCat = 'browser'
+          defaultSub = fn.includes('cookies') ? 'WebKit Cookies' : fn.includes('safari') ? 'Safari Bookmarks/Tabs' : 'Lịch sử trình duyệt'
+        } else if (/^(ung_dung|tu_dien_ban_phim|cau_hinh|phan_tich_apk|phan_tich_wxapkg|exif_camera|tuong_tac_airdrop|chia_se_bluetooth|ghi_am_ios|vi_tri_|biome_ios|wallet_)/.test(fn)) {
+          if (fn.startsWith('chia_se_bluetooth') || fn.startsWith('tuong_tac_airdrop')) {
+            recCat = 'share'
+            defaultSub = fn.startsWith('tuong_tac_airdrop') ? 'AirDrop / Tương tác iOS' : 'Bluetooth OPP'
+          } else if (fn.startsWith('ghi_am_ios')) {
+            recCat = 'media'
+            defaultSub = 'Bản ghi âm (Voice Memos)'
+          } else {
+            recCat = 'system_rec'
+            defaultSub = fn.startsWith('ung_dung') ? 'Ứng dụng cài đặt' : fn.startsWith('tu_dien') ? 'Từ điển bàn phím' : fn.startsWith('exif_') ? 'EXIF Camera & Ảnh' : fn.startsWith('vi_tri_') ? 'Tọa độ ngoại tuyến' : 'Cấu hình & Gói'
+          }
+        } else if (/^(khoi_phuc_sqlite|thung_rac_khoi_phuc|cache_app_ott)/.test(fn)) {
+          recCat = 'recovered_rec'
+          defaultSub = fn.startsWith('thung_rac') ? 'Thùng rác khôi phục' : fn.startsWith('cache_app_ott') ? 'Cache app OTT' : 'SQLite Deleted (WAL/Freelist)'
+        }
+
+        if (recCat) {
+          const lines = f.text_content.split('\n')
+          let added = 0
+          for (let idx = 0; idx < lines.length && added < 400; idx++) {
+            const rawLine = lines[idx].trim()
+            if (!rawLine) continue
+            if (/^(Loại \||Thời gian \||Tài khoản \||Bundle ID|Vị trí trong DB|Nguồn \||Ứng dụng OTT|Từ \/ Cụm từ|Thành phần \||Tệp ảnh \||Gói ứng dụng \||Luồng Biome)/.test(rawLine)) continue
+            const parts = rawLine.split('|').map((p) => p.trim())
+            const hasTs = parts.length >= 2 && /^\d{4}-\d{2}-\d{2}/.test(parts[0])
+            const tsVal = hasTs ? parts[0] : (/^\d{2}:\d{2}$/.test(parts[0] || '') ? parts[0] : f.mtime.replace('T', ' '))
+            let sub = defaultSub
+            if (recCat === 'network' && parts[0]) {
+              if (/^wi-?fi/i.test(parts[0])) sub = 'Wi-Fi'
+              else if (/^bluetooth/i.test(parts[0])) sub = 'Bluetooth'
+            }
+            const title = (hasTs ? parts.slice(1, 3).filter(Boolean).join(' · ') : parts.slice(0, 2).filter(Boolean).join(' · ')) || rawLine.slice(0, 80)
+            const body = (hasTs ? parts.slice(1).filter(Boolean).join(' | ') : parts.filter(Boolean).join(' | ')) || rawLine
+            list.push({
+              id: `rec-${recCat}-${f.id}-${idx}`,
+              category: recCat,
+              subCategory: sub,
+              chatId: f.name,
+              profileName: devName,
+              author: parts[1] || parts[0] || devName,
+              recipient: devName,
+              displayName: title.slice(0, 90),
+              timestamp: tsVal,
+              content: body,
+              raw: f,
+              metadata: {
+                ...baseMeta,
+                'Record file': f.name,
+                'Category': sub,
+              },
+            })
+            added++
+          }
+          continue
+        }
+      }
+
       // 4. Nhật ký Camera giám sát
       if (f.name.toLowerCase().includes('camera')) {
         list.push({
@@ -1058,6 +1153,8 @@ function EvidenceWorkspace() {
     const out = artifacts.filter((a) => {
       if (activeDevice && a.raw?.device !== activeDevice) return false
       if (storeView === 'cloud' && !(a.raw && CLOUD_RE.test(a.raw.path))) return false
+      if (originFilter === 'recovered' && !isRecoveredArtifact(a)) return false
+      if (originFilter === 'extracted' && isRecoveredArtifact(a)) return false
       if (selectedCategory !== 'all' && a.category !== selectedCategory) return false
       if (selectedSubCategory === '__trashed__') {
         const p = (a.raw?.path || '').toLowerCase()
@@ -1090,7 +1187,7 @@ function EvidenceWorkspace() {
       )
     }
     return byTimeDesc(out)
-  }, [srvMode, artifacts, fileRows, activeDevice, storeView, selectedCategory, selectedSubCategory, activeSearch, dateFrom, dateTo, matchTimeAndLocation, timeFrom, timeTo, onlyHasGps, locationFilter, callSort])
+  }, [srvMode, artifacts, fileRows, activeDevice, storeView, originFilter, selectedCategory, selectedSubCategory, activeSearch, dateFrom, dateTo, matchTimeAndLocation, timeFrom, timeTo, onlyHasGps, locationFilter, callSort])
   const shownTotal = srvMode ? (srv?.total ?? 0) : filteredArtifacts.length
 
   // Thống kê số lượng từng danh mục
@@ -1915,7 +2012,7 @@ function EvidenceWorkspace() {
 
             {/* Danh mục: danh sách dòng gọn, số đếm mono bên phải; mục đang chọn là một bậc bề mặt */}
             {(() => {
-              const HUE: Record<string, string> = { chat: '#38bdf8', call: '#34d399', contact: '#fbbf24', map: '#fb7185' }
+              const HUE: Record<string, string> = { chat: '#38bdf8', call: '#34d399', contact: '#fbbf24', map: '#fb7185', network: '#0284c7', health: '#ec4899', activity: '#8b5cf6', account: '#f59e0b', system_rec: '#64748b', browser: '#0ea5e9', share: '#10b981', recovered_rec: '#d97706' }
               const hueOf = (k: string): string => HUE[k] ?? STORE.find((s) => s.key === k)?.color ?? '#94a3b8'
               const row = (key: string, icon: ReactNode, label: string, cnt: number, active: boolean, onClick: () => void) => (
                 <button
@@ -1940,6 +2037,14 @@ function EvidenceWorkspace() {
                 { key: 'call', label: L('Cuộc gọi', 'Calls'), cnt: categoryCounts.c.call || 0, icon: <PhoneCall {...ic} />, go: () => { setSrc(''); setSelectedCategory('call'); setSelectedSubCategory('all') } },
                 { key: 'contact', label: L('Danh bạ', 'Contacts'), cnt: categoryCounts.c.contact || 0, icon: <Users {...ic} />, go: () => { setSrc(''); setSelectedCategory('contact'); setSelectedSubCategory('all') } },
                 { key: 'map', label: L('Vị trí', 'Locations'), cnt: locPoints.length, icon: <MapPin {...ic} />, go: () => { setSrc(''); setSelectedCategory('map'); setSelectedSubCategory('all'); setFocusPt(null) } },
+                { key: 'account', label: L('Tài khoản & Quyền', 'Accounts & Permissions'), cnt: categoryCounts.c.account || 0, icon: <Users {...ic} />, go: () => { setSrc(''); setSelectedCategory('account'); setSelectedSubCategory('all') } },
+                { key: 'health', label: L('Sức khỏe & Cảm biến', 'Health & Sensors'), cnt: categoryCounts.c.health || 0, icon: <Smile {...ic} />, go: () => { setSrc(''); setSelectedCategory('health'); setSelectedSubCategory('all') } },
+                { key: 'share', label: L('Chia sẻ ngoại tuyến', 'Offline Share (BT/AirDrop)'), cnt: categoryCounts.c.share || 0, icon: <Repeat {...ic} />, go: () => { setSrc(''); setSelectedCategory('share'); setSelectedSubCategory('all') } },
+                { key: 'network', label: L('Mạng, Wi-Fi & BT', 'Network, Wi-Fi & BT'), cnt: categoryCounts.c.network || 0, icon: <Network {...ic} />, go: () => { setSrc(''); setSelectedCategory('network'); setSelectedSubCategory('all') } },
+                { key: 'activity', label: L('Hoạt động, Lịch & Pin', 'Activity, Events & Power'), cnt: categoryCounts.c.activity || 0, icon: <Layers {...ic} />, go: () => { setSrc(''); setSelectedCategory('activity'); setSelectedSubCategory('all') } },
+                { key: 'browser', label: L('Trình duyệt & WebKit', 'Browsers & WebKit'), cnt: categoryCounts.c.browser || 0, icon: <Bookmark {...ic} />, go: () => { setSrc(''); setSelectedCategory('browser'); setSelectedSubCategory('all') } },
+                { key: 'system_rec', label: L('Ứng dụng, Từ điển & EXIF', 'Apps, Dict & EXIF'), cnt: categoryCounts.c.system_rec || 0, icon: <FolderOpen {...ic} />, go: () => { setSrc(''); setSelectedCategory('system_rec'); setSelectedSubCategory('all') } },
+                { key: 'recovered_rec', label: L('SQLite / Thùng rác / Cache OTT', 'SQLite / Trash / OTT Cache'), cnt: categoryCounts.c.recovered_rec || 0, icon: <Archive {...ic} />, go: () => { setSrc(''); setSelectedCategory('recovered_rec'); setSelectedSubCategory('all') } },
               ].filter((it) => it.cnt > 0 || selectedCategory === it.key)
               const stores = STORE.filter((st) => st.key !== 'chat' && st.key !== 'apk' && ((storeStats.by[st.key]?.n ?? 0) > 0 || selectedCategory === `store:${st.key}`))
               const storeIcon = (k: string) =>
@@ -1976,11 +2081,14 @@ function EvidenceWorkspace() {
 
                   {(recByKey.contact || storeByKey.appdata) && head(L('02. Dữ liệu người dùng', '02. User Data'))}
                   {recByKey.contact && row('contact', recByKey.contact.icon, recByKey.contact.label, recByKey.contact.cnt, selectedCategory === 'contact' && !src, recByKey.contact.go)}
+                  {recByKey.account && row('account', recByKey.account.icon, recByKey.account.label, recByKey.account.cnt, selectedCategory === 'account' && !src, recByKey.account.go)}
+                  {recByKey.health && row('health', recByKey.health.icon, recByKey.health.label, recByKey.health.cnt, selectedCategory === 'health' && !src, recByKey.health.go)}
                   {renderStore('appdata')}
 
                   {(recByKey.chat || recByKey.call) && head(L('03. Liên lạc', '03. Communication'))}
                   {recByKey.chat && row('chat', recByKey.chat.icon, recByKey.chat.label, recByKey.chat.cnt, selectedCategory === 'chat' && !src, recByKey.chat.go)}
                   {recByKey.call && row('call', recByKey.call.icon, recByKey.call.label, recByKey.call.cnt, selectedCategory === 'call' && !src, recByKey.call.go)}
+                  {recByKey.share && row('share', recByKey.share.icon, recByKey.share.label, recByKey.share.cnt, selectedCategory === 'share' && !src, recByKey.share.go)}
 
                   {head(L('04. Ứng dụng & mạng xã hội', '04. Applications & OTT'))}
                   <AppCountGrid
@@ -2002,14 +2110,29 @@ function EvidenceWorkspace() {
                   {recByKey.map && row('map', recByKey.map.icon, recByKey.map.label, recByKey.map.cnt, selectedCategory === 'map' && !src, recByKey.map.go)}
 
                   {(storeByKey.document || storeByKey.archive || storeByKey.system || storeByKey.other) && head(L('07. Hệ thống & tệp tin', '07. System & Files'))}
+                  {recByKey.network && row('network', recByKey.network.icon, recByKey.network.label, recByKey.network.cnt, selectedCategory === 'network' && !src, recByKey.network.go)}
+                  {recByKey.activity && row('activity', recByKey.activity.icon, recByKey.activity.label, recByKey.activity.cnt, selectedCategory === 'activity' && !src, recByKey.activity.go)}
+                  {recByKey.browser && row('browser', recByKey.browser.icon, recByKey.browser.label, recByKey.browser.cnt, selectedCategory === 'browser' && !src, recByKey.browser.go)}
+                  {recByKey.system_rec && row('system_rec', recByKey.system_rec.icon, recByKey.system_rec.label, recByKey.system_rec.cnt, selectedCategory === 'system_rec' && !src, recByKey.system_rec.go)}
                   {renderStore('document')}
                   {renderStore('archive')}
                   {renderStore('system')}
                   {renderStore('other')}
 
                   {head(L('08. Bảo mật & chứng cứ', '08. Security & Evidence'))}
-                  {row('all-ev', <ShieldCheck {...ic} />, L('Toàn bộ chứng cứ', 'All Evidence'), shownTotal, selectedCategory === 'all' && selectedSubCategory !== '__trashed__' && !src, () => { setSrc(''); setSelectedCategory('all'); setSelectedSubCategory('all') })}
-                  {trCnt > 0 && row('trashed', <Trash2 {...ic} />, L('Đã xóa gần đây', 'Recently deleted'), trCnt, selectedSubCategory === '__trashed__', () => { setSrc(''); setSelectedCategory('all'); setSelectedSubCategory('__trashed__') })}
+                  {(() => {
+                    const recAll = artifacts.filter((a) => (!activeDevice || a.raw?.device === activeDevice) && isRecoveredArtifact(a)).length
+                    const extAll = Math.max(0, artifacts.filter((a) => !activeDevice || a.raw?.device === activeDevice).length - recAll)
+                    return (
+                      <>
+                        {row('all-ev', <ShieldCheck {...ic} />, L('Toàn bộ chứng cứ', 'All Evidence'), shownTotal, originFilter === 'all' && selectedCategory === 'all' && selectedSubCategory !== '__trashed__' && !src, () => { setSrc(''); setOriginFilter('all'); setSelectedCategory('all'); setSelectedSubCategory('all') })}
+                        {row('ext-ev', <Layers {...ic} />, L('Dữ liệu trích xuất', 'Extracted Data'), extAll, originFilter === 'extracted', () => { setSrc(''); setOriginFilter('extracted'); setSelectedCategory('all'); setSelectedSubCategory('all') })}
+                        {recByKey.recovered_rec && row('recovered_rec', recByKey.recovered_rec.icon, recByKey.recovered_rec.label, recByKey.recovered_rec.cnt, selectedCategory === 'recovered_rec' && !src, recByKey.recovered_rec.go)}
+                        {row('rec-ev', <Archive {...ic} />, L('Dữ liệu khôi phục', 'Recovered Data'), recAll, originFilter === 'recovered', () => { setSrc(''); setOriginFilter('recovered'); setSelectedCategory('all'); setSelectedSubCategory('all') })}
+                        {trCnt > 0 && row('trashed', <Trash2 {...ic} />, L('Đã xóa gần đây', 'Recently deleted'), trCnt, selectedSubCategory === '__trashed__', () => { setSrc(''); setOriginFilter('all'); setSelectedCategory('all'); setSelectedSubCategory('__trashed__') })}
+                      </>
+                    )
+                  })()}
                 </div>
               )
             })()}
@@ -2030,6 +2153,26 @@ function EvidenceWorkspace() {
           {/* Header Cột giữa */}
           <div className="h-9 px-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 text-xs">
             <div className="flex min-w-0 items-center gap-2 overflow-x-auto scrollbar-none">
+              <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5 text-[11px] shrink-0">
+                {([
+                  ['all', L('Tất cả', 'All')],
+                  ['extracted', L('Trích xuất', 'Extracted')],
+                  ['recovered', L('Khôi phục', 'Recovered')],
+                ] as const).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setOriginFilter(k)}
+                    className={`px-2 py-0.5 rounded font-medium cursor-pointer ${
+                      originFilter === k
+                        ? k === 'recovered' ? 'bg-amber-600 text-white' : 'bg-[#0284c7] text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
               {activeSearch && (
                 <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-xs font-medium">
                   {L("Lọc:", "Filter:")} "{activeSearch}"
@@ -2054,6 +2197,32 @@ function EvidenceWorkspace() {
             )}
             </div>
           </div>
+          {['network', 'health', 'activity', 'account', 'system_rec', 'browser', 'share', 'recovered_rec'].includes(selectedCategory) && (() => {
+            const subs = Array.from(new Set(artifacts.filter(a => a.category === selectedCategory && (!activeDevice || a.raw?.device === activeDevice)).map(a => a.subCategory)))
+            if (subs.length <= 1) return null
+            return (
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white px-3 py-1.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSelectedSubCategory('all')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium cursor-pointer ${selectedSubCategory === 'all' ? 'bg-[#0284c7] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                >
+                  {L('Tất cả', 'All')}
+                </button>
+                {subs.map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => setSelectedSubCategory(sub)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-medium cursor-pointer ${selectedSubCategory === sub ? 'bg-[#0284c7] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                  >
+                    <span>{sub}</span>
+                    <span className="tabular-nums opacity-80">{categoryCounts.sub[sub] || 0}</span>
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
           {selectedCategory === 'call' && (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-1.5 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2187,17 +2356,20 @@ function EvidenceWorkspace() {
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <div className="flex items-center gap-2.5 min-w-0">
                             {photo ? (
-                              <img className="h-24 w-[76px] shrink-0 object-contain mix-blend-multiply"
+                              <img className="h-[42px] w-[42px] shrink-0 object-contain mix-blend-multiply"
                                 src={`/device-models/${photo}.jpg`}
                                 alt={L('Ảnh minh họa mẫu máy', 'Model reference image')}
                                 title={L('Ảnh minh họa mẫu máy, màu thực tế có thể khác', 'Model reference image, actual color may vary')} />
                             ) : (
-                              <div className="flex shrink-0 items-center gap-1.5 text-[#16396e]" title={t(label)}>
-                              <Icon size={42} />
-                              {brand && <div className="grid place-items-center [&_.fx-brand]:grid [&_.fx-brand]:place-items-center">
-                                <BrandArt kind={ios ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'} text={text} size={36} light />
-                              </div>}
-                            </div>
+                              <div className="h-[42px] w-[42px] shrink-0 flex items-center justify-center">
+                                <DeviceThumb
+                                  name={info.name || (d as any).label || d.name}
+                                  serial={d.serial}
+                                  ios={ios}
+                                  type={d.type}
+                                  className="h-[42px] w-[42px]"
+                                />
+                              </div>
                             )}
                             <div className="min-w-0">
                               <div className="font-semibold text-base text-slate-900 truncate">{info.name || (d as any).label || d.name}</div>
@@ -4221,9 +4393,23 @@ function PackageModal({ name, onClose }: { name: string; onClose: () => void }) 
                   >
                     <div>
                       <p className="font-medium text-slate-800">{p.name}</p>
-                      <p className="text-xs text-slate-400 font-mono">
+                      <p className="text-xs text-slate-500 font-mono">
                         {fmtSize(p.size)} · {p.created_at}
                       </p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className={`rounded px-1.5 py-0.5 font-semibold ${
+                          p.image_kind === 'recovered' ? 'bg-amber-100 text-amber-800' :
+                          p.image_kind === 'mixed' ? 'bg-indigo-100 text-indigo-800' :
+                          'bg-sky-100 text-sky-800'
+                        }`}>
+                          {p.image_kind === 'recovered' ? 'Image: Khôi phục' : p.image_kind === 'mixed' ? 'Image: Trích xuất + Khôi phục' : 'Image: Trích xuất'}
+                        </span>
+                        {p.extracted_count != null && (
+                          <span className="text-slate-600">
+                            Trích xuất: {p.extracted_count} · Khôi phục: {p.recovered_count ?? 0}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <a
                       href={api.imageUrl(p.id)}

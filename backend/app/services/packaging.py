@@ -11,6 +11,24 @@ from pathlib import Path
 from ..core.db import get_conn
 
 
+
+_REC_MARKERS = (
+    "_recovered_trash/",
+    "_recovered_ott_cache/",
+    "_records/thung_rac",
+    "_records/cache_app_ott",
+    "_records/sqlite_deleted",
+    "/.trashed-",
+    "/.trash/",
+    "/$recycle.bin/",
+    "/.thumbnails/",
+)
+
+
+def _is_recovered_rel(rel: str) -> bool:
+    low = rel.lower()
+    return any(m in low for m in _REC_MARKERS) or low.startswith(("offset_", "_recovered_"))
+
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
@@ -92,7 +110,7 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
                     with abs_path.open("rb") as f:
                         hr = _HashReader(f)
                         tf.addfile(ti, hr)
-                    manifest_files.append({"rel": rel, "size": size, "sha256": hr.h.hexdigest()})
+                    manifest_files.append({"rel": rel, "size": size, "sha256": hr.h.hexdigest(), "origin": "recovered" if _is_recovered_rel(rel) else "extracted"})
                     done += size
                     if progress:
                         progress(done, total)
@@ -105,6 +123,8 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
                     "archive": arc.name,
                     "size": arc_size,
                     "sha256": arc_sha,
+                    "extracted_count": sum(1 for x in manifest_files if x.get("origin") == "extracted"),
+                    "recovered_count": sum(1 for x in manifest_files if x.get("origin") == "recovered"),
                     "files": manifest_files,
                 },
                 ensure_ascii=False,

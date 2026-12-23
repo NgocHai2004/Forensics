@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Activity, Building2, CalendarCheck, Files, Fingerprint, Hash, ChevronRight, Database, HardDrive, Laptop, Phone, ScanFace, ShieldAlert, ShieldCheck, ShieldQuestion, Smartphone, Trash2, Sparkles, Tags, Usb, UserRound, UsersRound, PhoneCall, Clock, NotebookPen, FileText } from "lucide-react";
+import { Activity, Building2, HeartPulse, CalendarCheck, Files, Fingerprint, Hash, ChevronRight, Database, HardDrive, Laptop, Phone, ScanFace, ShieldAlert, ShieldCheck, ShieldQuestion, Smartphone, Trash2, Sparkles, Tags, Usb, UserRound, UsersRound, PhoneCall, Clock, NotebookPen, FileText } from "lucide-react";
 import { api, deviceLabel, fmtBytes, fmtNum, fmtTime, type CaseRow } from "../api";
 import { useFx } from "../context";
 import { InfoTip, Panel, StatusBadge } from "../ui";
@@ -754,4 +754,57 @@ function Skeleton({ n }: { n: number }) {
       ))}
     </div>
   );
+}
+
+
+/* ---------- Cảm biến & sức khoẻ theo thời gian (12/2026) ---------- */
+type SensItem = { ts: string; label: string; value: string };
+const SENS_ICON: Record<string, typeof Activity> = { "Số bước chân": Activity, "Số bước": Activity };
+const sensIconFor = (label: string) => SENS_ICON[label] ?? null;
+export function SensorTimelineCard() {
+  const fx = useFx();
+  const { data, err } = useCaseData<{ items: { device: string; items: SensItem[] }[]; devices: string[] }>("sensors");
+  const devices = useMemo(() => data?.items ?? [], [data]);
+  if (!data && !err) return null;
+  return (
+    <Panel title="Cảm biến & sức khoẻ" icon={<HeartPulse size={15} aria-hidden />} className="fx-area-ents_small" actions={data && data.items.length > 0 ? <span className="fx-badge">{fmtNum(data.items.reduce((a, d) => a + d.items.length, 0))}</span> : null}>
+      {devices.length === 0 ? (
+        <p className="setting-empty">Chưa có chỉ số cảm biến nào (sao chép từ file _records/suc_khoe, sensors, …).</p>
+      ) : (
+        <ul className="fx-sens">
+          {devices.map((d) => <SensorRow key={d.device} device={d.device} items={d.items} />)}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+function SensorRow({ device, items }: { device: string; items: SensItem[] }) {
+  const [open, setOpen] = useState(false);
+  const first = items[0];
+  return (
+    <li>
+      <button type="button" className="fx-sens-sum" aria-expanded={open} onClick={() => setOpen(!open)} title={`${device}: ${items.length} chỉ số`}>
+        <span>{device}</span>
+        <span>{first ? `${first.label}: ${first.value}` : ""}</span>
+        <b>{fmtNum(items.length)}</b>
+        <Chevron aria-expanded={open} />
+      </button>
+      {open && (
+        <ul className="fx-sens-list">
+          {items.map((it, i) => (
+            <li key={i}>
+              <span className="fx-sens-ts">{it.ts}</span>
+              <span className="fx-sens-label">{it.label}</span>
+              <span className="fx-sens-val">{it.value}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function Chevron({ "aria-expanded": open }: { "aria-expanded": boolean }) {
+  return <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ transform: open ? "rotate(180deg)" : "none" }}><path d="m6 9 6 6 6-6" /></svg>;
 }

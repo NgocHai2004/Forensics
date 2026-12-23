@@ -204,6 +204,90 @@ def export_android_extended(dest: Path, out: Path) -> int:
         write_parts(out / "cau_hinh_android", "Nguồn | Khóa | Giá trị", s_rows)
         total += len(s_rows)
 
+    # 5. Offline BatteryStats, Power & USB (non-root)
+    pwr_rows: list[str] = []
+    bs = aqf / "batterystats.txt"
+    if bs.is_file():
+        bs_pat = re.compile(r"\s*([+\-0-9a-zA-Z.:ms]+)\s+\(\d+\)\s+[0-9a-f]+\s+(.+)")
+        for line in bs.read_text(errors="replace").splitlines():
+            if any(k in line for k in ("TIME ", "RESET:TIME:", "+screen", "-screen", "+plugged", "-plugged", "+wifi", "-wifi", "airplane", "+top=", "SHUTDOWN", "BOOT")):
+                cleaned = " ".join(line.split())
+                if len(cleaned) > 8:
+                    pwr_rows.append(f"BatteryStats | {cleaned[:220]}")
+                if len(pwr_rows) >= 1200:
+                    break
+    pw = aqf / "power.txt"
+    if pw.is_file():
+        for line in pw.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if s.startswith(("mWakefulness=", "mLastWakeTime=", "mLastSleepTime=", "mLastWakeReason=", "mLastSleepReason=", "mIsPowered=", "mPlugType=")):
+                pwr_rows.append(f"Power | {s[:180]}")
+    uf = aqf / "usb.txt"
+    if uf.is_file():
+        for line in uf.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if any(k in s for k in ("connected=", "current_functions=", "UsbDevice[", "Host", "mCurrentFunctions", "supportsHostInput")):
+                pwr_rows.append(f"USB | {s[:180]}")
+    if pwr_rows:
+        write_parts(out / "pin_sac_usb_android", "Nguồn | Sự kiện / Trạng thái", pwr_rows[:2000])
+        total += min(len(pwr_rows), 2000)
+
+    # 6. Offline Bluetooth OPP file transfers (non-root)
+    btopp = aqf / "bluetooth_opp.txt"
+    if btopp.is_file():
+        opp_rows: list[str] = []
+        for line in btopp.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if s.startswith("Row:"):
+                opp_rows.append(f"Bluetooth OPP | {s[:300]}")
+        if opp_rows:
+            write_parts(out / "chia_se_bluetooth_offline", "Kênh | Bản ghi truyền tệp", opp_rows[:1000])
+            total += min(len(opp_rows), 1000)
+
+    # 7. Android User Dictionary (non-root typed words offline)
+    ud = aqf / "user_dictionary.txt"
+    if ud.is_file():
+        ud_rows: list[str] = []
+        for line in ud.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if s.startswith("Row:"):
+                m_w = re.search(r"word=([^,]+)", s)
+                m_loc = re.search(r"locale=([^,]+)", s)
+                m_fr = re.search(r"frequency=([^,]+)", s)
+                if m_w and m_w.group(1).strip() not in ("NULL", ""):
+                    ud_rows.append(f"{m_w.group(1).strip()} | {m_loc.group(1).strip() if m_loc else '-'} | freq={m_fr.group(1).strip() if m_fr else '-'}")
+        if ud_rows:
+            write_parts(out / "tu_dien_ban_phim_android", "Từ / Cụm từ | Ngôn ngữ | Tần suất", ud_rows[:2000])
+            total += min(len(ud_rows), 2000)
+
+    # 8. Connectivity, Sensors & DropBox offline logs (non-root)
+    sys_off: list[str] = []
+    cf = aqf / "connectivity.txt"
+    if cf.is_file():
+        for line in cf.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if any(k in s for k in ("NetworkAgentInfo{", "mAirplaneModeOn", "Active default network", "LinkAddresses:")):
+                sys_off.append(f"Connectivity | {s[:200]}")
+    sf_sen = aqf / "sensorservice.txt"
+    if sf_sen.is_file():
+        for line in sf_sen.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if any(k in s.lower() for k in ("step", "significant motion", "active sensors", "recent")):
+                sys_off.append(f"Sensor | {s[:200]}")
+            if len(sys_off) >= 800:
+                break
+    dbx = aqf / "dropbox.txt"
+    if dbx.is_file():
+        for line in dbx.read_text(errors="replace").splitlines():
+            s = line.strip()
+            if re.match(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}", s) or s.startswith(("Process:", "Build:", "Subject:")):
+                sys_off.append(f"DropBox | {s[:200]}")
+            if len(sys_off) >= 1500:
+                break
+    if sys_off:
+        write_parts(out / "cam_bien_ket_noi_android", "Thành phần | Nội dung ngoại tuyến", sys_off[:1500])
+        total += min(len(sys_off), 1500)
+
     return total
 
 
@@ -305,13 +389,22 @@ def export_ios_extended(dest: Path, out: Path) -> int:
             if ssid:
                 net_rows.append(f"Wi-Fi | {ssid} | BSSID={bssid} | {last}")
 
+    named_bt: list[str] = []
+    anon_bt: list[str] = []
     for bt_db in (
         ios_dir / "SysSharedContainerDomain-systemgroup.com.apple.bluetooth/Library/Database/com.apple.MobileBluetooth.ledevices.paired.db",
         ios_dir / "SysSharedContainerDomain-systemgroup.com.apple.bluetooth/Library/Database/com.apple.MobileBluetooth.ledevices.other.db",
     ):
         for name, addr in _q(bt_db, "SELECT Name, Address FROM PairedDevices") or _q(bt_db, "SELECT Name, Address FROM OtherDevices"):
-            if name or addr:
-                net_rows.append(f"Bluetooth | {name or '-'} | {addr or '-'} | {bt_db.name}")
+            nm = (name or "").strip()
+            ad = (addr or "").strip()
+            if not (nm or ad):
+                continue
+            if nm:
+                named_bt.append(f"Bluetooth (Đã ghép) | {nm} | {ad or '-'} | {bt_db.name}")
+            elif len(anon_bt) < 30:
+                anon_bt.append(f"Bluetooth (BLE lân cận) | Thiết bị ẩn danh | {ad} | {bt_db.name}")
+    net_rows = [r.replace("BSSID= |", "- |") for r in net_rows] + named_bt + anon_bt
     if net_rows:
         write_parts(out / "ket_noi_mang_ios", "Loại | Tên / SSID | Địa chỉ | Chi tiết", net_rows)
         total += len(net_rows)
@@ -420,7 +513,21 @@ def export_ios_extended(dest: Path, out: Path) -> int:
             total += len(b_rows)
 
     # 10. iOS Apple Health (healthdb*.sqlite)
+    _HK_TYPES = {
+        5: ("Nhịp tim (BPM)", "lần/phút"),
+        7: ("Số bước chân", "bước"),
+        8: ("Quãng đường đi bộ/chạy", "m"),
+        9: ("Năng lượng nghỉ", "kcal"),
+        10: ("Năng lượng vận động", "kcal"),
+        12: ("Số tầng đã leo", "tầng"),
+        13: ("Độ cao leo", "m"),
+        70: ("Thời gian đứng", "phút"),
+        75: ("Thời gian tập luyện", "phút"),
+        99: ("Giấc ngủ (Sleep)", ""),
+        183: ("Tốc độ bước đi", "m/s"),
+    }
     h_rows: list[str] = []
+    seen_h: set[str] = set()
     for hdb in (
         ios_dir / "HealthDomain/Health/healthdb_secure.sqlite",
         ios_dir / "HealthDomain/Health/healthdb.sqlite",
@@ -433,9 +540,21 @@ def export_ios_extended(dest: Path, out: Path) -> int:
                LEFT JOIN unit_strings u ON u.ROWID=q.original_unit
                ORDER BY s.start_date DESC LIMIT 1500""",
         ):
-            h_rows.append(f"{_apple_ts(dt) or '-'} | type={dtype} | {qty if qty is not None else '-'} {unit or ''}".strip())
+            label, def_u = _HK_TYPES.get(dtype, (f"Chỉ số Health #{dtype}", ""))
+            if qty is not None:
+                try:
+                    val_s = f"{float(qty):.2f}".rstrip("0").rstrip(".")
+                except (TypeError, ValueError):
+                    val_s = str(qty)
+            else:
+                val_s = "-"
+            u_s = (unit or def_u or "").strip()
+            rec = f"{_apple_ts(dt) or '-'} | {label} | {val_s}{(' ' + u_s) if (u_s and val_s != '-') else ''}"
+            if rec not in seen_h:
+                seen_h.add(rec)
+                h_rows.append(rec)
     if h_rows:
-        write_parts(out / "suc_khoe_ios", "Thời gian | Loại chỉ số | Giá trị", h_rows)
+        write_parts(out / "suc_khoe_ios", "Thời gian | Chỉ số sức khỏe | Giá trị", h_rows)
         total += len(h_rows)
 
     # 11. iOS Apple Wallet (Passes23.sqlite / nanopasses / .pkpass)
@@ -468,8 +587,11 @@ def export_ios_extended(dest: Path, out: Path) -> int:
         if bid
     ]
     if app_rows:
-        write_parts(out / "ung_dung_ios", "Bundle ID ứng dụng iOS", app_rows)
-        total += len(app_rows)
+        user_apps = [f"{a} | Ứng dụng cài đặt" for a in sorted(set(app_rows)) if not a.startswith("com.apple.")]
+        sys_apps = [f"{a} | Hệ thống Apple" for a in sorted(set(app_rows)) if a.startswith("com.apple.")]
+        clean_apps = user_apps + sys_apps
+        write_parts(out / "ung_dung_ios", "Bundle ID | Phân loại", clean_apps)
+        total += len(clean_apps)
 
     # 8. iOS Keyboard learned words
     kb_db = ios_dir / "KeyboardDomain/Library/Keyboard/user_model_database.sqlite"
@@ -480,6 +602,54 @@ def export_ios_extended(dest: Path, out: Path) -> int:
     if kb_rows:
         write_parts(out / "tu_dien_ban_phim_ios", "Từ / Cụm từ đã học trên bàn phím", kb_rows)
         total += len(kb_rows)
+
+    # 12. iOS CurrentPowerlog.PLSQL (offline battery, display, airplane mode)
+    pl_rows: list[str] = []
+    for pl_db in list(ios_dir.rglob("CurrentPowerlog.PLSQL"))[:2]:
+        for tbl, cols in (
+            ("PLBatteryAgent_EventBackward_Battery", "timestamp, Level, ExternalConnected, IsCharging"),
+            ("PLDisplayAgent_EventPoint_Display", "timestamp, Active, Display"),
+        ):
+            for row in _q(pl_db, f"SELECT {cols} FROM {tbl} ORDER BY timestamp DESC LIMIT 400"):
+                ts = _apple_ts(row[0]) if row[0] and row[0] < 1_000_000_000 else str(row[0])
+                pl_rows.append(f"{ts} | {tbl.split('_')[0]} | {' '.join(str(x) for x in row[1:])}")
+    if pl_rows:
+        write_parts(out / "pin_sac_ios", "Thời gian | Tác nhân | Trạng thái", pl_rows[:800])
+        total += min(len(pl_rows), 800)
+
+    # 13. iOS CoreDuet interactionC.db (AirDrop & offline interaction history)
+    ic_rows: list[str] = []
+    for ic_db in list(ios_dir.rglob("interactionC.db"))[:2]:
+        for ts, bid, direction, dom in _q(
+            ic_db,
+            "SELECT ZSTARTDATE, ZBUNDLEID, ZDIRECTION, ZDOMAINIDENTIFIER FROM ZINTERACTIONS ORDER BY ZSTARTDATE DESC LIMIT 600",
+        ):
+            ic_rows.append(f"{_apple_ts(ts)} | {bid or '-'} | dir={direction} | {dom or '-'}")
+    if ic_rows:
+        write_parts(out / "tuong_tac_airdrop_ios", "Thời gian | Ứng dụng | Hướng | Miền tương tác", ic_rows)
+        total += len(ic_rows)
+
+    # 14. iOS VoiceMemos (CloudRecordings.db)
+    vm_rows: list[str] = []
+    for vm_db in list(ios_dir.rglob("CloudRecordings.db"))[:2]:
+        for ts, lbl, zpath, dur in _q(
+            vm_db,
+            "SELECT ZDATE, COALESCE(ZCUSTOMLABEL, ''), COALESCE(ZPATH, ''), COALESCE(ZDURATION, 0) FROM ZCLOUDRECORDING ORDER BY ZDATE DESC LIMIT 400",
+        ):
+            vm_rows.append(f"{_apple_ts(ts)} | {lbl or Path(zpath).name or '-'} | {round(float(dur or 0), 1)}s | {zpath}")
+    if vm_rows:
+        write_parts(out / "ghi_am_ios", "Thời gian | Tiêu đề | Thời lượng | Tệp ghi âm", vm_rows)
+        total += len(vm_rows)
+
+    # 15. iOS LocationD offline cell/Wi-Fi cache
+    loc_rows: list[str] = []
+    for ldb in list(ios_dir.rglob("consolidated.db"))[:2] + list(ios_dir.rglob("cache_encrypted*.db"))[:2]:
+        for tbl in ("WifiLocation", "CellLocation", "LteCellLocation"):
+            for row in _q(ldb, f"SELECT Timestamp, Latitude, Longitude, HorizontalAccuracy FROM {tbl} ORDER BY Timestamp DESC LIMIT 200"):
+                loc_rows.append(f"{_apple_ts(row[0])} | {tbl} | {row[1]}, {row[2]} (±{row[3]}m)")
+    if loc_rows:
+        write_parts(out / "vi_tri_cache_ios", "Thời gian | Nguồn cache | Tọa độ GPS/Wi-Fi/Cell", loc_rows[:600])
+        total += min(len(loc_rows), 600)
 
     return total
 
@@ -519,6 +689,39 @@ def export_reverse_artifacts(dest: Path, out: Path) -> int:
     if wx_rows:
         write_parts(out / "phan_tich_wxapkg", "Gói Mini-App | Số tệp | Kích thước | Đường dẫn", wx_rows)
         total += len(wx_rows)
+
+    # Offline Image EXIF (Camera device + editing software)
+    exif_rows: list[str] = []
+    try:
+        from PIL import Image, ExifTags
+        tag_map = {v: k for k, v in ExifTags.TAGS.items()}
+        t_make, t_model, t_soft, t_dt = tag_map.get("Make"), tag_map.get("Model"), tag_map.get("Software"), tag_map.get("DateTimeOriginal")
+        for fp in dest.rglob("*"):
+            if len(exif_rows) >= 1200:
+                break
+            if not fp.is_file() or fp.suffix.lower() not in (".jpg", ".jpeg"):
+                continue
+            if any(p in fp.parts for p in ("_records", "_recovered_trash", "_recovered_ott_cache")):
+                continue
+            try:
+                with Image.open(fp) as im:
+                    ex = im.getexif()
+                    if not ex:
+                        continue
+                    make = str(ex.get(t_make, "")).strip()
+                    model = str(ex.get(t_model, "")).strip()
+                    soft = str(ex.get(t_soft, "")).strip()
+                    dt = str(ex.get(t_dt, "")).strip()
+                    if make or model or soft:
+                        exif_rows.append(f"{fp.name} | {make} {model}".strip() + f" | {soft or '-'} | {dt or '-'} | {fp.relative_to(dest)}")
+            except Exception:
+                continue
+    except Exception:
+        pass
+    if exif_rows:
+        write_parts(out / "exif_camera_chinh_sua", "Tệp ảnh | Thiết bị chụp | Phần mềm xử lý | Thời gian chụp | Đường dẫn", exif_rows)
+        total += len(exif_rows)
+
     return total
 
 

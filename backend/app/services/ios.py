@@ -84,16 +84,32 @@ def _idb(serial: str, *args: str, timeout: int = 180) -> subprocess.CompletedPro
     return subprocess.run(["idevicebackup2", "-u", udid_for(serial), *args], capture_output=True, text=True, timeout=timeout)
 
 
-def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, int]:
-    """iPhone: iTunes backup đầy đủ qua idevicebackup2 (không jailbreak, không xoá gì trên máy).
-    Bật mã hoá backup tạm thời để có thêm Keychain/Safari/Health, backup xong tắt lại; mật khẩu ghi vào biên bản phiên.
-    Kèm crash report (-k: giữ nguyên bản trên máy)."""
+def collect_ios(serial: str, dest: Path, st: dict, sess_id=None, incremental: bool = False) -> tuple[int, int]:
+    """iPhone: iTunes backup qua idevicebackup2 (incremental=True giữ _ios_backup cũ để chỉ kéo dữ liệu mới)."""
     serial = udid_for(serial)
     bd = dest / "_ios_backup"
+    has_manifest = any(bd.glob("*/Manifest.db")) and any(bd.glob("*/Manifest.plist"))
+    prev_encrypted = False
+    prev_pw = ""
     if bd.is_dir() and any(bd.iterdir()):
-        # idevicebackup2 chỉ resume/incremental được khi đã có Manifest.db + Manifest.plist;
-        # bản dở chưa có Manifest thì chuyển sang .old giữ làm chứng cứ rồi backup --full mới.
-        ios_fresh(dest)
+        if incremental and has_manifest:
+            for mp in bd.glob("*/Manifest.plist"):
+                try:
+                    prev_encrypted = bool(plistlib.loads(mp.read_bytes()).get("IsEncrypted"))
+                except Exception:
+                    pass
+                break
+            if prev_encrypted:
+                with get_conn() as conn:
+                    row = conn.execute(
+                        "SELECT backup_password FROM sessions WHERE case_name=%s AND device=%s "
+                        "AND backup_password IS NOT NULL ORDER BY id DESC LIMIT 1",
+                        (dest.parent.name, dest.name),
+                    ).fetchone()
+                    if row:
+                        prev_pw = row["backup_password"]
+        else:
+            ios_fresh(dest)
     bd.mkdir(parents=True, exist_ok=True)
     partial_dir = dest / "_ios_partial"
     if partial_dir.exists():
@@ -109,8 +125,11 @@ def collect_ios(serial: str, dest: Path, st: dict, sess_id=None) -> tuple[int, i
                           capture_output=True, text=True, timeout=30).stdout.strip()
     if will == "true":
         st.update(log="Máy đã có mật khẩu backup của chủ máy: backup sẽ mã hoá bằng mật khẩu đó, cần hỏi chủ máy để giải mã")
+    elif incremental and has_manifest and not prev_encrypted:
+        pw = None
+        st.update(phase="pull", log="Thu bổ sung iPhone (chế độ tăng cường không mã hóa, bỏ qua dữ liệu cũ)…")
     else:
-        pw = secrets.token_urlsafe(12)
+        pw = prev_pw if (incremental and has_manifest and prev_encrypted and prev_pw) else secrets.token_urlsafe(12)
         if sess_id is not None:  # ghi trước khi bật: lỡ treo giữa chừng vẫn còn mật khẩu để tắt
             with get_conn() as conn:
                 conn.execute("UPDATE sessions SET backup_password=%s, backup_encryption='on' WHERE id=%s", (pw, sess_id))

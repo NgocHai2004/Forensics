@@ -5,11 +5,12 @@ import plistlib
 import re
 import shutil
 import sqlite3
+import time
 import zipfile
 from contextlib import closing
 from pathlib import Path
 
-from . import app_parsers, extended_artifacts, sqlite_recovery
+from . import app_parsers, extended_artifacts, recovery_extras, sqlite_recovery
 from .common import APPLE_EPOCH, ro_sqlite, safe_name, vn_time, write_parts
 
 
@@ -312,6 +313,9 @@ def _export_ios_calendar_and_alarms(dest: Path, out: Path) -> int:
                 ):
                     ts = vn_time((start_d or 0) + APPLE_EPOCH) if start_d else ""
                     if summary:
+                        yr = int(ts[:4]) if len(ts) >= 4 and ts[:4].isdigit() else 0
+                        if yr > time.localtime().tm_year + 1 and not desc and not loc:
+                            continue
                         c_rows.append(f"{ts} | {str(summary).replace('|', '/')} | {str(loc or '').replace('|', '/')} | {str(desc or '')[:200].replace('|', '/')}")
         except sqlite3.Error:
             pass
@@ -853,6 +857,8 @@ def export_records(dest: Path, errors=None) -> int:
         extended_artifacts.export_reverse_artifacts,
         app_parsers.export_all,
         sqlite_recovery.export_sqlite_deleted,
+        recovery_extras.export_trash_and_recycle,
+        recovery_extras.export_ott_cache,
     ):
         try:
             total += fn(dest, out)

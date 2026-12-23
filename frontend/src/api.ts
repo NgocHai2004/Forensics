@@ -124,6 +124,9 @@ export interface PackageItem {
   status: 'pending' | 'running' | 'done' | 'error' | 'verified' | 'corrupt'
   error: string | null
   created_at: string
+  extracted_count?: number | null
+  recovered_count?: number | null
+  image_kind?: string
 }
 
 // Nhật ký hoạt động (audit log): chuỗi hành động trên vụ án/thiết bị/gói chứng cứ
@@ -451,7 +454,7 @@ export const api = {
     c: string,
     device: string,
     serial?: string,
-    opts?: { mode?: string; backup_password?: string; loader_path?: string; app_pkg?: string; max_steps?: number },
+    opts?: { mode?: string; backup_password?: string; loader_path?: string; app_pkg?: string; max_steps?: number; incremental?: boolean },
   ) =>
     req<{ status: 'started'; serial: string }>('/api/device/image', {
       case: c,

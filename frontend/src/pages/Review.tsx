@@ -23,6 +23,7 @@ import {
   ArchiveRestore,
   Star,
   ScanFace,
+  Sparkles,
   Network,
   RefreshCw,
   FilterX,
@@ -58,6 +59,7 @@ const icons: Record<string, LucideIcon> = {
   document: FileText,
   other: Box,
   timeline: CalendarClock,
+  analysis: Sparkles,
   duplicates: Copy,
   ocr: ScanText,
   deleted: ArchiveRestore,
@@ -67,9 +69,10 @@ function Glyph({ id }: { id: string }) {
   const Icon = icons[id]
   return <Icon size={17} />
 }
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { CaseShell } from '../components/CaseRail'
+import { DeviceThumb } from '../components/DeviceThumb'
 import { api, fmtSize } from '../api'
 import type { PackageItem } from '../api'
 import { useI18n } from '../i18n'
@@ -94,6 +97,7 @@ const modes: Record<string, string> = {
   communications: 'Liên lạc',
   all: 'Tất cả',
   timeline: 'Dòng thời gian',
+  analysis: 'Phân tích tự động',
   duplicates: 'Tệp trùng SHA-256',
   ocr: 'Có chữ OCR',
   deleted: 'Phục hồi dữ liệu',
@@ -118,6 +122,30 @@ const states: Record<string, string> = {
   verified: 'Đã xác minh',
   corrupt: 'Sai lệch',
   pending: 'Chờ xử lý',
+}
+function uploadFormWithProgress(
+  url: string,
+  fd: FormData,
+  onProgress: (loaded: number, total: number) => void,
+): Promise<Row> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable) onProgress(ev.loaded, ev.total)
+    }
+    xhr.onload = () => {
+      try {
+        const j = JSON.parse(xhr.responseText || '{}')
+        if (xhr.status >= 200 && xhr.status < 300) resolve(j)
+        else reject(Error(typeof j.detail === 'string' ? j.detail : `HTTP ${xhr.status}`))
+      } catch {
+        reject(Error(`HTTP ${xhr.status}`))
+      }
+    }
+    xhr.onerror = () => reject(Error('Lỗi kết nối khi tải lên'))
+    xhr.send(fd)
+  })
 }
 async function call(url: string, method = 'GET', data?: object) {
   const r = await fetch(url, {
@@ -286,29 +314,49 @@ function Intake({
   const [method, setMethod] = useState(recovery ? 'carve' : 'archive'),
     [local, setLocal] = useState(true),
     [busy, setBusy] = useState(false),
-    [msg, setMsg] = useState('')
+    [msg, setMsg] = useState(''),
+    [devChoice, setDevChoice] = useState(''),
+    [newDevName, setNewDevName] = useState(''),
+    [upProg, setUpProg] = useState<{ loaded: number; total: number } | null>(null)
   const raw = ['allocated', 'deleted', 'carve'].includes(method)
   const upload = local && method !== 'folder'
+  const caseName = new URL(base, location.origin).searchParams.get('case') || ''
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault()
         const form = e.currentTarget,
           fd = new FormData(form)
-        const params = {
-          device: String(fd.get('device')),
-          method,
-          expected: String(fd.get('expected') || '').trim(),
-          offset: String(fd.get('offset') || 0),
-          md5: String(fd.has('md5')),
-        }
+        let targetDev = devChoice
         setBusy(true)
-        setMsg('Đang gửi…')
+        setUpProg(null)
+        setMsg('Đang chuẩn bị…')
         try {
+          if (targetDev === '__new__') {
+            targetDev = newDevName.trim()
+            if (!targetDev) throw Error('Nhập tên thiết bị mới')
+            await api.createDevice(caseName, targetDev, 'phone')
+          }
+          const params = {
+            device: targetDev,
+            method,
+            expected: String(fd.get('expected') || '').trim(),
+            offset: String(fd.get('offset') || 0),
+            md5: String(fd.has('md5')),
+          }
           const res = upload
-            ? await call(base.replace('ACTION', 'upload') + '&' + new URLSearchParams(params), 'POST', fd)
+            ? await uploadFormWithProgress(
+                base.replace('ACTION', 'upload') + '&' + new URLSearchParams(params),
+                fd,
+                (loaded, total) => {
+                  setUpProg({ loaded, total })
+                  const pct = total ? Math.round((loaded * 100) / total) : 0
+                  setMsg(`Đang tải image lên: ${pct}% (${fmtSize(loaded)} / ${fmtSize(total)})`)
+                },
+              )
             : await call(base.replace('ACTION', 'sources'), 'POST', { ...params, path: fd.get('path') })
           setMsg('Đã tiếp nhận nguồn #' + res.id)
+          setUpProg(null)
           reload()
         } catch (err) {
           setMsg(String(err))
@@ -317,15 +365,24 @@ function Intake({
         }
       }}
     >
-      <h3>Nhập chứng cứ</h3>
+      <h3>Nhập chứng cứ / Load Image thiết bị</h3>
       <fieldset>
         <legend>1 · Thiết bị</legend>
-        <select name="device" required>
+        <select name="device" required value={devChoice} onChange={(e) => setDevChoice(e.target.value)}>
           <option value="">Chọn thiết bị</option>
           {devices.map((d) => (
-            <option key={d.name}>{d.name}</option>
+            <option key={d.name} value={d.name}>{d.name}</option>
           ))}
+          <option value="__new__">+ Tạo thiết bị mới ngay…</option>
         </select>
+        {devChoice === '__new__' && (
+          <input
+            required
+            placeholder="Tên thiết bị mới (vd: iPhone_Nghi_Can_2)"
+            value={newDevName}
+            onChange={(e) => setNewDevName(e.target.value)}
+          />
+        )}
       </fieldset>
       <fieldset>
         <legend>2 · Nguồn</legend>
@@ -360,7 +417,7 @@ function Intake({
             : raw
               ? 'Chỉ ảnh RAW đã giải mã. Phục hồi dựa trên metadata còn lại. '
               : ''}
-          Nguồn lớn dùng thư mục máy chủ /evidence/case.
+          Hỗ trợ tải image trực tiếp từ trình duyệt tới 64 GB (hoặc đọc từ /evidence/case trên máy chủ).
         </p>
       </fieldset>
       <fieldset>
@@ -373,6 +430,12 @@ function Intake({
         <button disabled={busy} className="primary" {...hint('Nhập và phân tích')}>
           <FileInput size={17} />
         </button>{' '}
+        {upProg && upProg.total > 0 && (
+          <div>
+            <progress value={upProg.loaded} max={upProg.total} />{' '}
+            <span>{Math.round((upProg.loaded * 100) / upProg.total)}%</span>
+          </div>
+        )}
         {msg}
       </fieldset>
     </form>
@@ -446,13 +509,33 @@ export default function Review() {
     if (l.includes('call') || l.includes('phone') || l.includes('event')) return '#16a34a'
     return '#0284c7'
   }
+  const [origin, setOrigin] = useState<'' | 'extracted' | 'recovered'>('')
   const [items, setItems] = useState<Row[]>([]),
     [total, setTotal] = useState(0),
     [idx, setIdx] = useState(0),
     [version, setVersion] = useState(0)
   const reload = () => setVersion((v) => v + 1)
   const jRunning = summary.sources.some((s) => s.state === 'running')
-  const panel = ['tasks', 'verify', 'history'].includes(mode)
+  const [analysisData, setAnalysisData] = useState<{ categories: Row[]; phones: Row[]; urls: Row[] } | null>(null)
+  const [analysisBusy, setAnalysisBusy] = useState(false)
+  const [analysisCat, setAnalysisCat] = useState<string>('id_cards')
+  const panel = ['tasks', 'verify', 'history', 'analysis'].includes(mode)
+  useEffect(() => {
+    if (mode !== 'analysis') return
+    let alive = true
+    setAnalysisBusy(true)
+    call(base.replace('ACTION', 'analysis') + '&' + new URLSearchParams({ device }))
+      .then((j) => {
+        if (alive) {
+          setAnalysisData(j)
+          const firstNonEmpty = (j?.categories || []).find((c: Row) => c.count > 0)
+          if (firstNonEmpty) setAnalysisCat(firstNonEmpty.key)
+        }
+      })
+      .catch((e) => { if (alive) setErr(String(e)) })
+      .finally(() => { if (alive) setAnalysisBusy(false) })
+    return () => { alive = false }
+  }, [base, mode, device, version])
   useEffect(() => {
     let alive = true
     Promise.all([call(base.replace('ACTION', 'summary')), api.images(name)])
@@ -480,7 +563,7 @@ export default function Review() {
         call(
           base.replace('ACTION', ['timeline', 'communications'].includes(mode) ? 'timeline' : 'files') +
             '&' +
-            new URLSearchParams({ mode, peer, q, app, device, start, end, category, page: String(page) }),
+            new URLSearchParams({ mode, peer, q, app, device, start, end, category, origin, page: String(page) }),
         )
           .then((j) => {
             if (alive) {
@@ -504,7 +587,7 @@ export default function Review() {
       alive = false
       clearTimeout(timer)
     }
-  }, [base, mode, peer, q, app, device, start, end, category, page, version, panel])
+  }, [base, mode, peer, q, app, device, start, end, category, origin, page, version, panel])
   function reset() {
     setPage(1)
     setIdx(0)
@@ -809,7 +892,7 @@ export default function Review() {
                                   {dOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                                 </button>
                                 <span className="rv-tree-ico" style={{ color: '#0284c7' }}>
-                                  <Smartphone size={14} />
+                                  <DeviceThumb name={d.name} serial={d.serial} type={d.type} className="h-4 w-4" />
                                 </span>
                                 <button
                                   type="button"
@@ -905,7 +988,7 @@ export default function Review() {
                   </div>
                   {treeExp.modes && (
                     <div className="rv-tree-children">
-                      {(['all', 'communications', 'databases', 'timeline', 'duplicates', 'deleted', 'ocr', 'marked', 'tasks', 'verify', 'history'] as const).map((k) => {
+                      {(['all', 'communications', 'databases', 'timeline', 'analysis', 'duplicates', 'deleted', 'ocr', 'marked', 'tasks', 'verify', 'history'] as const).map((k) => {
                         const MIcon = icons[k] || Files
                         const mcnt =
                           k === 'all' ? sum('total')
@@ -959,7 +1042,118 @@ export default function Review() {
           <header>
             <button {...hint(treeOpen ? 'Ẩn cây chứng cứ' : 'Hiện cây chứng cứ')} onClick={() => setTreeOpen(!treeOpen)}><Files size={17}/></button>
             <h2>{mode === 'all' && category ? types[category] : modes[mode]}</h2>
-            {!panel && (
+            {mode === 'analysis' && (
+            <div className="rv-analysis">
+              <div className="rv-analysis-hdr">
+                <strong>Phân tích tự động (Image Analyzer &amp; Intelligence)</strong>
+                {analysisBusy && <small>Đang quét dữ liệu…</small>}
+              </div>
+              {analysisData && (
+                <>
+                  <div className="rv-analysis-grid">
+                    {analysisData.categories.map((cat) => (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        className={'rv-analysis-card' + (analysisCat === cat.key ? ' on' : '')}
+                        onClick={() => {
+                          setAnalysisCat(cat.key)
+                          if (cat.items?.length) {
+                            setItems(cat.items)
+                            setIdx(0)
+                          }
+                        }}
+                      >
+                        <span>{cat.label}</span>
+                        <b>{fmtCount(cat.count)}</b>
+                      </button>
+                    ))}
+                  </div>
+
+                  {(() => {
+                    const activeCat = analysisData.categories.find((c) => c.key === analysisCat)
+                    if (!activeCat) return null
+                    return (
+                      <div className="rv-analysis-list">
+                        <h4>
+                          {activeCat.label} ({fmtCount(activeCat.count)}) — bấm dòng để xem trước
+                        </h4>
+                        {activeCat.items.length === 0 ? (
+                          <p className="rv-empty-sub">Chưa phát hiện tệp nào thuộc nhóm này.</p>
+                        ) : (
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>Tên tệp</th>
+                                <th>Thiết bị</th>
+                                <th>Nguồn</th>
+                                <th>OCR / Mô tả</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {activeCat.items.map((it: Row, i: number) => (
+                                <tr
+                                  key={it.id}
+                                  className={items[idx]?.id === it.id ? 'on' : ''}
+                                  onClick={() => {
+                                    setItems(activeCat.items)
+                                    setIdx(i)
+                                  }}
+                                >
+                                  <td>{it.name}</td>
+                                  <td>{it.device}</td>
+                                  <td>{it.app || types[it.category] || it.kind}</td>
+                                  <td><small className="rv-snippet">{(it.ocr || it.caption || it.content || '').slice(0, 120)}</small></td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    )
+                  })()}
+
+                  <div className="rv-intel-cols">
+                    <div className="rv-intel-box">
+                      <h4>Số điện thoại phát hiện ({analysisData.phones.length})</h4>
+                      <div className="rv-intel-pills">
+                        {analysisData.phones.map((p) => (
+                          <button
+                            key={p.value}
+                            type="button"
+                            onClick={() => {
+                              setQ(p.value)
+                              setMode('all')
+                            }}
+                          >
+                            {p.value} <em>({p.count})</em>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="rv-intel-box">
+                      <h4>Liên kết / URL ({analysisData.urls.length})</h4>
+                      <div className="rv-intel-pills">
+                        {analysisData.urls.map((u) => (
+                          <button
+                            key={u.value}
+                            type="button"
+                            onClick={() => {
+                              setQ(u.value)
+                              setMode('all')
+                            }}
+                          >
+                            {u.value} <em>({u.count})</em>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          {!panel && (
               <div className="rv-pages">
                 <button
                   disabled={page === 1}
@@ -1056,7 +1250,7 @@ export default function Review() {
                   <strong>
                     #{s.id} · {s.device} · {s.origin}
                   </strong>{' '}
-                  · {methods[s.method]}
+                  · {methods[s.method]} · {['carve', 'deleted'].includes(s.method) ? 'Nguồn khôi phục' : 'Nguồn trích xuất'}
                   <p>
                     {states[s.state]} · {s.detail}
                   </p>
@@ -1098,6 +1292,18 @@ export default function Review() {
                   <strong>{p.name}</strong> · {fmtSize(p.size)} · {p.created_at}
                   <p>{p.sha256}</p>
                   <b data-state={p.status}>{p.status === 'done' ? 'Chưa xác minh' : states[p.status]}</b>{' '}
+                  <span className={`inline-block rounded px-1.5 py-0.5 text-[11px] font-semibold mr-1 ${
+                    p.image_kind === 'recovered' ? 'bg-amber-100 text-amber-800' :
+                    p.image_kind === 'mixed' ? 'bg-indigo-100 text-indigo-800' :
+                    'bg-sky-100 text-sky-800'
+                  }`}>
+                    {p.image_kind === 'recovered' ? 'Image: Khôi phục' : p.image_kind === 'mixed' ? 'Image: Trích xuất + Khôi phục' : 'Image: Trích xuất'}
+                  </span>
+                  {p.extracted_count != null && (
+                    <span className="text-[11px] text-slate-600 mr-1">
+                      (Trích xuất: {p.extracted_count} · Khôi phục: {p.recovered_count ?? 0})
+                    </span>
+                  )}
                   {p.error}
                   <button
                     disabled={busy || p.status === 'running' || p.status === 'error'}
@@ -1231,6 +1437,18 @@ export default function Review() {
                   ))}
                 </select>
                 <select
+                  aria-label="Phân loại nguồn"
+                  value={origin}
+                  onChange={(e) => {
+                    reset()
+                    setOrigin(e.target.value as '' | 'extracted' | 'recovered')
+                  }}
+                >
+                  <option value="">Trích xuất & Khôi phục</option>
+                  <option value="extracted">Chỉ dữ liệu trích xuất</option>
+                  <option value="recovered">Chỉ dữ liệu khôi phục</option>
+                </select>
+                <select
                   aria-label="Ứng dụng"
                   value={app}
                   onChange={(e) => {
@@ -1311,7 +1529,22 @@ export default function Review() {
                 </thead>
                 <tbody>
                   {!busy &&
-                    items.map((f, i) => (
+                    items.map((f, i) => {
+                      const curDt = (f.dt || f.taken_at || f.mtime || '').replace('T', ' ')
+                      const curDay = curDt.slice(0, 10) || 'Chưa rõ ngày'
+                      const prevDt = i > 0 ? (items[i - 1].dt || items[i - 1].taken_at || items[i - 1].mtime || '').replace('T', ' ') : ''
+                      const prevDay = prevDt.slice(0, 10) || 'Chưa rõ ngày'
+                      const showDayHdr = mode === 'timeline' && (i === 0 || curDay !== prevDay)
+                      return (
+                        <Fragment key={i}>
+                          {showDayHdr && (
+                            <tr className="rv-day-hdr">
+                              <td colSpan={5}>
+                                <CalendarDays size={14} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 6 }} />
+                                <strong>{curDay}</strong>
+                              </td>
+                            </tr>
+                          )}
                       <tr key={i} className={i === idx ? 'on' : ''} onClick={() => setIdx(i)}>
                         <td>
                           <span
@@ -1358,6 +1591,13 @@ export default function Review() {
                         </td>
                         <td>
                           <small className="rv-snippet">
+                            <span className={`inline-block rounded px-1 py-0.5 text-[10px] font-semibold mr-1 ${
+                              f.is_recovered || ['carve', 'deleted'].includes(f.method)
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-sky-100 text-sky-800'
+                            }`}>
+                              {f.is_recovered || ['carve', 'deleted'].includes(f.method) ? (f.recovery_source ? `Khôi phục · ${f.recovery_source}` : 'Khôi phục') : 'Trích xuất'}
+                            </span>
                             {f.method === 'carve'
                               ? 'Theo chữ ký · '
                               : f.method === 'deleted'
@@ -1372,7 +1612,9 @@ export default function Review() {
                           </small>
                         </td>
                       </tr>
-                    ))}
+                        </Fragment>
+                      )
+                    })}
                 </tbody>
               </table>
               {!busy && !total && <p>Không có kết quả trong phạm vi đã chọn.</p>}

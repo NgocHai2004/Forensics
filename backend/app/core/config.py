@@ -8,7 +8,7 @@ UPLOADS = DATA / "uploads"
 PACKAGES = DATA / "packages"
 DIST = Path(__file__).resolve().parent.parent / "static" / "dist"
 
-UPLOAD_MAX = int(os.environ.get("UPLOAD_MAX_MB", "2048")) << 20
+UPLOAD_MAX = int(os.environ.get("UPLOAD_MAX_MB", "65536")) << 20  # 64 GiB mặc định
 MIN_FREE = 5 << 30  # chừa 5 GB cho DB/ollama/docker
 
 DATABASE_URL = os.environ.get(

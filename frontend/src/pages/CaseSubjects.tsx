@@ -3,7 +3,7 @@ import {PencilLine as EditName} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import {
-  LayoutGrid, List, Plus, Cpu, Filter, HardDrive, Inbox, Layers,
+  LayoutGrid, List, Plus, RefreshCw, Cpu, Filter, HardDrive, Inbox, Layers,
   AlertCircle, CheckCircle2, Clock, Download, Loader2, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
 } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
@@ -11,6 +11,7 @@ import type { Device, DeviceAcqState, Subject, SubjectRole, SyncState } from '..
 import { SyncRing } from '../components/SyncRing'
 import { trAcqMsg, trDeviceName, useI18n } from '../i18n'
 import { CaseShell } from '../components/CaseRail'
+import { DeviceThumb } from '../components/DeviceThumb'
 import { BrandArt } from '../features/forensic/brandArt'
 import { AppCountGrid } from '../components/AppCountGrid'
 import { useNotify } from '../notify'
@@ -78,7 +79,12 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
   const [agentSteps, setAgentSteps] = useState<number>(40)
   const [backupPassword, setBackupPassword] = useState('')
   const [loaderPath, setLoaderPath] = useState('')
-  const [sourceKind, setSourceKind] = useState<'usb' | 'laptop' | 'video'>('usb')
+  const [sourceKind, setSourceKind] = useState<'usb' | 'laptop' | 'video' | 'cloud'>('usb')
+  const [cloudProvider, setCloudProvider] = useState<'icloud' | 'google' | 'meta' | 'tiktok'>('icloud')
+  const [cloudUser, setCloudUser] = useState('')
+  const [cloudPass, setCloudPass] = useState('')
+  const [cloud2fa, setCloud2fa] = useState('')
+  const [cloudToken, setCloudToken] = useState('')
   const [customDevName, setCustomDevName] = useState('')
   const [sshHost, setSshHost] = useState('')
   const [sshPort, setSshPort] = useState(22)
@@ -172,6 +178,19 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
   const extract = (devName: string) => {
     setErr('')
     api.deviceExtract(caseName, devName).catch((e: Error) => setErr(e.message))
+  }
+  const acquireIncremental = async (devName: string, u: UsbItem) => {
+    setErr('')
+    if (!u.serial || !(u.ios || u.adb === 'device' || (u.type === 'hdd' && u.size))) {
+      setErr(L('Thiết bị chưa sẵn sàng qua USB', 'USB device not ready'))
+      return
+    }
+    try {
+      await api.deviceImage(caseName, devName, u.serial, { mode: 'logical', incremental: true })
+      notify(L('Đang thu bổ sung dữ liệu mới (bỏ qua dữ liệu cũ)…', 'Incremental acquisition started…'))
+    } catch (e) {
+      setErr((e as Error).message)
+    }
   }
 
   // Đóng gói xong thì tự trích xuất tiếp (mỗi máy thử 1 lần mỗi lần mở trang)
@@ -443,6 +462,17 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
                 {L('Xem chứng cứ', 'View evidence')}
               </button>
             )}
+            {canView && u && !busy && (u.ios || u.adb === 'device') && (
+              <button
+                type="button"
+                onClick={e => { e.stopPropagation(); void acquireIncremental(d.name, u) }}
+                title={L('Chỉ thu thêm dữ liệu mới phát sinh (ảnh, tin nhắn...), bỏ qua dữ liệu cũ đã thu', 'Acquire only new/changed data, skipping existing files')}
+                className="w-full rounded-lg border border-emerald-600/50 bg-emerald-50 hover:bg-emerald-100 py-1 text-[11px] font-semibold text-emerald-800 inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <RefreshCw size={12} />
+                <span>{L('Thu bổ sung mới', 'Acquire new data')}</span>
+              </button>
+            )}
             {resumable && u && (
               <button
                 type="button"
@@ -589,11 +619,11 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
         </div>
         <div>
           {(busy || acq?.error || (acq && stage !== 'new')) && (() => {
-            const stg: string = acq?.stage || stage
+            const stg: string = stage === 'done' && !busy ? 'done' : (acq?.stage || stage)
             const errMsg = acq?.error
             const connDone = stg !== 'imaging' || (acq?.phase !== 'count' && liveBytes > 0)
-            const readDone = ['packaging', 'imaged', 'extracting', 'indexing', 'done'].includes(stg)
             const hashDone = Boolean(d.image_sha256 || acq?.image_sha256) || ['extracting', 'indexing', 'done'].includes(stg)
+            const readDone = hashDone || ['packaging', 'imaged', 'extracting', 'indexing', 'done'].includes(stg)
             const extDone = stg === 'done'
             const extActive = ['extracting', 'indexing'].includes(stg)
             const StepIcon = ({ state }: { state: 'done' | 'active' | 'pending' | 'error' }) =>
@@ -658,7 +688,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
       return (
         <tr key={deviceKey(d)} aria-selected={selected === d} onClick={() => selectDevice(deviceKey(d))}>
           <td><button type="button" className="flex items-center gap-2 font-semibold" onClick={() => selectDevice(deviceKey(d))}>
-            <Smartphone size={15} /><span className="truncate max-w-64" title={d.name}>{trDeviceName(d.name, lang)}</span>
+            <DeviceThumb name={d.name} serial={d.serial} type={d.type} className="h-5 w-5" /><span className="truncate max-w-64" title={d.name}>{trDeviceName(d.name, lang)}</span>
           </button>{caseName === '__all__' && source && <small>{source}</small>}</td>
           <td>{inf.os || classifyDevice(d).toUpperCase()}</td>
           <td>{subjects.find(x => x.id === d.subject_id)?.name || L('Chưa gán','Unassigned')}</td>
@@ -1154,6 +1184,26 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
               notify(L('Đã bắt đầu thu luồng Video','Video stream capture started'))
               return
             }
+            if (sourceKind === 'cloud') {
+              const devName = (customDevName || `Cloud_${cloudProvider}`).trim()
+              if (owner) await api.createDevice(caseName, devName, 'other', Number(owner))
+              const r = await api.cloudPull({
+                case: caseName,
+                device: devName,
+                provider: cloudProvider,
+                username: cloudUser.trim(),
+                password: cloudPass,
+                twofa_code: cloud2fa.trim(),
+                token: cloudToken.trim(),
+              })
+              if (!r.ok) {
+                setErr(String(r.error || L('Thu thập Cloud thất bại', 'Cloud pull failed')))
+                return
+              }
+              setActiveTab('all'); setQ(''); setMediaFilter('all'); closeAdd()
+              notify(L(`Đã thu thập Cloud (${r.count ?? 0} mục)`, `Cloud pulled (${r.count ?? 0} items)`))
+              return
+            }
             if (!candidate) return
             if (await acquire(candidate.name,candidate.u,owner ? Number(owner) : null)) {
               setActiveTab('all'); setQ(''); setMediaFilter('all'); closeAdd()
@@ -1168,6 +1218,7 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
             <button type="button" onClick={()=>setSourceKind('usb')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='usb'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>{L('USB / Điện thoại / Ổ đĩa','USB / Phone / Disk')}</button>
             <button type="button" onClick={()=>setSourceKind('laptop')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='laptop'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>{L('Laptop (SSH)','Laptop (SSH)')}</button>
             <button type="button" onClick={()=>setSourceKind('video')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='video'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>{L('Video Stream','Video Stream')}</button>
+            <button type="button" onClick={()=>setSourceKind('cloud')} className={`flex-1 rounded border px-2 py-1.5 font-medium ${sourceKind==='cloud'?'border-sky-600 bg-sky-50 text-sky-700':'border-slate-300 text-slate-600'}`}>Cloud</button>
           </div>
           {sourceKind === 'usb' && (
             <>
@@ -1219,6 +1270,42 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
                   <input type="number" step="0.5" min={0.2} max={10} value={videoFps} onChange={e=>setVideoFps(Number(e.target.value)||1)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
                 </label>
               </div>
+            </div>
+          )}
+          {sourceKind === 'cloud' && (
+            <div className="grid gap-2">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="grid gap-1">{L('Nền tảng Cloud','Cloud Provider')}
+                  <select value={cloudProvider} onChange={e=>setCloudProvider(e.target.value as 'icloud'|'google'|'meta'|'tiktok')} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm">
+                    <option value="icloud">Apple iCloud</option>
+                    <option value="google">Google (Drive / Profile)</option>
+                    <option value="meta">Meta / Facebook</option>
+                    <option value="tiktok">TikTok</option>
+                  </select>
+                </label>
+                <label className="grid gap-1">{L('Tên nguồn Cloud','Source name')}
+                  <input value={customDevName} onChange={e=>setCustomDevName(e.target.value)} placeholder={`Cloud_${cloudProvider}`} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+              </div>
+              {cloudProvider === 'icloud' ? (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1">Apple ID (Email)
+                      <input required value={cloudUser} onChange={e=>setCloudUser(e.target.value)} placeholder="user@icloud.com" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                    </label>
+                    <label className="grid gap-1">{L('Mật khẩu','Password')}
+                      <input required type="password" value={cloudPass} onChange={e=>setCloudPass(e.target.value)} className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                    </label>
+                  </div>
+                  <label className="grid gap-1">{L('Mã 2FA (nếu tài khoản bật)','2FA Code (if enabled)')}
+                    <input value={cloud2fa} onChange={e=>setCloud2fa(e.target.value)} placeholder="6 chữ số" className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  </label>
+                </>
+              ) : (
+                <label className="grid gap-1">OAuth Access Token
+                  <input required value={cloudToken} onChange={e=>setCloudToken(e.target.value)} placeholder="Bearer / Access Token..." className="rounded border border-slate-300 px-2.5 py-1.5 text-sm" />
+                </label>
+              )}
             </div>
           )}
           <label className="grid gap-1">{L('3. Chủ sở hữu','3. Owner')}

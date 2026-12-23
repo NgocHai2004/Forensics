@@ -148,7 +148,24 @@ def update_case(req: CaseEditReq):
             c.execute("UPDATE packages SET case_name=%s WHERE case_name=%s", (new, req.name))
             c.execute("UPDATE sessions SET case_name=%s WHERE case_name=%s", (new, req.name))
             c.execute("UPDATE syncs SET case_name=%s WHERE case_name=%s", (new, req.name))
-            c.execute("UPDATE files SET collection=%s WHERE collection=%s", (new, req.name))
+            old_dir = (UPLOADS / clean_name(req.name)).resolve()
+            new_dir = (UPLOADS / clean_name(new)).resolve()
+            if old_dir != new_dir and old_dir.is_dir() and not new_dir.exists():
+                old_dir.rename(new_dir)
+                op, np = f"{old_dir}/", f"{new_dir}/"
+                c.execute(
+                    "UPDATE files SET collection=%s, "
+                    "path=CASE WHEN LEFT(path, %s)=%s THEN %s || SUBSTRING(path FROM %s) ELSE path END "
+                    "WHERE collection=%s",
+                    (new, len(op), op, np, len(op) + 1, req.name),
+                )
+                c.execute("UPDATE index_runs SET folder=%s WHERE folder=%s", (str(new_dir), str(old_dir)))
+                c.execute("UPDATE index_runs SET folder=%s || SUBSTRING(folder FROM %s) WHERE LEFT(folder, %s)=%s", (np, len(op) + 1, len(op), op))
+                c.execute("UPDATE packages SET source=%s WHERE source=%s", (str(new_dir), str(old_dir)))
+                c.execute("UPDATE packages SET source=%s || SUBSTRING(source FROM %s) WHERE LEFT(source, %s)=%s", (np, len(op) + 1, len(op), op))
+                c.execute("UPDATE review_sources SET root=%s || SUBSTRING(root FROM %s) WHERE LEFT(root, %s)=%s", (np, len(op) + 1, len(op), op))
+            else:
+                c.execute("UPDATE files SET collection=%s WHERE collection=%s", (new, req.name))
             audit(c, "case.rename", f"{req.name} -> {new}")
             return next(item for item in indexer.cases(c) if item["name"] == new)
 
@@ -190,6 +207,34 @@ def delete_case(req: CaseDelReq):
                 (trash / "packages").mkdir(parents=True, exist_ok=True)
                 shutil.move(f, trash / "packages" / f.name)
     return {"deleted": len(rows), "trashed": len(rows), "trash": str(trash) if trash.exists() else None}
+
+
+@router.get("/api/cases/{case}/sensors")
+def sensor_data(case: str):
+    """Chỉ số cảm biến/sức khoẻ từ file _records của từng thiết bị trong vụ án."""
+    out: list[dict] = []
+    dev_dir = UPLOADS / case
+    if dev_dir.is_dir():
+        for dev in sorted(d.name for d in dev_dir.iterdir() if d.is_dir()):
+            rec = dev_dir / dev / "_records"
+            if not rec.is_dir():
+                continue
+            items, seen = [], set()
+            for f in sorted(rec.glob("*.txt")):
+                if not any(x in f.name.lower() for x in ("suc_khoe", "sensor", "nhip_tin", "gio_xuc", "sleep", "ngu_luc")):
+                    continue
+                for line in f.read_text(errors="replace").splitlines():
+                    parts = [c.strip() for c in line.split("|")]
+                    if len(parts) < 2 or not parts[1] or parts[0] in ("Thơi gian", "Timestamp"):
+                        continue
+                    ts, label, val = (parts[0], parts[1], parts[2] if len(parts) > 2 else "")
+                    k = (label, val)
+                    if k not in seen:
+                        seen.add(k)
+                        items.append({"ts": ts, "label": label, "value": val})
+            if items:
+                out.append({"device": dev, "items": items})
+    return {"items": out, "devices": [o["device"] for o in out]}
 
 
 @router.get("/api/cases/{case}/subjects")
