@@ -238,9 +238,18 @@ def export_whatsapp_crypt(dest: Path, out: Path) -> int:
         f for f in dest.rglob("key")
         if f.is_file() and f.stat().st_size == 158 and "_records" not in f.parts
     ]
-    if not key_files:
-        return 0
-    aes_key = key_files[0].read_bytes()[-32:]
+    if key_files:
+        aes_key = key_files[0].read_bytes()[-32:]
+    else:
+        # KeyDiver-lite: PIN 4 chữ số -> derive key từ salt+iv đặt trong file key
+        from . import keydiver_lite
+        kf = next((f for f in dest.rglob("key") if f.is_file() and f.stat().st_size == 158 and "_records" not in f.parts), None)
+        if kf is None:
+            return 0
+        kf_bytes = kf.read_bytes()
+        aes_key = keydiver_lite.derive_pin_key(kf_bytes)
+        if not aes_key:
+            return 0
     crypt_dbs = [
         f for f in dest.rglob("msgstore.db.crypt1*")
         if f.is_file() and "_records" not in f.parts
