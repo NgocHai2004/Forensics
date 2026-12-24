@@ -1,52 +1,41 @@
-import { hint } from '../components/hint'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, FolderPlus, Pencil, Search, Trash2, X, MapPin, Network, Sparkles } from 'lucide-react'
-import { api, ApiError, fmtSize, isAbortError } from '../api'
-import type { Case, Kind, SyncState } from '../api'
-import { SyncRing } from '../components/SyncRing'
-import { useI18n } from '../i18n'
+import { FolderOpen, FolderPlus, MapPin, Network, Pencil, Search, SearchX, Sparkles, Trash2 } from 'lucide-react'
+import { api, ApiError, isAbortError } from '../api'
+import type { Case, Device, Subject, SyncState } from '../api'
+import { CaseForm } from '../components/CaseForm'
 import { CaseShell } from '../components/CaseRail'
+import {
+  BangMay, BangPhien, ROLE_META, useAnh, KhungThang, ChonMuc, ChuGiai, Dai, DsViec, Hoi, Khung, NhatKy, NhanThu, cung, ngay, nhomKieu, useL, useNhatKy, useStats, useViec,
+} from '../components/chuan'
 import { ForensicLoader } from '../components/ForensicLoader'
+import { hint } from '../components/hint'
 
-const ddmmyyyy = (iso: string) => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '')
+type Loc = 'all' | 'done' | 'pending'
+type Xep = 'new' | 'name' | 'size'
 
 export default function CasesListPage() {
   const navigate = useNavigate()
-  const { lang, theme } = useI18n()
-  const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
-  const isDark = theme === 'dark'
-  const isLightHud = theme === 'light'
-
-  const cachedCases = api.peekCases()
-  const [cases, setCases] = useState<Case[]>(() => cachedCases ?? [])
-  const [loading, setLoading] = useState(() => !cachedCases)
+  const { vi, L, so, gb } = useL()
+  const cached = api.peekCases()
+  const [cases, setCases] = useState<Case[]>(() => cached ?? [])
+  const [loading, setLoading] = useState(() => !cached)
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
-  const [sort, setSort] = useState('new')
-  const [syncFilter, setSyncFilter] = useState('all')
-
-  // Modal tạo / sửa vụ án
-  const [modal, setModal] = useState<{ mode: 'create' | 'edit'; target?: Case } | null>(null)
-  const [fName, setFName] = useState('')
-  const [fCode, setFCode] = useState('')
-  const [fNote, setFNote] = useState('')
-  const [fOfficer, setFOfficer] = useState('')
-  const [fPlace, setFPlace] = useState('')
-  const [fSeized, setFSeized] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [formErr, setFormErr] = useState('')
-
-  // Modal xóa vụ án
-  const [delTarget, setDelTarget] = useState<Case | null>(null)
-  const [delBusy, setDelBusy] = useState(false)
+  const [sort, setSort] = useState<Xep>('new')
+  const [syncFilter, setSyncFilter] = useState<Loc>('all')
+  const [chon, setChon] = useState('')
+  const [form, setForm] = useState<{ hoSo?: Case } | null>(null)
+  const [hoi, setHoi] = useState<{ xoa: Case } | { rac: true } | null>(null)
+  const [ban, setBan] = useState(false)
   const [trash, setTrash] = useState(0)
+  const stats = useStats()
+  const { phien, nk } = useNhatKy()
 
   const load = async () => {
     try {
       api.trash().then(r => setTrash(r.size)).catch(() => {})
-      const list = await api.cases()
-      setCases(list)
+      setCases(await api.cases())
       setErr('')
     } catch (e) {
       if (isAbortError(e)) return
@@ -55,12 +44,9 @@ export default function CasesListPage() {
       setLoading(false)
     }
   }
+  useEffect(() => { load() }, [])
 
-  useEffect(() => {
-    load()
-  }, [])
-
-  // trạng thái đồng bộ CDS của mọi thiết bị, 3s/lần -> viền thẻ vụ án
+  // trạng thái đồng bộ CDS của mọi thiết bị, 3s/lần
   const [syncSt, setSyncSt] = useState<SyncState[]>([])
   useEffect(() => {
     let alive = true
@@ -69,449 +55,130 @@ export default function CasesListPage() {
     const id = setInterval(tick, 3000)
     return () => { alive = false; clearInterval(id) }
   }, [])
+  const xong = (c: Case) => syncSt.filter(s => s.case_name === c.name && s.state === 'done').length
 
-  const stats = useMemo(() => {
-    let subjects = 0
-    let devices = 0
-    let files = 0
-    let bytes = 0
-    const kinds: Record<Kind, number> = { image: 0, video: 0, audio: 0, document: 0, other: 0 }
-    for (const c of cases) {
-      subjects += c.subject_count ?? 0
-      devices += c.device_count ?? 0
-      files += c.count ?? 0
-      bytes += c.total_bytes ?? 0
-      for (const k of Object.keys(kinds) as Kind[]) kinds[k] += c.by_kind?.[k] ?? 0
-    }
-    const avg = cases.length ? Math.round(bytes / cases.length) : 0
-    return { cases: cases.length, subjects, devices, files, bytes, kinds, avg }
-  }, [cases])
-
-  const filtered = useMemo(() => {
+  const ds = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return cases.filter(c => {
-      if (syncFilter === 'all') return true
-      const rows = syncSt.filter(row=>row.case_name===c.name)
-      const synced = rows.length > 0 && rows.every(row=>row.state==='done')
-      return syncFilter === 'done' ? synced : !synced
-    }).filter(c =>
-      c.name.toLowerCase().includes(s) ||
-      (c.code || '').toLowerCase().includes(s) ||
-      (c.note || '').toLowerCase().includes(s)
-    ).sort((a,b) => sort === 'name' ? a.name.localeCompare(b.name) : b.created_at.localeCompare(a.created_at))
+    return cases
+      .filter(c => syncFilter === 'all' || (c.device_count > 0 && xong(c) >= c.device_count) === (syncFilter === 'done'))
+      .filter(c => [c.name, c.code, c.note, c.officer, c.place].some(x => (x || '').toLowerCase().includes(s)))
+      .sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name, 'vi') : sort === 'size' ? (b.total_bytes ?? 0) - (a.total_bytes ?? 0) : b.created_at.localeCompare(a.created_at))
   }, [cases, q, sort, syncFilter, syncSt])
+  const h = ds.find(c => c.name === chon) ?? ds[0]
 
-  const openCreate = () => {
-    setFName('')
-    setFCode('')
-    setFNote('')
-    setFOfficer('')
-    setFPlace('')
-    setFSeized(new Date().toISOString().slice(0, 10))
-    setFormErr('')
-    setModal({ mode: 'create' })
-  }
+  // thiết bị, đối tượng của hồ sơ đang chọn
+  const [ct, setCt] = useState<{ ten: string; may: Device[]; dt: Subject[] } | null>(null)
+  useEffect(() => {
+    if (!h) return
+    let alive = true
+    Promise.all([api.devices(h.name), api.subjects(h.name)]).then(([d, s]) => alive && setCt({ ten: h.name, may: d.items, dt: s.subjects })).catch(() => {})
+    return () => { alive = false }
+  }, [h?.name])
+  const may = ct && ct.ten === h?.name ? ct.may : [], dt = ct && ct.ten === h?.name ? ct.dt : []
+  const syncs = useMemo(() => Object.fromEntries(syncSt.filter(s => s.case_name === h?.name).map(s => [s.device, s])), [syncSt, h?.name])
+  const mot = cases.length === 1 ? stats : null
+  const [anh, boAnh] = useAnh(h?.name ?? '', !!h)
+  const viec = useViec(dt, may, syncs, mot?.errors ?? 0)
+  const thuCuoi = phien.find(p => p.case_name.toLowerCase() === h?.name.toLowerCase())
 
-  const openEdit = (c: Case) => {
-    setFName(c.name)
-    setFCode(c.code || '')
-    setFNote(c.note || '')
-    setFOfficer(c.officer || '')
-    setFPlace(c.place || '')
-    setFSeized(c.seized_on || '')
-    setFormErr('')
-    setModal({ mode: 'edit', target: c })
-  }
-
-  const submitModal = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const name = fName.trim()
-    if (!name) {
-      setFormErr(L('Nhập tên vụ án', 'Enter case name'))
-      return
-    }
-    setBusy(true)
-    setFormErr('')
+  const mo = (c: Case, trang = 'overview') => navigate(`/cases/${encodeURIComponent(c.name)}/${trang}`)
+  const lam = async () => {
+    if (!hoi) return
+    setBan(true)
     try {
-      const extra = { officer: fOfficer, place: fPlace, seized_on: fSeized }
-      if (modal?.mode === 'create') {
-        await api.createCase(name, fNote.trim() || undefined, fCode.trim() || undefined, extra)
-        navigate(`/cases/${encodeURIComponent(name)}/overview`)
-        return
-      } else if (modal?.mode === 'edit' && modal.target) {
-        await api.updateCase(modal.target.name, name, fNote.trim(), fCode.trim() || undefined, extra)
-      }
-      setModal(null)
-      await load()
+      if ('xoa' in hoi) { await api.deleteCase(hoi.xoa.name); await load() }
+      else { await api.purgeTrash(); setTrash(0) }
     } catch (e) {
-      setFormErr(e instanceof ApiError ? e.message : L('Thao tác thất bại', 'Action failed'))
+      setErr(e instanceof ApiError ? e.message : 'xoa' in hoi ? L('Xóa thất bại', 'Delete failed') : L('Dọn thùng rác thất bại', 'Empty trash failed'))
     } finally {
-      setBusy(false)
+      setBan(false)
+      setHoi(null)
     }
   }
+  const cong = (f: (c: Case) => number | undefined) => cases.reduce((a, c) => a + (f(c) ?? 0), 0)
+  const kv: [string, string | number | null | undefined][] = h ? [
+    [L('Cán bộ phụ trách', 'Officer in charge'), h.officer],
+    [L('Đối tượng', 'Subjects'), ct?.ten !== h.name ? L('Đang tải', 'Loading') : dt.map(x => `${x.name} (${ROLE_META[x.role]?.[vi ? 'vi' : 'en'] ?? x.role}, ${may.filter(d => d.subject_id === x.id).length} ${L('máy', 'dev.')})`).join('; ')], [L('Địa điểm thu giữ', 'Place of seizure'), h.place], [L('Ngày thu giữ', 'Seized on'), ngay(h.seized_on)],
+    [L('Ngày tạo hồ sơ', 'Created'), ngay(h.created_at)], [L('Lần thu gần nhất', 'Last acquisition'), thuCuoi && `${ngay(thuCuoi.started_at)} ${thuCuoi.started_at.slice(11, 16)}`],
+    ...(mot ? [[L('Tệp có tọa độ', 'Files with location'), so(mot.with_gps)], [L('Tệp có mô tả AI', 'AI-captioned files'), so(mot.captioned)]] as [string, string][] : []),
+    [L('Ghi chú', 'Note'), h.note],
+  ] : []
 
-  const confirmDelete = async () => {
-    if (!delTarget) return
-    setDelBusy(true)
-    try {
-      await api.deleteCase(delTarget.name)
-      setDelTarget(null)
-      await load()
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : L('Xóa thất bại', 'Delete failed'))
-      setDelTarget(null)
-    } finally {
-      setDelBusy(false)
-    }
-  }
-
-  const purgeTrash = async () => {
-    if (!window.confirm(L(`Xóa vĩnh viễn ${fmtSize(trash)} trong thùng rác? Không thể khôi phục.`, `Permanently delete ${fmtSize(trash)} in trash? This cannot be undone.`))) return
-    try {
-      await api.purgeTrash()
-      setTrash(0)
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : L('Dọn thùng rác thất bại', 'Empty trash failed'))
-    }
-  }
-
-  const cardCls = isDark
-    ? 'bg-[#071530]/90 border-white/10 text-white hover:border-[#0284c7]/50'
-    : isLightHud
-      ? 'bg-white/95 border-slate-200 text-slate-800 hover:border-[#0284c7]'
-      : 'bg-card border-line text-ink hover:border-primary'
-
-  const statCls = isDark
-    ? 'bg-[#071530]/85 border-white/10 text-white'
-    : isLightHud
-      ? 'bg-white/95 border-slate-200 text-slate-800'
-      : 'bg-card border-line text-ink'
+  const trong = (chu: string) => <div className="trong"><p>{chu}</p></div>
+  const chuaChon = trong(L('Chọn một hồ sơ để xem.', 'Select a case to view.'))
+  const khungPhien = <Khung ten={L('Phiên thu gần đây', 'Recent acquisitions')} dem={phien.length}><BangPhien gon ds={phien} /></Khung>
+  const khungNk = <Khung ten={L('Nhật ký', 'Activity log')}><NhatKy ds={nk} /></Khung>
 
   return (
-    <CaseShell caseName="" active="cases" status={<>
-      <span>{stats.cases} {L('vụ án','cases')}</span>
-      <span>{stats.devices} {L('thiết bị','devices')}</span>
-      <span>{stats.files.toLocaleString()} {L('tệp','files')}</span>
-      <span>{fmtSize(stats.bytes)}</span>
+    <CaseShell moi caseName="" active="cases" status={<>
+      <span><b>{so(cases.length)}</b> {L('vụ án', cases.length === 1 ? 'case' : 'cases')}</span>
+      <span><b>{so(cong(c => c.device_count))}</b> {L('thiết bị', 'devices')}</span>
+      <span><b>{so(cong(c => c.count))}</b> {L('tệp', 'files')}</span>
+      <span><b>{gb(cong(c => c.total_bytes))}</b></span>
     </>}>
-      <div className="flex-1 min-w-0 min-h-0 overflow-y-auto space-y-4 df-cases">
-        {/* Danh sách vụ án */}
-        <div className="space-y-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 p-2">
-            <h2 className="text-sm font-semibold opacity-85">{L('Hồ sơ vụ án', 'Case files')} ({filtered.length})</h2><div className="flex gap-1">          <button type="button" onClick={() => navigate('/search')} className="df-global-tool" {...hint(L('Tìm kiếm','Search'))}><Search size={15}/></button>          <button type="button" onClick={() => navigate('/devices?open=map')} className="df-global-tool" {...hint(L('Bản đồ','Map'))}><MapPin size={15}/></button>          <button type="button" onClick={() => navigate('/devices?open=graph')} className="df-global-tool" {...hint(L('Đồ thị','Graph'))}><Network size={15}/></button>          <button type="button" onClick={() => navigate('/assistant')} className="df-global-tool" {...hint(L('Trợ lý AI','AI Assistant'))}><Sparkles size={15}/></button></div>
-            <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end">
-          <div className="relative flex-1 min-w-[220px] max-w-md">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-50" />
-            <input
-              type="text"
-              value={q}
-              onChange={e => setQ(e.target.value)}
-              placeholder={L('Tìm vụ án, mã hồ sơ...', 'Search cases, code...')}
-              className={`h-7 w-full rounded-lg border pl-9 pr-3 text-sm outline-none ${
-                isDark
-                  ? 'bg-[#071530]/90 border-white/15 text-white placeholder:text-white/40 focus:border-[#0284c7]'
-                  : 'bg-white border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#0284c7]'
-              }`}
-            />
-          </div>
-              <select className="h-7 rounded border border-slate-300 px-2" aria-label={L('Đồng bộ','Sync')} value={syncFilter} onChange={e=>setSyncFilter(e.target.value)}>
-                <option value="all">{L('Tất cả trạng thái','All sync states')}</option>
-                <option value="done">{L('Đã đồng bộ','Synced')}</option>
-                <option value="pending">{L('Chưa hoàn tất','Not fully synced')}</option>
-              </select>
-              <select className="h-7 rounded border border-slate-300 px-2" aria-label={L('Sắp xếp','Sort')} value={sort} onChange={e=>setSort(e.target.value)}>
-                <option value="new">{L('Mới nhất','Newest')}</option>
-                <option value="name">{L('Tên vụ án','Case name')}</option>
-              </select>
-              <button
-                type="button"
-                onClick={openCreate} {...hint(L('Tạo vụ án','New case'))}
-                className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white px-3.5 text-sm font-semibold transition-colors cursor-pointer shadow-sm"
-              >
-                <FolderPlus size={15} />
-
-              </button>
-            </div>
-          </div>
-
-        {err && (
-          <div className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-500">
-            {err}
-          </div>
-        )}
-
-        {/* Bảng Hồ sơ vụ án (kiểu app 2, nền sáng gọn nhẹ) */}
-        {loading ? (
-          <ForensicLoader label={L('Đang tải danh sách vụ án…', 'Loading cases…')} />
-        ) : filtered.length === 0 ? (
-          <div className={`rounded-xl border py-14 text-center ${statCls}`}>
-            <Briefcase size={32} className="mx-auto mb-2 opacity-40" />
-            <div className="text-sm font-semibold opacity-90">
-              {q || syncFilter !== 'all' ? L('Không tìm thấy vụ án', 'No matching cases') : L('Chưa có vụ án nào', 'No cases yet')}
-            </div>
-          </div>
-        ) : (
-          <div className={`rounded-xl border shadow-sm overflow-x-auto ${statCls}`}>
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 bg-slate-50/90">
-                  <th className="py-2.5 px-3 font-semibold">{L('Trạng thái', 'Status')}</th>
-                  <th className="py-2.5 px-3 font-semibold">{L('Mã hồ sơ', 'Code')}</th>
-                  <th className="py-2.5 px-3 font-semibold">{L('Hồ sơ vụ án', 'Case')}</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">{L('Đối tượng', 'Subjects')}</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">{L('Thiết bị', 'Devices')}</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">{L('Tệp', 'Files')}</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">{L('Dung lượng', 'Size')}</th>
-                  <th className="py-2.5 px-3 font-semibold">{L('Đồng bộ', 'Sync')}</th>
-                  <th className="py-2.5 px-3 font-semibold">{L('Ngày tạo', 'Created')}</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">{L('Thao tác', 'Actions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {filtered.map(c => {
-                  const ds = syncSt.filter(x => x.case_name === c.name)
-                  const cst: 'sending' | 'done' | 'none' = !ds.length ? 'none' : ds.some(x => x.state === 'sending') ? 'sending' : ds.every(x => x.state === 'done') ? 'done' : 'none'
-                  const run = ds.filter(x => x.state === 'sending')
-                  const cpct = cst === 'done' ? 100 : Math.min(100, Math.round((100 * run.reduce((n, x) => n + x.sent, 0)) / Math.max(1, run.reduce((n, x) => n + x.total, 0))))
-                  return (
-                    <tr
-                      key={c.name}
-                      onClick={() => navigate(`/cases/${encodeURIComponent(c.name)}/overview`)}
-                      className="cursor-pointer transition-colors hover:bg-sky-50/70"
-                    >
-                      <td className="py-1.5 px-3 whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <span className="relative inline-flex items-center justify-center w-5 h-5">
-                            <SyncRing
-                              st={cst}
-                              pct={cpct}
-                              pending={cst === 'sending' && run.every(x => x.status === 'pending')}
-                              label={cst === 'sending' ? `${L('Đồng bộ CDS', 'Syncing CDS')} ${cpct}%` : cst === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
-                            />
-                          </span>
-                          <span className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-sky-500/10 text-[#0284c7]">
-                            {L('Đang mở', 'Open')}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-3 whitespace-nowrap font-mono text-xs font-semibold text-[#0284c7]">
-                        {c.code || '—'}
-                      </td>
-                      <td className="py-1.5 px-3 max-w-md">
-                        <button type="button" className="block max-w-full font-semibold text-[13px] truncate hover:underline">{c.name}</button>
-                        <div className="text-xs text-slate-500 truncate">
-                          {[c.note, (c as any).officer, (c as any).place].filter(Boolean).join(' · ') || `${c.subject_count ?? 0} ${L('đối tượng', 'subjects')} · ${c.device_count} ${L('thiết bị', 'devices')}`}
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums">{c.subject_count ?? 0}</td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums">{c.device_count}</td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums">{(c.count ?? 0).toLocaleString()}</td>
-                      <td className="py-1.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">{fmtSize(c.total_bytes ?? 0)}</td>
-                      <td className="py-1.5 px-3 whitespace-nowrap min-w-[120px]">
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 flex-1 rounded-full overflow-hidden bg-slate-200">
-                            <div
-                              className="h-full rounded-full transition-all"
-                              style={{
-                                width: `${cst === 'none' ? 0 : cpct}%`,
-                                backgroundColor: cst === 'done' ? '#10b981' : '#0284c7',
-                              }}
-                            />
-                          </div>
-                          <span className="text-xs font-mono tabular-nums w-9 text-right text-slate-600">
-                            {cst === 'none' ? '—' : `${cpct}%`}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-1.5 px-3 whitespace-nowrap text-xs text-slate-500 font-mono">{ddmmyyyy(c.created_at)}</td>
-                      <td className="py-1.5 px-3 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(c)}
-                            title={L('Sửa', 'Edit')}
-                            className="p-1.5 rounded-md opacity-70 hover:opacity-100 hover:bg-sky-500/10 hover:text-[#0284c7] transition-colors cursor-pointer"
-                          >
-                            <Pencil size={14} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDelTarget(c)}
-                            title={L('Xóa', 'Delete')}
-                            className="p-1.5 rounded-md opacity-70 hover:opacity-100 hover:text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        </div>
-        {trash > 0 && (
-          <div className="flex justify-end">
-            <button type="button" onClick={purgeTrash} {...hint(L('Dọn thùng rác','Empty trash'))} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold hover:text-red-500 cursor-pointer">
-              <Trash2 size={13} aria-hidden />
-              {fmtSize(trash)}
-            </button>
-          </div>
-        )}
+      <div className="thanh">
+        <h1>{L('Hồ sơ vụ án', 'Case files')}</h1><span className="nhan so">{cases.length}</span>
+        <label className="o" style={{ width: 340, marginLeft: 8 }}><Search size={16} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={L('Tìm theo tên, mã, cán bộ, địa điểm', 'Search name, code, officer, place')} aria-label={L('Tìm hồ sơ', 'Search cases')} /></label>
+        <ChonMuc<Loc> nhan={L('Trạng thái đồng bộ', 'Sync status')} val={syncFilter} onChon={setSyncFilter} ds={[['all', L('Mọi trạng thái đồng bộ', 'Any sync status')], ['done', L('Đã đồng bộ', 'Synced')], ['pending', L('Chưa đồng bộ xong', 'Not fully synced')]]} />
+        <ChonMuc<Xep> nhan={L('Sắp xếp', 'Sort')} val={sort} onChon={setSort} ds={[['new', L('Mới nhất', 'Newest')], ['name', L('Tên vụ án', 'Case name')], ['size', L('Dung lượng lớn nhất', 'Largest')]]} />
+        <span className="day" />
+        {trash > 0 && <button type="button" className="nut xoa" onClick={() => setHoi({ rac: true })} {...hint(L('Dọn thùng rác', 'Empty trash'))}><Trash2 size={16} />{gb(trash)}</button>}
+        {([['/search', Search, L('Tìm mọi hồ sơ', 'Search all')], ['/devices?open=map', MapPin, L('Bản đồ', 'Map')], ['/devices?open=graph', Network, L('Quan hệ', 'Relations')], ['/assistant', Sparkles, L('Trợ lý AI', 'AI assistant')]] as const)
+          .map(([url, Ic, ten]) => <button key={url} type="button" className="nut" onClick={() => navigate(url)} {...hint(ten)}><Ic size={16} /><span className="an-hep">{ten}</span></button>)}
+        <button type="button" className="nut chinh" onClick={() => setForm({})}><FolderPlus size={16} />{L('Thêm hồ sơ', 'New case')}</button>
       </div>
-
-
-      {/* Modal Tạo / Sửa Vụ án */}
-      {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>
-          <div
-            className={`w-full max-w-md rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
-            }`}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">
-                {modal.mode === 'create' ? L('Tạo vụ án mới', 'New Case') : L('Sửa vụ án', 'Edit Case')}
-              </h3>
-              <button type="button" onClick={() => !busy && setModal(null)} className="p-1 opacity-60 hover:opacity-100 cursor-pointer">
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={submitModal} className="space-y-3">
-              <div>
-                <label className="block text-sm font-semibold opacity-90 mb-1">{L('Tên vụ án', 'Case name')} *</label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={fName}
-                  onChange={e => setFName(e.target.value)}
-                  placeholder={L('VD: Vụ án A', 'e.g. Case A')}
-                  className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold opacity-90 mb-1">{L('Mã hồ sơ', 'Case code')}</label>
-                <input
-                  type="text"
-                  value={fCode}
-                  onChange={e => setFCode(e.target.value)}
-                  placeholder={L('Tùy chọn', 'Optional')}
-                  className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-semibold opacity-90 mb-1">{L('Người phụ trách', 'Officer in charge')}</label>
-                  <input
-                    type="text"
-                    value={fOfficer}
-                    onChange={e => setFOfficer(e.target.value)}
-                  placeholder={L('Họ tên cán bộ', 'Officer name')}
-                    className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-semibold opacity-90 mb-1">{L('Ngày thu giữ', 'Seized on')}</label>
-                  <input
-                    type="date"
-                    value={fSeized}
-                    onChange={e => setFSeized(e.target.value)}
-                    className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                    }`}
-                  />
-                </div>
-              </div>
-              <div>
-                  <label className="block text-sm font-semibold opacity-90 mb-1">{L('Địa điểm thu giữ', 'Place of seizure')}</label>
-                  <input
-                    type="text"
-                    value={fPlace}
-                    onChange={e => setFPlace(e.target.value)}
-                  placeholder={L('VD: 12 Lê Lợi, Q.1', 'e.g. 12 Main St')}
-                    className={`h-7 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                    }`}
-                  />
-                </div>
-              <div>
-                <label className="block text-sm font-semibold opacity-90 mb-1">{L('Ghi chú', 'Note')}</label>
-                <textarea
-                  rows={2}
-                  value={fNote}
-                  onChange={e => setFNote(e.target.value)}
-                  placeholder={L('Tùy chọn', 'Optional')}
-                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${
-                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                />
-              </div>
-              {formErr && <p className="text-sm text-red-500">{formErr}</p>}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setModal(null)}
-                  className="h-7 px-3.5 rounded-lg border border-current/15 text-sm font-semibold hover:bg-current/5 cursor-pointer"
-                >
-                  {L('Hủy', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="h-7 px-4 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {busy ? L('Đang lưu...', 'Saving...') : L('Lưu', 'Save')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Xóa Vụ án */}
-      {delTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !delBusy && setDelTarget(null)}>
-          <div
-            className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
-            }`}
-            onClick={e => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-semibold text-red-500 mb-2">{L('Xóa vụ án', 'Delete Case')}</h3>
-            <p className="text-sm opacity-85 mb-4">
-              {L(`Xóa vụ án "${delTarget.name}" và toàn bộ dữ liệu liên quan? Dữ liệu được chuyển vào thùng rác, chỉ mất hẳn khi dọn thùng rác.`, `Delete case "${delTarget.name}" and all its data? Data moves to trash and is only gone after emptying the trash.`)}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={delBusy}
-                onClick={() => setDelTarget(null)}
-                className="h-7 px-3.5 rounded-lg border border-current/15 text-sm font-semibold cursor-pointer"
-              >
-                {L('Hủy', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={delBusy}
-                onClick={confirmDelete}
-                className="h-7 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold disabled:opacity-50 cursor-pointer"
-              >
-                {delBusy ? L('Đang xóa...', 'Deleting...') : L('Xóa', 'Delete')}
-              </button>
+      {err && <p role="alert" className="bl">{err}</p>}
+      {loading ? <div className="flex-1 grid place-items-center"><ForensicLoader label={L('Đang tải hồ sơ…', 'Loading cases…')} /></div> : (
+        <div className="trang">
+          <div className="cot">
+            <section className="khung cung" style={cung(255)} aria-label={L('Danh sách hồ sơ', 'Case list')}><div className="than"><table>
+              <colgroup><col style={{ width: 72 }} /><col /><col className="an-hep" style={{ width: 138 }} /><col className="an-nho" style={{ width: 82 }} /><col style={{ width: 72 }} /><col className="an-hep" style={{ width: 170 }} /><col style={{ width: 80 }} /><col style={{ width: 92 }} /><col style={{ width: 96 }} /><col className="an-nho" style={{ width: 104 }} /><col style={{ width: 88 }} /></colgroup>
+              <thead><tr><th>{L('Mã', 'Code')}</th><th>{L('Hồ sơ vụ án', 'Case')}</th><th className="an-hep">{L('Cán bộ', 'Officer')}</th><th className="p an-nho">{L('Đối tượng', 'Subjects')}</th><th className="p">{L('Thiết bị', 'Devices')}</th><th className="an-hep">{L('Thành phần dữ liệu', 'Data mix')}</th><th className="p">{L('Tệp', 'Files')}</th><th className="p">{L('Dung lượng', 'Size')}</th><th>{L('Đồng bộ', 'Synced')}</th><th className="an-nho">{L('Ngày tạo', 'Created')}</th><th className="p">{L('Thao tác', 'Actions')}</th></tr></thead>
+              <tbody>{ds.map(c => (
+                <tr key={c.name} data-chon="" tabIndex={0} aria-selected={c === h} onClick={() => setChon(c.name)} onDoubleClick={() => mo(c)} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) mo(c) }}>
+                  <td className="so">{c.code}</td>
+                  <td><button type="button" className="ten-mo cat" title={c.name} onClick={e => { e.stopPropagation(); mo(c) }}>{c.name}</button><small>{c.place}</small></td>
+                  <td className="an-hep">{c.officer}</td><td className="p so an-nho">{c.subject_count ?? 0}</td><td className="p so">{c.device_count}</td>
+                  <td className="an-hep"><Dai o={nhomKieu(c)} /></td><td className="p so">{so(c.count)}</td><td className="p so">{gb(c.total_bytes ?? 0)}</td>
+                  <td>{c.device_count > 0 ? <span className={`nhan ${xong(c) >= c.device_count ? 'tot' : 'cho'}`}>{xong(c)}/{c.device_count} {L('máy', 'dev.')}</span> : <span className="mo">{L('Chưa có máy', 'No device')}</span>}</td>
+                  <td className="so an-nho">{ngay(c.created_at)}</td>
+                  <td><div className="hd" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}><button type="button" onClick={() => setForm({ hoSo: c })} {...hint(L('Sửa hồ sơ', 'Edit case'))}><Pencil size={16} /></button><button type="button" className="xoa" onClick={() => setHoi({ xoa: c })} {...hint(L('Xóa hồ sơ', 'Delete case'))}><Trash2 size={16} /></button></div></td>
+                </tr>
+              ))}{!cases.length ? <tr><td colSpan={11}><div className="trong" style={{ padding: '4px 0' }}><FolderPlus size={20} /><p>{L('Chưa có hồ sơ nào. Tạo hồ sơ để bắt đầu thu dữ liệu.', 'No cases yet. Create one to start acquiring data.')}</p><button type="button" className="nut" onClick={() => setForm({})}>{L('Thêm hồ sơ', 'New case')}</button></div></td></tr> : !ds.length && <tr><td colSpan={11}><div className="trong" style={{ padding: '4px 0' }}><SearchX size={20} /><p>{L('Không có hồ sơ nào khớp.', 'No matching cases.')}</p><button type="button" className="nut" onClick={() => { setQ(''); setSyncFilter('all') }}>{L('Bỏ lọc', 'Clear filters')}</button></div></td></tr>}</tbody>
+            </table></div></section>
+            <Khung ten={L('Thiết bị', 'Devices')} dem={h?.name} cao={295}>{!h ? chuaChon : ct?.ten !== h.name ? trong(L('Đang tải…', 'Loading…')) : !may.length ? trong(L('Hồ sơ này chưa có thiết bị.', 'No devices in this case yet.')) : <BangMay ds={may} syncs={syncs} trangThai={d => <NhanThu d={d} />}
+              chu={d => dt.find(x => x.id === d.subject_id)?.name ?? <span className="mo">{L('Chưa gán', 'Unassigned')}</span>}
+              onXem={d => navigate(`/cases/${encodeURIComponent(h.name)}?device=${encodeURIComponent(d.id ?? d.name)}`, { state: { fromDevices: true } })} />}</Khung>
+            <div className="hang cung gian" style={{ gridTemplateColumns: '1.25fr 1.15fr 1fr', ...cung(272, 1.15) }}>
+              <KhungThang by={stats?.by_month} k={6} dem={L('toàn hệ thống', 'system-wide')} trong={trong(L('Đang tải…', 'Loading…'))} />{khungPhien}{khungNk}
             </div>
           </div>
+          <aside className="cot phai theo">{!h ? <Khung ten={L('Chi tiết hồ sơ', 'Case details')} c="gian">{chuaChon}</Khung> : <section className="khung gian" aria-label={h.name}>
+            <div className="than ct">
+              <div className="phan">
+                {h.code && <span className="nhan so" style={{ marginBottom: 6 }}>{h.code}</span>}
+                <h2 style={{ fontSize: 17, lineHeight: 1.3, marginBottom: 12, overflowWrap: 'anywhere' }}>{h.name}</h2>
+                <dl className="kv">{kv.map(([a, b]) => <div key={a} style={{ display: 'contents' }}><dt>{a}</dt><dd className={b ? '' : 'mo'} style={b ? undefined : { fontWeight: 400 }}>{b || L('Chưa có', 'None')}</dd></div>)}</dl>
+              </div>
+              <div className="phan"><h3>{L('Thành phần dữ liệu', 'Data mix')}<span className="so" style={{ fontWeight: 400 }}>{so(h.count)} {L('tệp', 'files')}, {gb(h.total_bytes ?? 0)}</span></h3><Dai o={nhomKieu(h)} lon /><ChuGiai o={nhomKieu(h)} /></div>
+              {ct?.ten === h.name && <div className="phan" style={{ padding: '12px 0 0' }}><h3 style={{ padding: '0 14px', marginBottom: 2 }}>{L('Cần xử lý', 'Needs attention')}<span className="so" style={{ fontWeight: 400 }}>{viec.length}</span></h3><DsViec ds={viec} /></div>}
+              <div className="phan hs-anh"><h3>{L('Ảnh trong hồ sơ', 'Case photos')}{anh.length > 0 && <button type="button" className="lk" onClick={() => mo(h, 'search?kind=image')}>{L('Xem tất cả', 'View all')}</button>}</h3>
+                {anh.length > 0
+                  ? <div className="hs-cho"><button type="button" className="hs-luoi sensitive" aria-label={L('Mở ảnh của hồ sơ', 'Open case photos')} onClick={() => mo(h, 'search?kind=image')}>{anh.slice(0, 45).map(u => <img key={u} src={u} alt="" loading="lazy" onError={() => boAnh(u)} />)}</button></div>
+                  : <p className="mo">{L('Hồ sơ chưa có ảnh.', 'No photos in this case yet.')}</p>}
+              </div>
+            </div>
+            <footer className="chan"><button type="button" className="nut chinh" onClick={() => mo(h)}><FolderOpen size={16} />{L('Mở hồ sơ', 'Open case')}</button><button type="button" className="nut" onClick={() => mo(h, 'search')}><Search size={16} />{L('Tìm trong hồ sơ', 'Search in case')}</button></footer>
+          </section>}</aside>
         </div>
       )}
+      {form && <CaseForm hoSo={form.hoSo} onDong={() => setForm(null)} onXong={ten => {
+        if (!form.hoSo) return navigate(`/cases/${encodeURIComponent(ten)}/overview`)
+        setForm(null); setChon(ten); load()
+      }} />}
+      {hoi && ('xoa' in hoi
+        ? <Hoi ten={L('Xóa vụ án', 'Delete case')} nut={L('Xóa', 'Delete')} xoa ban={ban} onOk={lam} onHuy={() => setHoi(null)}>{L(`Xóa vụ án "${hoi.xoa.name}" và toàn bộ dữ liệu liên quan? Dữ liệu được chuyển vào thùng rác, chỉ mất hẳn khi dọn thùng rác.`, `Delete case "${hoi.xoa.name}" and all related data? Data moves to trash and is only gone once trash is emptied.`)}</Hoi>
+        : <Hoi ten={L('Dọn thùng rác', 'Empty trash')} nut={L('Xóa vĩnh viễn', 'Delete permanently')} xoa ban={ban} onOk={lam} onHuy={() => setHoi(null)}>{L(`Xóa vĩnh viễn ${gb(trash)} trong thùng rác? Không thể khôi phục.`, `Permanently delete ${gb(trash)} in trash? This cannot be undone.`)}</Hoi>)}
     </CaseShell>
   )
 }

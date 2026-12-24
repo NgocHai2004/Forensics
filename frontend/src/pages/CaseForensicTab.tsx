@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useI18n } from '../i18n'
 import { CaseShell, type RailKey } from '../components/CaseRail'
 import { useSessionUser } from '../hooks/use-session-user'
 import { api, type CaseRow, type SourceRow } from '../features/forensic/api'
 import { Ctx, type ForensicCtx, type Selection } from '../features/forensic/context'
 import { DetailPanel } from '../features/forensic/DetailPanel'
 import { ForensicLoader } from '../components/ForensicLoader'
-import { LocalOverview } from '../components/LocalOverview'
 import { SearchTab } from '../features/forensic/tabs/SearchTab'
 import { FacesTab } from '../features/forensic/tabs/FacesTab'
 import { EntitiesTab } from '../features/forensic/tabs/EntitiesTab'
@@ -33,8 +31,7 @@ export default function CaseForensicTab({
   const caseName = overrideCaseName !== undefined ? overrideCaseName : name
   const navigate = useNavigate()
   const { state, key } = useLocation()
-  const {lang} = useI18n()
-  const [sp, setSp] = useSearchParams()
+  const [sp] = useSearchParams()
   const user = useSessionUser()
   const me = user?.id ? { id: user.id, role: user.role ?? '' } : null
 
@@ -154,24 +151,9 @@ export default function CaseForensicTab({
   const shellCaseName = overrideCaseName === '__all__' ? '' : caseName
 
   return (
-    <CaseShell caseName={shellCaseName} active={activeKey ?? tab}>
-      {tab === 'search' && current && (
-        <label className="df-scope">
-          <b>{lang === 'vi' ? 'Tìm kiếm' : 'Search'}</b> {lang === 'vi' ? 'Phạm vi' : 'Scope'}
-          <select aria-label={lang === 'vi' ? 'Nguồn dữ liệu' : 'Data source'} value={sp.get('src') || ''} onChange={e => {
-            const next = new URLSearchParams(sp)
-            if (e.target.value) next.set('src',e.target.value)
-            else next.delete('src')
-            setSelection(null)
-            setSp(next)
-          }}>
-            <option value="">{lang === 'vi' ? 'Toàn bộ vụ án' : 'Whole case'}</option>
-            {sources.map(source => <option key={source.id} value={source.id}>{source.code} · {source.name}</option>)}
-          </select>
-        </label>
-      )}
+    <CaseShell moi={tab === 'search'} caseName={shellCaseName} active={activeKey ?? tab}>
       <Ctx.Provider value={ctx}>
-        <div className="veronica-os in-console mf-light flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+        <div className={`veronica-os in-console mf-light ${tab === 'search' ? 'tim' : ''} flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden`}>
           <section
             className="cview fx flex-1 min-h-0 flex"
             data-accent="blue"
@@ -181,9 +163,7 @@ export default function CaseForensicTab({
               className="fx-center"
               style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto' }}
             >
-              {tab === 'overview' ? (
-                <LocalOverview caseName={isAll ? undefined : caseName} />
-              ) : !casesLoaded && !isAll ? (
+              {!casesLoaded && !isAll ? (
                 <div className="flex h-full items-center justify-center"><ForensicLoader label="Đang tải dữ liệu vụ án…" /></div>
               ) : !isAll && !current ? (
                 <div className="rounded-xl border border-slate-200 bg-white p-6 text-center space-y-3 shadow-sm">

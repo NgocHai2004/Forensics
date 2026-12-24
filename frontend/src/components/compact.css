@@ -380,3 +380,37 @@
     width: 17%;
   }
 }
+
+/* Thanh đầu: MỘT kiểu cho mọi trang, luôn hiện chữ. Hẹp quá thì menu xuống hàng riêng chứ không giấu chữ. */
+.df-work.df-work > header { background: #0b2348; border: 0; box-shadow: none; user-select: none; }
+.df-work > header :focus-visible { outline: 2px solid #8fd3f5; outline-offset: 1px; }
+.df-work.df-work .df-head { height: 44px; padding: 0 16px; font: 400 14px/1.4 'Source Sans 3', system-ui, sans-serif; }
+.df-work.df-work .df-head .df-tools > button { gap: 7px; font: inherit; white-space: nowrap; }
+.df-work.df-work .df-head .df-tools > button[aria-current] { box-shadow: none; }
+.df-work.df-work .df-head .df-tools > button > svg:first-child { width: 17px; height: 17px; }
+.df-work .df-head .nav-chu { display: inline; }
+.df-head > div:first-child button.truncate { white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.15; }
+.df-head [role='group'], .df-head [role='group'] button { border-radius: 6px; }
+.df-head > div:last-child > button, .df-head > div:last-child > .relative > button { background: transparent; height: 30px; }
+.df-head > div:last-child > button:hover, .df-head > div:last-child > .relative > button:hover { background: rgb(255 255 255 / .13); }
+@media (max-width: 1600px) {
+  .df-work.df-work .df-head { font-size: 13px; }
+  .df-work.df-work .df-head .df-tools > button { gap: 5px; padding: 0 7px; }
+}
+@media (max-width: 1360px) {
+  .df-work.df-work .df-head { height: auto; flex-wrap: wrap; row-gap: 3px; padding-block: 5px; }
+  .df-work.df-work .df-head > .df-tools { order: 3; flex-basis: 100%; justify-content: center; flex-wrap: wrap; }
+}
+
+/* bảng thành phần khi trỏ vào thanh dữ liệu */
+.df-hint.bang:not([hidden]) { display: grid; grid-template-columns: 10px minmax(130px, 1fr) auto auto; gap: 3px 0; align-items: center; max-width: min(360px, 92vw); padding: 10px 12px; font-size: 13px; }
+.df-hint.bang i { width: 10px; height: 10px; border-radius: 2px; }
+.df-hint.bang span { padding-left: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.df-hint.bang span:nth-child(4n + 3), .df-hint.bang span:nth-child(4n) { text-align: right; }
+.df-hint.bang .chinh { font-weight: 700; }
+.df-hint.bang .con { color: #5a6d85; }
+.df-hint.bang .tong { font-weight: 700; margin-top: 3px; padding-top: 5px; border-top: 1px solid #d3dde8; align-self: stretch; }
+/* vùng trỏ cao hơn thanh cho dễ rê chuột */
+.dai-vung { padding: 9px 0; margin: -9px 0; cursor: default; }
+.dai-vung .dai { transition: transform .15s; }
+.dai-vung:hover .dai { transform: scaleY(1.5); }

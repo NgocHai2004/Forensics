@@ -4,15 +4,17 @@ import './compact.css'
 import { ScanSearch } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { stepBack } from '../back'
 import {
   ArrowLeft, ChevronDown, ChevronRight, Smartphone, Files, FileCheck, Folders,
   LayoutDashboard, LogOut, MapPin, Network, Search, Sparkles,
 } from 'lucide-react'
-import { api } from '../api'
+import { api, fmtSize } from '../api'
 import { getUser, logout } from '../auth'
 import { useI18n } from '../i18n'
 import { NotificationBell } from '../notify'
+import Prefs from './Prefs'
 
 export type RailKey =
   | 'review'
@@ -72,7 +74,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
     }
   }, [open])
   const link = (key: RailKey, label: string, icon: ReactNode, url: string) => (
-    <button type="button" onClick={() => navigate(url)} aria-current={key === active ? 'page' : undefined} {...hint(label)}>{icon}</button>
+    <button type="button" onClick={() => navigate(url)} aria-current={key === active ? 'page' : undefined} {...hint(label)}>{icon}<span className="hidden nav-chu">{label}</span></button>
   )
   return (
     <nav aria-label={L('Điều hướng', 'Navigation')} className={`df-tools ${panelCls} ${className}`}>
@@ -84,7 +86,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
         {link('search', L('Tìm kiếm','Search'), <Search size={16}/>, base + '/search')}
         <button type="button" ref={trigger} {...hint(L('Phân tích','Analysis'))} aria-expanded={open} aria-controls="analysis-tools"
           aria-current={tools.some(t => t.key === active) ? 'page' : undefined} onClick={() => setOpen(!open)}>
-          <Network size={16}/><ChevronDown size={14}/>
+          <Network size={16}/><ChevronDown size={14}/><span className="hidden nav-chu">{L('Phân tích','Analysis')}</span>
         </button>
         {open && <div id="analysis-tools" ref={popup} className="df-popup" style={{top:(trigger.current?.getBoundingClientRect().bottom||40)+4,left: Math.max(4, Math.min(window.innerWidth - 228, trigger.current?.getBoundingClientRect().left || 0))}}>
           {tools.map(({key,icon:Icon,label,url}) => <button key={key} type="button" aria-current={key === active ? 'page' : undefined}
@@ -99,13 +101,15 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
   )
 }
 
-export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLabel, status, children }: {
+export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLabel, status, moi, children }: {
   caseName: string
   active?: RailKey
   onSubjects?: () => void
   deviceParam?: string
   deviceLabel?: string
   status?: ReactNode
+  /** Trang theo chuẩn giao diện (chuan.css) */
+  moi?: boolean
   children: ReactNode
 }) {
   const navigate = useNavigate()
@@ -117,26 +121,38 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
   const hasCase = Boolean(caseName)
   const caseLabel = isAll ? L('Toàn hệ thống', 'All system') : caseName
   const enc = encodeURIComponent(caseName || '__all__')
+  const { pathname } = useLocation()
+  // Lùi: màn con trong trang -> trang vừa xem -> (mở thẳng bằng link) trang cha.
+  const back = () => {
+    if (stepBack()) return
+    if (window.history.state?.idx > 0) return navigate(-1)
+    navigate(deviceParam ? `/cases/${enc}/subjects` : hasCase && !isAll && !pathname.endsWith('/overview') ? `/cases/${enc}/overview` : '/cases', { replace: true })
+  }
 
   useEffect(() => {
     if (!caseName || caseName === '__all__') { setCode(''); return }
     api.subjects(caseName).then(r => setCode(r.case?.code || '')).catch(() => setCode(''))
   }, [caseName])
-
+  const [disk, setDisk] = useState<{ used: number; total: number } | null>(null)
+  useEffect(() => { if (moi) api.system().then(r => setDisk(r.disk)).catch(() => {}) }, [moi])
 
   return (
-    <div className={`df-work ${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
+    <div className={`df-work ${moi ? 'dp' : ''} ${theme === 'dark' ? 'app-bg' : theme === 'light' ? 'app-bg-light' : 'bg-canvas'} h-dvh w-full overflow-hidden text-ink flex flex-col`}>
       <Hints />
       <header className="relative z-30 shrink-0 bg-white text-[#111827] border-b border-slate-200">
         <div className="df-head flex items-center px-2">
           <div className="flex items-center gap-3 min-w-0">
+            {pathname !== '/cases' && <button type="button" className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded"
+              {...hint(L('Quay lại','Back'))} onClick={back}>
+              <ArrowLeft size={16}/>
+            </button>}
             <button
               type="button"
               onClick={() => navigate('/cases')}
               {...hint(L('Hồ sơ vụ án', 'Case files'))}
               className="inline-flex items-center gap-2 font-display font-semibold leading-none text-sm whitespace-nowrap cursor-pointer shrink-0"
             >
-              <img src="/logo.png" width={30} height={30} alt="" aria-hidden="true" className="shrink-0" />
+              <img src="/logo.png" width={34} height={34} alt="" aria-hidden="true" className="shrink-0" />
               <span>DFIS</span>
 
             </button>
@@ -147,16 +163,13 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
               {deviceParam && <>
                 <ChevronRight size={14} className="opacity-60 shrink-0"/>
                 <span className="truncate">{deviceLabel || deviceParam}</span>
-                <button type="button" className="flex shrink-0 items-center gap-1 px-2 text-xs"
-                  {...hint(L('Quay lại','Back'))} onClick={() => window.history.state?.usr?.fromDevices ? navigate(-1) : navigate(`/cases/${enc}/subjects`)}>
-                  <ArrowLeft size={14}/>
-                </button>
               </>}
             </>}
           </div>
 
                 <CaseRail caseName={caseName} active={active} onSubjects={onSubjects} deviceParam={deviceParam} className="" />
           <div className="flex items-center gap-2 shrink-0">
+            <Prefs />
             <NotificationBell />
 
             <button
@@ -181,7 +194,8 @@ export function CaseShell({ caseName, active, onSubjects, deviceParam, deviceLab
       <footer className="df-status">
         {status ?? <span>{!hasCase || isAll ? L('Toàn hệ thống', 'System-wide') : caseLabel}</span>}
         {deviceLabel && <span>{deviceLabel}</span>}
-        <span className="ml-auto">{user}</span>
+        {disk && <span className="ml-auto">{L('Ổ đĩa máy chủ', 'Server disk')} <b>{fmtSize(disk.used)} / {fmtSize(disk.total)}</b></span>}
+        <span className={disk ? '' : 'ml-auto'}>{user}</span>
       </footer>
     </div>
   )

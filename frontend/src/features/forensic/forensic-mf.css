@@ -173,7 +173,7 @@
   background-size: 100% 100%, 100% 100%, 100% 100%, 48px 48px, 48px 48px, auto;
 }
 .veronica-os .cview.fx[data-accent="orange"] .fx-head .fx-logo {
-  filter: hue-rotate(190deg) saturate(1.75) brightness(1.05);
+  content: url("/logo-cam.png");
 }
 .veronica-os .cview.fx[data-accent="orange"] .cview-head.fx-head {
   background: rgba(16, 18, 26, 0.90);

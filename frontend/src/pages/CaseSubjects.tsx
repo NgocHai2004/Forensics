@@ -1,29 +1,65 @@
 import { hint } from '../components/hint'
-import {PencilLine as EditName} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams, useLocation } from 'react-router-dom'
 import {
-  LayoutGrid, List, Plus, Cpu, Filter, HardDrive, Inbox, Layers,
-  AlertCircle, CheckCircle2, Clock, Download, Loader2, Pencil, Search, ShieldCheck, Smartphone, Trash2, Usb, UserPlus, Users, X,
+  AlertCircle, ArrowRight, CheckCircle2, Clock, Copy, Download, Files, LayoutGrid, List, ListFilter, Loader2, Pencil, Plus, Search, SearchX, ShieldCheck,
+  Smartphone, Trash2, Usb, UserPlus, Users,
 } from 'lucide-react'
 import { api, ApiError, fmtSize, isAbortError } from '../api'
-import type { Device, DeviceAcqState, Subject, SubjectRole, SyncState } from '../api'
-import { SyncRing } from '../components/SyncRing'
+import type { LocationPoint, Case, Device, DeviceAcqState, Subject, SubjectRole, SyncState } from '../api'
 import { trAcqMsg, trDeviceName, useI18n } from '../i18n'
+import { CaseForm } from '../components/CaseForm'
 import { CaseShell } from '../components/CaseRail'
-import { BrandArt } from '../features/forensic/brandArt'
-import { AppCountGrid } from '../components/AppCountGrid'
+import {
+  BanDo, BangMay, BangPhien, ChonMuc, ChuGiai, Dai, DsViec, HinhMay, Hoi, Khung, NhatKy, NhanCDS, SoSanh, congMay, cung, ngay, nhom, useL, useNhatKy, useStats, useViec, ROLE_META, KhungThang,
+} from '../components/chuan'
+import type { Viec } from '../components/chuan'
 import { useNotify } from '../notify'
 
-const ROLE_META: Record<SubjectRole, { vi: string; en: string; cls: string }> = {
-  suspect: { vi: 'Bị can', en: 'Suspect', cls: 'bg-red-500/15 text-red-500 border-red-500/30' },
-  related: { vi: 'Liên quan', en: 'Related', cls: 'bg-amber-500/15 text-amber-500 border-amber-500/30' },
-  victim: { vi: 'Nạn nhân', en: 'Victim', cls: 'bg-violet-500/15 text-violet-400 border-violet-500/30' },
-  other: { vi: 'Khác', en: 'Other', cls: 'bg-slate-500/15 text-slate-400 border-slate-500/30' },
-}
+const moHop = (el: HTMLDialogElement | null) => { if (el && !el.open) el.showModal() }
 
 type MediaGroup = 'all' | 'android' | 'ios' | 'usb' | 'sdcard' | 'hdd' | 'nvme'
 type UsbItem = Awaited<ReturnType<typeof api.usb>>['items'][number]
+
+/** Địa danh trích được từ ảnh và dữ liệu định vị của các máy trong hồ sơ, gộp theo phường/xã. */
+function ViTri({ caseName, onMo }: { caseName: string; onMo: () => void }) {
+  const { L, so, lang } = useL()
+  const [ds, setDs] = useState<LocationPoint[] | string | null>(null)
+  useEffect(() => {
+    let alive = true
+    api.mapLocations(caseName).then(r => alive && setDs(r.items)).catch(e => alive && setDs((e as Error).message))
+    return () => { alive = false }
+  }, [caseName])
+  const noi = useMemo(() => {
+    const g = new Map<string, { ten: string; n: number; may: Map<string, Map<string, number>>; cuoi: string; p: LocationPoint }>()
+    for (const p of Array.isArray(ds) ? ds : []) {
+      // chỉ tra được tới tên nước thì coi là chưa rõ phường, xã
+      const ten = p.loc2 ? [p.loc2, p.loc1].join(', ') : '', x = g.get(ten) ?? { ten, n: 0, may: new Map<string, Map<string, number>>(), cuoi: '', p }
+      const nguon = p.source.replace(' (Gần đây)', ''), m = x.may.get(p.device) ?? new Map<string, number>()
+      x.may.set(p.device, m.set(nguon, (m.get(nguon) ?? 0) + 1))
+      x.n++; if (p.time > x.cuoi) x.cuoi = p.time
+      g.set(ten, x)
+    }
+    return [...g.values()].sort((a, b) => b.n - a.n)
+  }, [ds])
+  const ghiTu = (nguon: string, n: number) => nguon === 'Ảnh EXIF' ? L(`${so(n)} ảnh`, `${so(n)} photos`)
+    : (nguon === 'Android (gps)' ? L('GPS của máy', 'device GPS') : nguon === 'Android (network)' ? L('định vị qua mạng', 'network location') : nguon) + (n > 1 ? L(` (${so(n)} lần)`, ` (${so(n)} times)`) : '')
+  const toaDo = (p: LocationPoint) => `${p.lat.toFixed(3)}; ${p.lon.toFixed(3)}`
+  return (
+    <Khung ten={L('Vị trí ghi nhận', 'Recorded locations')} c="gian" dem={noi.length ? L(`${so(noi.length)} nơi`, `${so(noi.length)} places`) : ''}
+      phai={noi.length > 0 && <button type="button" className="lk" onClick={onMo}>{L('Mở bản đồ', 'Open map')}<ArrowRight size={14} /></button>}>
+      {noi.length ? <div className="than sensitive"><table className="vi-tri">
+        <colgroup><col style={{ width: '34%' }} /><col /><col style={{ width: 112 }} /></colgroup>
+        <thead><tr><th>{L('Nơi', 'Place')}</th><th>{L('Máy và nguồn tọa độ', 'Device and source')}</th><th>{L('Lần gần nhất', 'Latest')}</th></tr></thead>
+        <tbody>{noi.map(x => <tr key={x.ten}>
+          <td>{x.ten || <>{L('Chưa rõ phường, xã', 'Unnamed place')}<span className="mo" style={{ display: 'block' }}>{L('quanh', 'near')} {toaDo(x.p)}</span></>}</td>
+          <td>{[...x.may].map(([may, m]) => <div key={may}><b>{trDeviceName(may, lang).replace(/_/g, '_\u200b')}</b>: {[...m].map(([k, n]) => ghiTu(k, n)).join(', ')}</div>)}</td>
+          <td className="so">{ngay(x.cuoi) || <span className="mo">{L('Không rõ', 'Unknown')}</span>}</td>
+        </tr>)}</tbody>
+      </table></div> : <div className="trong"><p>{ds === null ? L('Đang tải…', 'Loading…') : typeof ds === 'string' ? ds : L('Chưa có tệp nào mang vị trí.', 'No file carries a location yet.')}</p></div>}
+    </Khung>
+  )
+}
 
 export default function CaseSubjects({ overview = false }: { overview?: boolean }) {
   const location = useLocation()
@@ -35,11 +71,10 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
   const { name = '' } = useParams()
   const caseName = name
   const navigate = useNavigate()
-  const { lang, theme } = useI18n()
+  const { lang } = useI18n()
   const { notify } = useNotify()
   const L = (vi: string, en: string) => (lang === 'vi' ? vi : en)
-  const isDark = theme === 'dark'
-  const isLightHud = theme === 'light'
+  const { so, gb } = useL()
 
   const cachedSubj = api.peekSubjects(caseName)
   const cachedDevs = api.peekDevices(caseName)
@@ -114,8 +149,13 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
   const [syncs, setSyncs] = useState<Record<string, SyncState>>({})
   useEffect(() => {
     if (!caseName) return
-    if (overview) return
     let alive = true
+    if (overview) { // tổng quan chỉ cần trạng thái đồng bộ
+      const tick = () => api.syncState(caseName).then(r => { if (alive) setSyncs(Object.fromEntries(r.items.map(x => [x.device, x]))) }).catch(() => {})
+      tick()
+      const id = setInterval(tick, 3000)
+      return () => { alive = false; clearInterval(id) }
+    }
     let busy = false // lượt trước chưa xong thì bỏ qua: poll chồng chiếm hết 6 kết nối, ảnh bản đồ không tải được
     const tick = () => { if (busy) return; busy = true; Promise.all([api.usb(), api.deviceStatus(), api.devices(caseName), api.syncState(caseName).catch(() => ({ items: [] as SyncState[] }))])
       .then(([u, s, dv, sy]) => {
@@ -324,50 +364,25 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
     }
   }
 
-  const MEDIA_BADGE: Record<Exclude<MediaGroup, 'all'>, { label: string; cls: string }> = {
-    android: { label: 'Android', cls: 'bg-emerald-500/15 text-emerald-500' },
-    ios: { label: 'iOS', cls: 'bg-sky-500/15 text-sky-400' },
-    usb: { label: 'USB', cls: 'bg-blue-500/15 text-blue-500' },
-    sdcard: { label: L('Thẻ nhớ', 'SD'), cls: 'bg-amber-500/15 text-amber-500' },
-    hdd: { label: L('Ổ cứng', 'HDD'), cls: 'bg-violet-500/15 text-violet-400' },
-    nvme: { label: 'NVMe', cls: 'bg-yellow-500/15 text-yellow-400' },
+  const nhanThu = (d: Device) => {
+    const acq = states[d.name], st = stageOf(d)
+    if (acq?.running) return <span className="nhan cho">{L('Đang thu', 'Acquiring')} {acq.pct ?? 0}%</span>
+    if (acq?.error || st === 'error') return <span className="nhan loi" title={trAcqMsg(acq?.error || '', lang)}>{L('Cần kiểm tra', 'Check')}</span>
+    if (st === 'imaging' || st === 'extracting') return <span className="nhan cho">{L('Đang xử lý', 'Processing')}</span>
+    if (d.stage === 'done') return <span className="nhan tot">{L('Đã xong', 'Done')}</span>
+    if (d.stage === 'partial') return <span className="nhan cho">{L('Dở dang', 'Partial')}</span>
+    return <span className="nhan">{d.stage === 'imaged' ? L('Đã đóng gói', 'Imaged') : L('Mới', 'New')}</span>
   }
 
-  const stageLabel = (d: Device) => {
-    if (stageOf(d) === 'error') return {text:L('Lỗi','Error'), cls:'text-red-600'}
-    if (stageOf(d) === 'imaging' || stageOf(d) === 'extracting') return {text:L('Đang xử lý','Processing'), cls:'text-amber-700'}
-    if (d.stage === 'done') return { text: L('Đã xong', 'Done'), cls: 'bg-emerald-500/15 text-emerald-500' }
-    if (d.stage === 'partial') return { text: L('Dở dang', 'Partial'), cls: 'bg-amber-500/15 text-amber-500' }
-    if (d.stage === 'imaged') return { text: L('Đã đóng gói', 'Imaged'), cls: 'bg-sky-500/15 text-sky-400' }
-    return { text: L('Mới', 'New'), cls: 'bg-slate-500/15 text-slate-400' }
-  }
-
-  const MEDIA_FILTERS: { key: MediaGroup; label: string; icon?: 'phone' | 'usb' | 'sd' | 'hdd' | 'nvme' }[] = [
-    { key: 'all', label: L('Tất cả', 'All') },
-    { key: 'android', label: 'Android', icon: 'phone' },
-    { key: 'ios', label: 'iOS', icon: 'phone' },
-    { key: 'usb', label: 'USB', icon: 'usb' },
-    { key: 'sdcard', label: L('Thẻ nhớ', 'SD Card'), icon: 'sd' },
-    { key: 'hdd', label: L('Ổ cứng', 'HDD'), icon: 'hdd' },
-    { key: 'nvme', label: 'NVMe', icon: 'nvme' },
+  const MEDIA_FILTERS: { key: MediaGroup; label: string }[] = [
+    { key: 'all', label: L('Mọi loại nguồn', 'All source types') },
+    { key: 'android', label: 'Android' },
+    { key: 'ios', label: 'iOS' },
+    { key: 'usb', label: 'USB' },
+    { key: 'sdcard', label: L('Thẻ nhớ', 'SD card') },
+    { key: 'hdd', label: L('Ổ cứng', 'Hard drive') },
+    { key: 'nvme', label: 'NVMe' },
   ]
-
-  const renderGroupIcon = (kind?: string) => {
-    if (kind === 'usb') return <Usb size={12} />
-    if (kind === 'hdd') return <HardDrive size={12} />
-    if (kind === 'nvme') return <Cpu size={12} />
-    if (kind === 'phone' || kind === 'sd') return <Smartphone size={12} />
-    return null
-  }
-
-  const panelCls = isDark
-    ? 'bg-[#071530]/85 border-white/10 text-white'
-    : isLightHud
-      ? 'bg-white/95 border-slate-200 text-slate-800'
-      : 'bg-card border-line text-ink'
-
-  // hàng tiêu đề cột giống trang Chứng cứ
-  const hdrCls = !isDark && !isLightHud ? 'bg-slate-50 border-slate-200' : 'border-current/10'
 
   const [grid, setGrid] = useState(() => localStorage.getItem('df.deviceView') === 'grid')
   const [params, setParams] = useSearchParams()
@@ -405,732 +420,242 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
   const deviceKey = (d: Device) => JSON.stringify([(d as Device & {case_name?: string}).case_name || caseName, d.id ?? d.name])
   const selected = visibleDevices.find(d => deviceKey(d) === selectedKey) ?? visibleDevices[0]
 
-  const renderDeviceCard = (d: Device, details = false) => {
-    const st = stageLabel(d)
-    // % hoàn thành giống trang Thu thập: xong/đã đóng gói = 100, dở dang = tệp đã trích / tệp thô đã thu (tối đa 99)
-    const donePct = d.stage === 'done' || d.stage === 'imaged'
-      ? 100
-      : d.stage === 'partial'
-        ? Math.min(99, Math.round((100 * (d.count || 0)) / Math.max(1, d.raw_count || d.count || 1)))
-        : 0
-    const canView = d.count > 0 || (d.raw_count ?? 0) > 0 || d.stage === 'done' || d.stage === 'partial'
-    const inf = d.info ?? {}
-    const used = inf.storage_total && inf.storage_free ? inf.storage_total - inf.storage_free : 0
-    const infoRows: [string, string | null | undefined][] = [
-      [L('Hệ điều hành', 'OS'), inf.os],
-      [L('Số điện thoại', 'Phone'), inf.phone],
-    ]
-    const serialVal = inf.serial || d.serial
-    const acq = states[d.name]
-    const stage = stageOf(d)
-    const u = usbOf(d)
-    const busy = !!acq?.running
-    const liveBytes = busy ? Math.max(acq?.bytes || 0, d.size || 0, d.raw_size || 0) : (d.size || d.raw_size || 0)
-    const liveTotal = busy && acq?.total_bytes ? acq.total_bytes : 0
-    const liveCount = busy ? Math.max(acq?.files || 0, d.count || 0, d.raw_count || 0) : (d.count || d.raw_count || 0)
-    const resumable = !!u && !busy && (stage === 'new' || stage === 'partial' || stage === 'error')
-    const sy = syncs[d.name]
-    const syncing = sy?.state === 'sending'
-    const syncPct = syncing && sy.total ? Math.min(100, Math.round((100 * sy.sent) / sy.total)) : 0
-    const actions = grid || details ? <>
-            {acq && (busy || acq.error) && (
-              <div className={`text-[10px] truncate ${acq.error ? 'text-red-500' : 'opacity-70'}`} title={trAcqMsg(acq.error || acq.log, lang)}>
-                {trAcqMsg(acq.error || acq.log, lang)}
-              </div>
-            )}
-            {canView && (
-              <button type="button" onClick={e => { e.stopPropagation(); viewEvidence(d) }} className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1.5 text-[11px] font-semibold text-white cursor-pointer">
-                {L('Xem chứng cứ', 'View evidence')}
-              </button>
-            )}
-            {resumable && u && (
-              <button
-                type="button"
-                onClick={e => { e.stopPropagation(); void acquire(d.name, u, null) }}
-                title={stage === 'new' ? L('Thu thập', 'Acquire') : L('Tiếp tục thu thập', 'Resume acquisition')}
-                className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1 text-[11px] font-semibold text-white cursor-pointer"
-              >
-                {stage === 'new' ? L('Thu thập', 'Acquire') : L('Tiếp tục', 'Resume')}
-              </button>
-            )}
-
-            {!canView && !resumable && !busy && (stage === 'imaged' || stage === 'partial' || stage === 'error') && (
-              <button type="button" onClick={e => { e.stopPropagation(); extract(d.name) }} className="w-full rounded-lg bg-[#0284c7] hover:bg-[#0369a1] py-1.5 text-[11px] font-semibold text-white cursor-pointer">{L('Trích xuất dữ liệu', 'Extract data')}</button>
-            )}
-            {(() => {
-              const imgId = d.image_id || acq?.image_id
-              const sha = d.image_sha256 || acq?.image_sha256 || ''
-              const imgName = d.image_name || acq?.image_name || ''
-              return (
-                <div
-                  onClick={e => e.stopPropagation()}
-                  className={`flex items-center justify-between gap-1 rounded-xl px-2 py-1 ${
-                    isDark ? 'bg-white/10' : 'bg-white border border-slate-200/80 shadow-xs'
-                  }`}
-                >
-                  {imgId ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          const r = await fetch(`/api/images/${imgId}/verify`, { method: 'POST' })
-                          const j = await r.json()
-                          if (!r.ok) throw Error(j.detail)
-                          notify(
-                            j.status === 'verified'
-                              ? L(`Khớp toàn vẹn SHA-256 (${imgName || d.name})`, `SHA-256 verified (${imgName || d.name})`)
-                              : L(`Lệch hash (${j.count ?? 0} tệp)`, `Hash mismatch (${j.count ?? 0} files)`),
-                            j.status !== 'verified',
-                          )
-                        } catch {
-                          notify(L('Không kiểm chứng được gói chứng cứ', 'Verify failed'), true)
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 min-w-0 text-emerald-600 dark:text-emerald-400 font-mono text-[10px] hover:underline cursor-pointer"
-                      title={`${imgName}${sha ? ` · SHA-256: ${sha}` : ''} (${L('Bấm để kiểm chứng', 'Click to verify')})`}
-                    >
-                      <ShieldCheck size={12} className="shrink-0" />
-                      <span className="truncate">{sha ? `SHA: ${sha.slice(0, 8)}` : 'SHA'}</span>
-                    </button>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] opacity-45 font-mono truncate">
-                      <ShieldCheck size={11} className="shrink-0" />
-                      <span>{L('Chưa SHA', 'No SHA')}</span>
-                    </span>
-                  )}
-
-                  <div className="flex items-center gap-1 shrink-0">
-                    {imgId && (
-                      <a
-                        href={`/api/images/${imgId}/file`}
-                        className="p-1 rounded opacity-70 hover:opacity-100 hover:bg-current/10 text-[#0284c7]"
-                        title={L('Tải gói chứng cứ gốc', 'Download sealed image')}
-                      >
-                        <Download size={12} />
-                      </a>
-                    )}
-                    <label className={`relative inline-flex p-1 rounded cursor-pointer ${d.subject_id != null ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'text-slate-400 hover:bg-current/10'}`} title={d.subject_id != null ? `${L('Đối tượng', 'Subject')}: ${subjects.find(subject => subject.id === d.subject_id)?.name ?? ''}` : L('Gán đối tượng sở hữu', 'Assign subject')}>
-                      <UserPlus size={12} aria-hidden="true" />
-                      <select
-                        aria-label={L('Gán đối tượng sở hữu', 'Assign subject')}
-                        value={d.subject_id == null ? '' : String(d.subject_id)}
-                        disabled={assigningDevice === d.name}
-                        onChange={async e => {
-                          const value = e.currentTarget.value
-                          setAssigningDevice(d.name)
-                          try {
-                            await api.assignDeviceSubject(caseName, d.name, value ? Number(value) : null)
-                            await load()
-                            notify(L('Đã cập nhật đối tượng của thiết bị', 'Device subject updated'))
-                          } catch (error) {
-                            notify(error instanceof Error ? error.message : L('Không thể gán đối tượng', 'Could not assign subject'), true)
-                          } finally { setAssigningDevice(null) }
-                        }}
-                        className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-wait"
-                      >
-                        <option value="">{L('Chưa gán đối tượng', 'Unassigned')}</option>
-                        {subjects.map(subject => <option key={subject.id} value={subject.id}>{subject.name}</option>)}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setDevDel(d.name)}
-                      title={L('Xóa', 'Delete')}
-                      className="p-1 rounded opacity-60 hover:opacity-100 hover:text-red-500 hover:bg-red-500/10 cursor-pointer"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-              )
-            })()}
-    </> : null
-    const deviceTitle = devRename?.oldName === d.name ? (
-                  <input
-                    type="text"
-                    autoFocus
-                    value={devRename.value}
-                    readOnly={devBusy}
-                    onFocus={e => e.currentTarget.select()}
-                    onClick={e => e.stopPropagation()}
-                    onChange={e => setDevRename({ oldName: d.name, value: e.target.value })}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') e.currentTarget.blur()
-                      if (e.key === 'Escape') { e.currentTarget.dataset.cancel = '1'; e.currentTarget.blur() }
-                    }}
-                    onBlur={e => {
-                      if (e.currentTarget.dataset.cancel) setDevRename(null)
-                      else void submitDevRename(d.name, e.currentTarget.value)
-                    }}
-                    className={details ? "w-full h-7 border px-2" : "block h-4 w-full min-w-0 rounded-sm bg-transparent p-0 text-[11px] font-bold leading-4 outline-none ring-1 ring-[#0284c7]"}
-                  />
-                ) : (
-                  <div
-                    onClick={e => {
-                      e.stopPropagation()
-                      setDevRename({ oldName: d.name, value: d.name })
-                    }}
-                    className="text-[11px] font-bold truncate cursor-text hover:underline decoration-dotted underline-offset-2"
-                    title={`${trDeviceName(d.name, lang)} (${L('Bấm để sửa tên', 'Click to rename')})`}
-                  >
-                    {trDeviceName(d.name, lang)}
-                  </div>
-                )
-    if (details) return (
-      <section className="df-inspector">
-        <div className="min-w-0">
-          <div className="font-semibold break-all">{devRename?.oldName === d.name ? deviceTitle : d.name}</div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 mt-2">
-            <dt>Model</dt><dd>{inf.model || '—'}</dd>
-            <dt>Chipset / nền tảng</dt><dd>{inf.chipset || '—'}</dd>
-            <dt>Serial</dt><dd>{serialVal || '—'}</dd>
-            <dt>SHA-256</dt><dd className="break-all font-mono text-xs">{d.image_sha256 || acq?.image_sha256 || '—'}</dd>
-          </dl>
-        </div>
-        <div>
-          {(busy || acq?.error || (acq && stage !== 'new')) && (() => {
-            const stg: string = acq?.stage || stage
-            const errMsg = acq?.error
-            const connDone = stg !== 'imaging' || (acq?.phase !== 'count' && liveBytes > 0)
-            const readDone = ['packaging', 'imaged', 'extracting', 'indexing', 'done'].includes(stg)
-            const hashDone = Boolean(d.image_sha256 || acq?.image_sha256) || ['extracting', 'indexing', 'done'].includes(stg)
-            const extDone = stg === 'done'
-            const extActive = ['extracting', 'indexing'].includes(stg)
-            const StepIcon = ({ state }: { state: 'done' | 'active' | 'pending' | 'error' }) =>
-              state === 'done' ? <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-              : state === 'active' ? <Loader2 size={14} className="text-amber-600 animate-spin shrink-0" />
-              : state === 'error' ? <AlertCircle size={14} className="text-red-600 shrink-0" />
-              : <Clock size={14} className="text-slate-400 shrink-0" />
-            const hdrCls = (state: 'done' | 'active' | 'pending' | 'error') =>
-              state === 'done' ? (isDark ? 'bg-emerald-900/40 text-emerald-200' : 'bg-emerald-100/90 text-emerald-950')
-              : state === 'active' ? (isDark ? 'bg-amber-900/40 text-amber-200' : 'bg-amber-100/90 text-amber-950')
-              : state === 'error' ? (isDark ? 'bg-red-900/40 text-red-200' : 'bg-red-100 text-red-900')
-              : (isDark ? 'bg-white/5 text-slate-400' : 'bg-slate-100 text-slate-600')
-            const p1State = connDone ? 'done' : busy ? 'active' : errMsg ? 'error' : 'pending'
-            const p2State = hashDone ? 'done' : (stg === 'imaging' || stg === 'packaging') && busy ? 'active' : errMsg && !hashDone ? 'error' : 'pending'
-            const p3State = extDone ? 'done' : extActive && busy ? 'active' : errMsg && hashDone ? 'error' : 'pending'
-            return (
-              <div className={`mb-2 rounded-lg border text-xs overflow-hidden ${isDark ? 'border-white/10 bg-[#081733]' : 'border-slate-200 bg-white'}`}>
-                <div className={`px-2.5 py-1 font-semibold ${hdrCls(p1State)}`}>{L('Kết nối thiết bị', 'Device connection')}</div>
-                <div className="px-2.5 py-1.5 space-y-1">
-                  <div className="flex items-center gap-2"><StepIcon state="done" /><span>{L('Kiểm tra trình điều khiển & USB', 'Checking drivers & USB')}</span></div>
-                  <div className="flex items-center gap-2"><StepIcon state="done" /><span>{L('Thiết bị đã chọn:', 'Selected device:')} <b className="text-[#0284c7]">{d.name}{inf.model ? ` (${inf.model})` : ''}</b></span></div>
-                  <div className="flex items-center gap-2"><StepIcon state={connDone ? 'done' : busy ? 'active' : 'pending'} /><span>{L('Khởi tạo phiên & đọc thông số thiết bị', 'Initializing session & reading device info')}</span></div>
-                </div>
-                <div className={`px-2.5 py-1 font-semibold ${hdrCls(p2State)}`}>{L('Thu thập & Niêm phong dữ liệu', 'Data extraction')}</div>
-                <div className="px-2.5 py-1.5 space-y-1">
-                  <div className="flex items-center gap-2">
-                    <StepIcon state={readDone ? 'done' : stg === 'imaging' && busy ? 'active' : errMsg && !readDone ? 'error' : 'pending'} />
-                    <span className="truncate">
-                      {L('Đọc dữ liệu thiết bị', 'Reading device data')}{' '}
-                      {(liveBytes > 0 || liveTotal > 0) && (
-                        <b>({fmtSize(liveBytes)}{liveTotal > 0 ? ` / ${fmtSize(liveTotal)}` : ''}{acq?.pct ? ` - ${acq.pct}%` : ''})</b>
-                      )}
-                    </span>
-                  </div>
-                  {busy && acq?.log && stg === 'imaging' && (
-                    <div className="pl-6 text-[11px] opacity-70 truncate">{trAcqMsg(acq.log, lang)}</div>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <StepIcon state={hashDone ? 'done' : stg === 'packaging' && busy ? 'active' : 'pending'} />
-                    <span>{L('Tính hash SHA-256 & đóng gói toàn vẹn', 'Calculating SHA-256 hashes & packaging')}</span>
-                  </div>
-                </div>
-                <div className={`px-2.5 py-1 font-semibold ${hdrCls(p3State)}`}>{L('Giải mã khóa & Phân tích', 'Keys & artifact extraction')}</div>
-                <div className="px-2.5 py-1.5 space-y-1">
-                  <div className="flex items-center gap-2"><StepIcon state={extDone ? 'done' : extActive && busy ? 'active' : 'pending'} /><span>{L('Đọc khóa & giải mã (Keychain / SQLite)', 'Reading keys & decrypting')}</span></div>
-                  <div className="flex items-center gap-2"><StepIcon state={extDone ? 'done' : stg === 'indexing' && busy ? 'active' : 'pending'} /><span>{L('Phân tích ứng dụng, OS & khôi phục dữ liệu xóa', 'Parsing apps, OS & SQLite recovery')}</span></div>
-                  <div className="flex items-center gap-2"><StepIcon state={extDone ? 'done' : 'pending'} /><span>{L('Hoàn tất & sẵn sàng điều tra', 'Finish working with the device')}</span></div>
-                </div>
-              </div>
-            )
-          })()}
-          {Object.values(d.app_counts ?? {}).some(v => v > 0) && <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive />}
-        </div>
-        <div className="flex flex-col gap-1 min-w-0">
-          {actions}
-          <button type="button" {...hint(L('Đổi tên','Rename'))} className="border border-current/20 rounded py-1 flex justify-center" onClick={() => setDevRename({oldName:d.name,value:d.name})}><EditName size={15}/></button>
-        </div>
-      </section>
-    )
-    if (!grid) {
-      const source = (d as Device & { case_name?: string }).case_name
-      return (
-        <tr key={deviceKey(d)} aria-selected={selected === d} onClick={() => selectDevice(deviceKey(d))}>
-          <td><button type="button" className="flex items-center gap-2 font-semibold" onClick={() => selectDevice(deviceKey(d))}>
-            <Smartphone size={15} /><span className="truncate max-w-64" title={d.name}>{trDeviceName(d.name, lang)}</span>
-          </button>{caseName === '__all__' && source && <small>{source}</small>}</td>
-          <td>{inf.os || classifyDevice(d).toUpperCase()}</td>
-          <td>{subjects.find(x => x.id === d.subject_id)?.name || L('Chưa gán','Unassigned')}</td>
-          <td className="text-right">{liveCount.toLocaleString()}</td>
-          <td className="text-right">{fmtSize(liveBytes)}</td>
-          <td><span className={`rounded px-2 py-0.5 ${busy ? 'text-amber-700' : acq?.error ? 'text-red-600' : st.cls}`}>
-            {busy ? L('Đang thu thập','Acquiring') : acq?.error ? L('Cần kiểm tra','Needs attention') : st.text}
-          </span></td>
-          <td>{syncing ? syncPct + '%' : sy?.state === 'done' ? L('Đã đồng bộ','Synced') : L('Chưa đồng bộ','Not synced')}</td>
-        </tr>
-      )
+  const gan = async (d: Device, value: string) => {
+    if (value === '+') return openCreate()
+    setAssigningDevice(d.name)
+    try {
+      await api.assignDeviceSubject(caseName, d.name, value ? Number(value) : null)
+      await load()
+      notify(L('Đã cập nhật đối tượng của thiết bị', 'Device subject updated'))
+    } catch (error) {
+      notify(error instanceof Error ? error.message : L('Không thể gán đối tượng', 'Could not assign subject'), true)
+    } finally { setAssigningDevice(null) }
+  }
+  const chonChu = (d: Device, vuong = false) => {
+    const ten = subjects.find(x => x.id === d.subject_id)?.name
+    return <ChonMuc nhan={L('Gán chủ sở hữu', 'Assign owner')} val={d.subject_id == null ? '' : String(d.subject_id)} disabled={assigningDevice === d.name} onChon={v => void gan(d, v)}
+      ds={[['', L('Chưa gán', 'Unassigned')], ...subjects.map(x => [String(x.id), x.name] as [string, string]), ['+', L('Thêm đối tượng…', 'Add subject…')]]}
+      c={vuong ? 'nut vuong' : 'lk'} nut={vuong ? <UserPlus size={16} /> : <span>{ten ?? L('Gán chủ', 'Assign')}</span>} />
+  }
+  const verify = async (d: Device, imgId: number, imgName: string) => {
+    try {
+      const r = await fetch(`/api/images/${imgId}/verify`, { method: 'POST' })
+      const j = await r.json()
+      if (!r.ok) throw Error(j.detail)
+      notify(j.status === 'verified'
+        ? L(`Khớp toàn vẹn SHA-256 (${imgName || d.name})`, `SHA-256 verified (${imgName || d.name})`)
+        : L(`Lệch hash (${j.count ?? 0} tệp)`, `Hash mismatch (${j.count ?? 0} files)`), j.status !== 'verified')
+    } catch {
+      notify(L('Không kiểm chứng được gói chứng cứ', 'Verify failed'), true)
     }
-    return (
-      <div
-        key={d.name}
-        onClick={() => {
-          if (canView) {
-            viewEvidence(d)
-          }
-        }}
-        className={`group relative rounded-[24px] border-[3px] p-1.5 transition-all cursor-pointer flex flex-col shadow-sm ${
-          d.stage === 'done'
-            ? isDark
-              ? 'bg-[#071530] border-emerald-400/75 hover:border-emerald-300 text-white'
-              : 'bg-slate-900 border-emerald-500 hover:border-emerald-400 text-slate-800'
-            : isDark
-              ? 'bg-[#071530] border-sky-400/30 hover:border-[#0284c7] text-white'
-              : 'bg-slate-900 border-slate-700 hover:border-[#0284c7] text-slate-800'
-        }`}
-      >
-        <SyncRing
-          st={sy?.state ?? 'none'}
-          pct={syncPct}
-          pending={sy?.status === 'pending'}
-          label={sy?.state === 'sending'
-            ? (sy.status === 'pending' ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${syncPct}%`)
-            : sy?.state === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
-        />
-        <div className={`flex flex-1 flex-col justify-between gap-1 rounded-[18px] px-2 pt-1 pb-1 min-h-[258px] ${
-          d.stage === 'done'
-            ? isDark ? 'bg-[#081d38]' : 'bg-emerald-50/95'
-            : isDark ? 'bg-[#0b1b3a]' : 'bg-slate-50'
-        }`}>
-          <div className="flex flex-col gap-1">
-            <div className="mx-auto flex h-2 w-12 shrink-0 items-center justify-center gap-1 rounded-full bg-slate-900">
-              <span className="h-0.5 w-0.5 rounded-full bg-slate-700" />
-            </div>
-
-            <div className="flex items-center justify-between gap-1.5 min-w-0">
-              <div className="shrink-0 flex items-center justify-center rounded-md bg-white/80 border border-slate-200/70 p-0.5">
-                <BrandArt
-                  kind={/iphone|ipad|ios/i.test(String(inf.os || d.name)) ? 'ios' : d.type === 'hdd' ? 'disk' : 'android'}
-                  text={[(inf as any).brand, (inf as any).manufacturer, inf.name, inf.model, d.name].filter(Boolean).join(' ')}
-                  size={26}
-                  light={!isDark}
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                {deviceTitle}
-              </div>
-              {busy ? (
-                <span className="rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                  {acq?.pct ?? 0}%
-                </span>
-              ) : acq?.error ? (
-                <span className="rounded px-1 py-0.5 text-[10px] font-semibold shrink-0 bg-red-500/15 text-red-500" title={acq.error}>{L('Lỗi', 'Error')}</span>
-              ) : (
-                <span className={`rounded px-1 py-0.5 text-[10px] font-semibold tabular-nums whitespace-nowrap shrink-0 ${st.cls}`}>
-                  {donePct}%
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-1 text-[10px] opacity-85 tabular-nums min-w-0 whitespace-nowrap">
-              {(() => { const mb = MEDIA_BADGE[classifyDevice(d)]; return <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold ${mb.cls}`}>{mb.label}</span> })()}
-              <span className="truncate whitespace-nowrap" title={`${liveTotal ? `${fmtSize(liveBytes)} / ${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · ${liveCount.toLocaleString('vi')}`}>
-                {liveTotal ? `${fmtSize(liveBytes)}/${fmtSize(liveTotal)}` : fmtSize(liveBytes)} · {liveCount.toLocaleString('vi')}
-              </span>
-              {u && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-semibold text-emerald-600 dark:text-emerald-400" title={L('Thiết bị đang cắm vào máy chủ', 'Device plugged in')}>
-                  <Usb size={9} aria-hidden="true" />
-                </span>
-              )}
-            </div>
-
-            {(inf.os || inf.model || serialVal) && (
-              <div className="flex items-center justify-between gap-1 text-[9px] opacity-65 tabular-nums min-w-0 whitespace-nowrap">
-                <span className="truncate">{inf.os || inf.model || '-'}</span>
-                {serialVal && <span className="shrink-0 font-mono">{serialVal.slice(-6)}</span>}
-              </div>
-            )}
-
-            {busy && (
-              <div className="h-1 w-full overflow-hidden rounded-full bg-current/10">
-                <div className="h-full bg-[#0284c7] transition-all" style={{ width: `${Math.min(100, acq?.pct ?? 0)}%` }} />
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-1 flex-col justify-start pt-0.5">
-            <div className={`mb-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold ${busy ? 'bg-amber-500/15 text-amber-600' : acq?.error ? 'bg-red-500/15 text-red-500' : st.cls}`}>
-              {busy ? L('Đang thu thập', 'Acquiring') : acq?.error ? L('Cần kiểm tra', 'Needs attention') : st.text}
-            </div>
-            {Object.values(d.app_counts ?? {}).some(v => v > 0) ? (
-              <AppCountGrid counts={d.app_counts} theme={theme} lang={lang} onlyActive phone />
-            ) : (
-              <div className={`rounded-lg border px-2 py-1.5 text-[10px] space-y-0.5 ${isDark ? 'border-white/10 bg-white/5' : 'border-slate-200/80 bg-white/80'}`}>
-                <div className="flex justify-between gap-1"><span className="opacity-60">{L('Trạng thái', 'Status')}:</span><span className="font-medium truncate">{st.text}</span></div>
-                {inf.model && <div className="flex justify-between gap-1"><span className="opacity-60">Model:</span><span className="truncate">{inf.model}</span></div>}
-                {d.subject_id != null && <div className="flex justify-between gap-1"><span className="opacity-60">{L('Đối tượng', 'Subject')}:</span><span className="truncate font-medium text-[#0284c7]">{subjects.find(x => x.id === d.subject_id)?.name ?? ''}</span></div>}
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1">
-            {actions}
-            <div className="mx-auto mt-0.5 h-1 w-10 shrink-0 rounded-full bg-current opacity-20" />
-          </div>
-        </div>
-
-
-        <div
-          onClick={e => e.stopPropagation()}
-          className={`invisible absolute left-0 right-0 z-40 space-y-1.5 border border-[#0284c7]/40 ${
-            isDark ? 'bg-[#071530] text-white' : 'bg-white text-slate-800'
-          } p-3 text-xs opacity-0 shadow-xl transition-opacity duration-150 group-hover:visible group-hover:opacity-100 top-full -mt-px rounded-b-xl pointer-events-none group-hover:pointer-events-auto`}
-        >
-          <p className="font-semibold text-[13px] text-[#0284c7] truncate">
-            {inf.name || d.name}
-            {inf.model && inf.model !== inf.name && (
-              <span className="font-normal text-xs opacity-70"> · {inf.model}</span>
-            )}
-          </p>
-          {infoRows.filter(([, v]) => v).map(([k, v]) => (
-            <div key={k} className="flex items-start justify-between gap-2 opacity-85">
-              <span className="shrink-0 opacity-70">{k}</span>
-              <span className="min-w-0 break-words text-right font-mono tabular-nums">{v}</span>
-            </div>
-          ))}
-          {inf.storage_total ? (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 opacity-85">
-                <span className="opacity-70">{L('Bộ nhớ máy', 'Storage')}</span>
-                <span className="tabular-nums">{fmtSize(used)} / {fmtSize(inf.storage_total)}</span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/30">
-                <div className="h-full rounded-full bg-[#0284c7]" style={{ width: `${Math.min(100, (100 * used) / inf.storage_total)}%` }} />
-              </div>
-            </div>
-          ) : null}
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-current/10">
-            <span className="opacity-70">{L('Đã trích xuất', 'Extracted')}</span>
-            <span className="font-semibold tabular-nums">
-              {fmtSize(d.size || d.raw_size || 0)} · {(d.count || d.raw_count || 0).toLocaleString('vi')} {L('tệp', 'files')}
-            </span>
-          </div>
-        </div>
-      </div>
-    )
   }
 
-  return (
-    <CaseShell caseName={caseName} active={overview ? 'overview' : 'subjects'}>
-      {overview ? (
-        <div className="df-summary">
-          {err && <p role="alert" className="p-3 text-red-700">{err}</p>}
-          <section>
-            <header><h1 className="text-base font-semibold break-all">{caseName}</h1>
-              <button className="df-action" onClick={() => navigate(base + '/subjects')}>{L('Quản lý thiết bị','Manage devices')}</button>
-            </header>
-            <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 p-4">
-              {[[L('Mã hồ sơ','Case code'),record?.code],[L('Cán bộ phụ trách','Officer'),record?.officer],
-                [L('Ngày tạo','Created'),record?.created_at && new Date(record.created_at).toLocaleDateString(lang)],
-                [L('Địa điểm thu giữ','Seizure location'),record?.place]].map(([label,value]) =>
-                <div key={label}><dt className="text-xs text-slate-500">{label}</dt><dd className="font-semibold mt-1 break-words">{value || '—'}</dd></div>)}
-            </dl>
-            {record?.note && <p className="px-4 pb-4">{record.note}</p>}
-          </section>
-          <section>
-            <header><h2>{L('Đối tượng','Subjects')} ({subjects.length})</h2>
-              <button className="df-action" onClick={openCreate} {...hint(L('Thêm đối tượng','Add subject'))}><UserPlus size={15}/>{L('Thêm đối tượng','Add subject')}</button></header>
-            {subjects.length ? <div className="overflow-auto"><table>
-              <thead><tr><th>{L('Họ tên','Name')}</th><th>{L('Vai trò','Role')}</th><th>{L('Thiết bị','Devices')}</th><th>{L('Thao tác','Actions')}</th></tr></thead>
-              <tbody>{subjects.map(sub => <tr key={sub.id}>
-                <td>{sub.name}</td><td>{ROLE_META[sub.role]?.[lang === 'vi' ? 'vi' : 'en'] || sub.role}</td><td>{countByTab[sub.id] || 0}</td>
-                <td><button onClick={() => openEdit(sub)}>{L('Sửa','Edit')}</button>
-                  <button className="ml-6" onClick={() => navigate(base+'/subjects?subject='+sub.id)}>{L('Xem thiết bị','View devices')}</button></td>
-              </tr>)}</tbody></table></div> : <p className="p-4">{loading ? '…' : L('Chưa có đối tượng. Bạn có thể gán chủ sở hữu sau khi thêm thiết bị.','No subjects yet. You can assign owners later.')}</p>}
-          </section>
-          <section>
-            <header><h2>{L('Thiết bị','Devices')} ({devices.length})</h2>
-              <button className="df-action" onClick={() => navigate(base+'/subjects?add=1')}><Plus size={17}/></button></header>
-            {devices.length ? <div className="overflow-auto"><table>
-              <thead><tr><th>{L('Thiết bị','Device')}</th><th>{L('Chủ sở hữu','Owner')}</th><th>{L('Dung lượng','Size')}</th><th>{L('Trạng thái','Status')}</th><th>{L('Thao tác','Actions')}</th></tr></thead>
-              <tbody>{devices.map(d => <tr key={deviceKey(d)}>
-                <td>{d.name}</td><td>{subjects.find(x=>x.id===d.subject_id)?.name || L('Chưa gán','Unassigned')}</td>
-                <td>{fmtSize(d.size || d.raw_size || 0)}</td><td>{stageLabel(d).text}</td>
-                <td>{d.count || d.raw_count || d.stage==='done' ? <button onClick={() => navigate(base+'?device='+encodeURIComponent(d.id ?? d.name), {state:{fromDevices:true}})}>{L('Xem chứng cứ','View evidence')}</button>
-                  : <button onClick={() => navigate(base+'/subjects')}>{L('Quản lý','Manage')}</button>}</td>
-              </tr>)}</tbody></table></div> : <p className="p-4">{loading ? '…' : L('Kết nối điện thoại hoặc ổ lưu trữ, sau đó chọn Thêm thiết bị.','Connect a phone or drive, then choose Add device.')}</p>}
-          </section>
+  // các bước thu của máy đang chạy / bị lỗi
+  const buocThu = (d: Device, acq: DeviceAcqState) => {
+    const stg: string = acq.stage, busy = acq.running, loi = acq.error
+    const bytes = busy ? Math.max(acq.bytes || 0, d.size || 0, d.raw_size || 0) : (d.size || d.raw_size || 0)
+    const sau = (...x: string[]) => x.includes(stg)
+    const noi = stg !== 'imaging' || (acq.phase !== 'count' && bytes > 0)
+    const doc = sau('packaging', 'imaged', 'extracting', 'indexing', 'done')
+    const bam = Boolean(d.image_sha256 || acq.image_sha256) || sau('extracting', 'indexing', 'done')
+    const xong = stg === 'done'
+    const ds: [string, boolean, boolean][] = [
+      [L('Kết nối, đọc thông số máy', 'Connect, read device info'), noi, busy && !noi],
+      [`${L('Đọc dữ liệu', 'Read data')}${bytes > 0 ? ` (${fmtSize(bytes)}${busy && acq.total_bytes ? ` / ${fmtSize(acq.total_bytes)}` : ''})` : ''}`, doc, busy && noi && !doc],
+      [L('Tính mã băm SHA-256 và đóng gói', 'Hash (SHA-256) and package'), bam, busy && doc && !bam],
+      [L('Đọc khóa, giải mã', 'Read keys, decrypt'), xong || stg === 'indexing', busy && stg === 'extracting'],
+      [L('Phân tích ứng dụng, khôi phục dữ liệu xóa', 'Parse apps, recover deleted data'), xong, busy && stg === 'indexing'],
+    ]
+    const hong = loi ? ds.findIndex(x => !x[1]) : -1
+    return <div className="phan"><h3>{L('Tiến trình thu', 'Acquisition')}{busy && <span className="so" style={{ fontWeight: 400 }}>{acq.pct ?? 0}%</span>}</h3>
+      {busy && <div className="tien" style={{ marginBottom: 9 }}><i style={{ width: `${Math.min(100, acq.pct ?? 0)}%` }} /></div>}
+      <ul className="buoc">{ds.map(([ten, da, dang], k) => <li key={ten} className={da ? 'xong' : k === hong ? 'hong' : dang ? 'dang' : 'cho-doi'}>
+        {da ? <CheckCircle2 size={15} /> : k === hong ? <AlertCircle size={15} /> : dang ? <Loader2 size={15} className="animate-spin" /> : <Clock size={15} />}{ten}</li>)}</ul>
+      {(loi || (busy && acq.log)) && <p className="mo" style={{ marginTop: 8, fontSize: 13, overflowWrap: 'anywhere', ...(loi ? { color: 'var(--loi)' } : {}) }}>{trAcqMsg(loi || acq.log, lang)}</p>}
+    </div>
+  }
+
+  const chiTiet = (d: Device) => {
+    const inf = (d.info ?? {}) as Record<string, string & number | undefined>
+    const acq = states[d.name], stage = stageOf(d), u = usbOf(d), busy = !!acq?.running
+    const canView = d.count > 0 || (d.raw_count ?? 0) > 0 || d.stage === 'done' || d.stage === 'partial'
+    const resumable = !!u && !busy && (stage === 'new' || stage === 'partial' || stage === 'error')
+    const canExtract = !canView && !resumable && !busy && (stage === 'imaged' || stage === 'partial' || stage === 'error')
+    const imgId = d.image_id || acq?.image_id, sha = d.image_sha256 || acq?.image_sha256 || '', imgName = d.image_name || acq?.image_name || ''
+    const thu = gb(d.size || d.raw_size || 0), tong = inf.storage_total, trong = inf.storage_free, dem = nhom(d.app_counts)
+    const kv: [string, string | null | undefined, boolean?][] = [
+      [L('Chủ sở hữu', 'Owner'), subjects.find(x => x.id === d.subject_id)?.name ?? L('Chưa gán', 'Unassigned')],
+      [L('Hệ điều hành', 'OS'), inf.os], [L('Bản vá bảo mật', 'Security patch'), inf.patch], [L('Bản dựng', 'Build'), inf.build, true], [L('Chip', 'Chipset'), inf.chipset], [L('Số serial', 'Serial'), inf.serial || d.serial, true],
+      ['IMEI', inf.imei, true], [L('Số điện thoại', 'Phone number'), inf.phone], ['SIM', inf.sim], [L('Múi giờ', 'Time zone'), inf.timezone], [L('Ngôn ngữ', 'Locale'), inf.locale], [L('Mã hóa', 'Encryption'), inf.crypto === 'file' ? L('Theo từng tệp', 'File-based') : inf.crypto], [L('Khởi động xác minh', 'Verified boot'), inf.root_state],
+      [L('Thêm vào hồ sơ', 'Added'), ngay(d.created_at)],
+    ]
+    return (
+      <section className="khung gian" aria-label={d.name}>
+        <div className="than" key={d.id ?? d.name}>
+          <div className="phan chan-dung"><div className="hinh"><HinhMay d={d} c={34} /></div><div style={{ minWidth: 0 }}>
+            {devRename?.oldName === d.name ? <input type="text" className="doi-ten" autoFocus aria-label={L('Tên thiết bị', 'Device name')} value={devRename.value} readOnly={devBusy} onFocus={e => e.currentTarget.select()}
+              onChange={e => setDevRename({ oldName: d.name, value: e.target.value })}
+              onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.dataset.cancel = '1'; e.currentTarget.blur() } }}
+              onBlur={e => { if (e.currentTarget.dataset.cancel) setDevRename(null); else void submitDevRename(d.name, e.currentTarget.value) }} />
+              : <h2 style={{ overflowWrap: 'anywhere' }}>{trDeviceName(d.name, lang)}</h2>}
+            <p className="mo">{[inf.manufacturer || inf.brand, inf.model].filter(Boolean).join(' ') || L('Chưa đọc được mã máy', 'Model unknown')}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 5 }}>{nhanThu(d)}<NhanCDS sy={syncs[d.name]} />{u && <span className="nhan tot"><Usb size={13} />{L('Đang cắm', 'Connected')}</span>}</div>
+          </div></div>
+          {acq && (busy || acq.error) && buocThu(d, acq)}
+          <div className="phan"><h3>{L('Bộ nhớ máy', 'Storage')}<span className="so" style={{ fontWeight: 400 }}>{tong ? `${trong != null ? `${gb(tong - trong)} / ` : ''}${gb(tong)}` : L('Chưa đọc được', 'Unknown')}</span></h3>
+            {tong && trong != null ? <><div className="dai lon"><i style={{ ['--m' as string]: 'var(--nhan)', flex: `${tong - trong} 1 0` }} /><i style={{ ['--m' as string]: 'var(--vien)', flex: `${trong} 1 0` }} /></div><p className="mo" style={{ marginTop: 6, fontSize: 13 }}>{L(`Còn trống ${gb(trong)}. Đã thu ${thu}.`, `${gb(trong)} free. ${thu} acquired.`)}</p></>
+              : <p className="mo" style={{ fontSize: 13 }}>{L(`Đã thu ${thu}.`, `${thu} acquired.`)}</p>}</div>
+          <div className="phan"><h3>{L('Dữ liệu đã thu', 'Acquired data')}<span className="so" style={{ fontWeight: 400 }}>{so(d.count || d.raw_count || 0)} {L('tệp', 'files')}</span></h3><Dai o={dem} lon /><ChuGiai o={dem} /></div>
+          <div className="phan"><h3>{L('Thông tin máy', 'Device information')}</h3><dl className="kv">{kv.filter(x => x[1]).map(([a, b, ma]) => <div key={a} style={{ display: 'contents' }}><dt>{a}</dt><dd className={ma ? 'so' : ''}>{b}</dd></div>)}</dl></div>
+          <div className="phan"><h3>{L('Mã băm ảnh thu (SHA-256)', 'Image hash (SHA-256)')}<span style={{ display: 'flex', gap: 14 }}>
+            {imgId ? <button type="button" className="lk" onClick={() => void verify(d, imgId, imgName)}><ShieldCheck size={14} />{L('Kiểm tra', 'Verify')}</button> : null}
+            {sha && <button type="button" className="lk" onClick={() => void chep(sha)}><Copy size={14} />{L('Chép', 'Copy')}</button>}</span></h3>
+            <div className="ma">{sha ? <span className="so">{sha}</span> : <span className="mo">{L('Chưa có mã băm', 'No hash yet')}</span>}</div></div>
         </div>
-      ) : (
-      <div className={`flex-1 min-w-0 min-h-0 flex flex-col rounded-xl border overflow-hidden ${panelCls}`}>
-        <aside className={`w-full shrink-0 flex items-center gap-1 border-b ${isDark || isLightHud ? "border-current/10" : "border-slate-200"}`}>
-          <div className={`shrink-0 flex items-center gap-3 pl-3 ${hdrCls}`}>
-            <div className="flex items-center gap-2">
-              <Users size={15} className="text-amber-500" />
-              <h2 className="font-sans text-xs font-semibold">{L('Đối tượng', 'Subjects')}</h2>
-              <span className="rounded-full bg-current/10 px-1.5 py-0.5 text-xs font-semibold tabular-nums">
-                {subjects.length}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={openCreate} {...hint(L('Thêm đối tượng','Add subject'))}
-              className="inline-flex h-6 items-center gap-1 rounded-md bg-[#0284c7] hover:bg-[#0369a1] text-white px-2 text-xs font-medium cursor-pointer"
-            >
-              <UserPlus size={12} />
+        <footer className="chan">
+          {canView && <button type="button" className="nut chinh" onClick={() => viewEvidence(d)}><Files size={16} />{L('Xem chứng cứ', 'View evidence')}</button>}
+          {resumable && u && <button type="button" className={`nut ${canView ? '' : 'chinh'}`} onClick={() => void acquire(d.name, u, null)}>{stage === 'new' ? L('Thu thập', 'Acquire') : L('Thu tiếp', 'Resume')}</button>}
+          {canExtract && <button type="button" className="nut chinh" onClick={() => extract(d.name)}>{L('Trích xuất dữ liệu', 'Extract data')}</button>}
+          {!canView && !resumable && !canExtract && <span className="day" />}
+          {imgId ? <a className="nut vuong" href={`/api/images/${imgId}/file`} {...hint(L('Tải ảnh thu', 'Download image'))}><Download size={16} /></a> : null}
+          {chonChu(d, true)}
+          <button type="button" className="nut vuong" onClick={() => setDevRename({ oldName: d.name, value: d.name })} {...hint(L('Đổi tên', 'Rename'))}><Pencil size={16} /></button>
+          <button type="button" className="nut vuong xoa" onClick={() => setDevDel(d.name)} {...hint(L('Xóa thiết bị', 'Delete device'))}><Trash2 size={16} /></button>
+        </footer>
+      </section>
+    )
+  }
+  const chep = async (sha: string) => {
+    // trang chạy http nên navigator.clipboard có thể không có
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(sha)
+      else {
+        const t = document.body.appendChild(Object.assign(document.createElement('textarea'), { value: sha }))
+        t.select()
+        const ok = document.execCommand('copy')
+        t.remove()
+        if (!ok) throw Error()
+      }
+      notify(L('Đã chép mã SHA-256', 'SHA-256 copied'))
+    } catch { notify(L('Trình duyệt không cho chép, hãy bôi đen mã để chép', 'Copy blocked, select the hash manually'), true) }
+  }
 
-            </button>
-          </div>
+  // ---- số liệu quanh hồ sơ ----
+  const { phien, nk } = useNhatKy(caseName, devices.map(d => d.stage).join())
+  const stats = useStats()
+  const [cases, setCases] = useState<Case[]>(() => api.peekCases() ?? [])
+  useEffect(() => { if (overview) api.cases().then(setCases).catch(() => {}) }, [overview, record])
+  const hoSo = cases.find(c => c.name === caseName)
+  const mot = cases.length === 1 ? stats : null
+  const viec = useViec(subjects, devices, syncs, mot?.errors ?? 0)
+  const [suaHoSo, setSuaHoSo] = useState(false)
+  const [hoiDb, setHoiDb] = useState<string[] | null>(null)
+  const [banDb, setBanDb] = useState(false)
+  const dongBo = async () => {
+    setBanDb(true)
+    try {
+      const r = await api.syncQueue(caseName, hoiDb!)
+      const n = r.items.filter(x => x.status !== 'skipped').length, bo = r.items.length - n
+      notify(L(`Đã đưa ${n} thiết bị vào hàng chờ đồng bộ`, `Queued ${n} device(s) for sync`) + (bo ? L(`; bỏ qua ${bo} máy chưa đóng gói`, `; skipped ${bo} unimaged`) : ''))
+    } catch (e) { notify((e as Error).message, true) } finally { setBanDb(false); setHoiDb(null) }
+  }
+  const nutViec = (v: Viec) => {
+    const [ten, lam] = v.k === 'doituong' ? [L('Thêm', 'Add'), openCreate] : v.k === 'gan' ? [L('Gán', 'Assign'), () => navigate(base + '/subjects?subject=unassigned')] : v.k === 'thu' ? [L('Mở', 'Open'), () => navigate(base + '/subjects')]
+      : v.k === 'dongbo' ? [L('Đồng bộ', 'Sync'), () => setHoiDb(devices.filter(d => d.stage !== 'new' && !['done', 'sending'].includes(syncs[d.name]?.state ?? 'none')).map(d => d.name))] : ['', null] as [string, null]
+    return lam && <button type="button" className="nut" style={{ height: 28 }} onClick={lam}>{ten}</button>
+  }
+  const themMay = () => { setOwner(Number(activeTab) ? activeTab : ''); setSerial(''); setAdding(true) }
+  const trongMay = (loc: boolean) => <div className="trong">{loc ? <SearchX size={20} /> : <Smartphone size={20} />}<p>{loading ? L('Đang tải…', 'Loading…') : loc ? L('Không có thiết bị nào khớp.', 'No matching devices.') : L('Chưa có thiết bị. Kết nối điện thoại hoặc ổ lưu trữ rồi thêm vào hồ sơ.', 'No devices yet. Connect a phone or drive, then add it.')}</p>
+    {!loading && (loc ? <button type="button" className="nut" onClick={() => { setQ(''); setMediaFilter('all'); setActiveTab('all') }}>{L('Bỏ lọc', 'Clear filters')}</button> : caseName !== '__all__' && <button type="button" className="nut" onClick={() => overview ? navigate(base + '/subjects?add=1') : themMay()}><Plus size={16} />{L('Thêm thiết bị', 'Add device')}</button>)}</div>
+  const vaiTro = (x: Subject) => ROLE_META[x.role]?.[lang === 'vi' ? 'vi' : 'en'] ?? x.role
+  const dbDoiTuong = (x: Subject) => {
+    const m = devices.filter(d => d.subject_id === x.id)
+    return m.length > 0 && m.every(d => syncs[d.name]?.state === 'done') ? L('đã đồng bộ CDS', 'synced to CDS') : m.some(d => syncs[d.name]?.state === 'sending') ? L('đang đồng bộ CDS', 'syncing to CDS') : L('chưa đồng bộ xong CDS', 'not fully synced')
+  }
+  const suKien: [string, string | null | undefined][] = [
+    [L('Mã hồ sơ', 'Case code'), record?.code], [L('Cán bộ phụ trách', 'Officer'), record?.officer], [L('Địa điểm thu giữ', 'Place of seizure'), record?.place], [L('Ngày thu giữ', 'Seized on'), ngay(record?.seized_on)],
+    [L('Tổng số tệp', 'Files'), hoSo && so(hoSo.count)], [L('Dung lượng', 'Size'), hoSo && gb(hoSo.total_bytes ?? 0)],
+    ...(mot ? [[L('Tệp có tọa độ', 'With location'), so(mot.with_gps)], [L('Tệp có mô tả AI', 'AI-captioned'), so(mot.captioned)]] as [string, string][] : [[L('Ngày tạo', 'Created'), ngay(record?.created_at)]] as [string, string][]),
+  ]
+  const tongMuc = Object.values(congMay(devices)).reduce((a, b) => a + b, 0)
+  const moMay = (d: Device) => navigate(base + '?device=' + encodeURIComponent(d.id ?? d.name), { state: { fromDevices: true } })
 
-          <div className="min-w-0 flex items-center gap-2 overflow-x-auto p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab('all')}
-              className={`shrink-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
-                activeTab === 'all'
-                  ? 'bg-[#0284c7] text-white'
-                  : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2"><Layers size={13} className="shrink-0 opacity-80" /><span>{L('Tất cả thiết bị', 'All devices')}</span></span>
-              <span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
-                activeTab === 'all' ? 'bg-white/20 text-white' : 'bg-current/10 opacity-75'
-              }`}>
-                {countByTab.all}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('unassigned')}
-              className={`shrink-0 flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
-                activeTab === 'unassigned'
-                  ? 'bg-[#0284c7] text-white'
-                  : isDark ? 'hover:bg-white/5 text-white/85' : 'hover:bg-slate-100 text-slate-700'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2"><Inbox size={13} className="shrink-0 opacity-80" /><span>{L('Chưa phân loại', 'Unassigned')}</span></span>
-              <span className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
-                activeTab === 'unassigned' ? 'bg-white/20 text-white' : 'bg-current/10 opacity-75'
-              }`}>
-                {countByTab.unassigned}
-              </span>
-            </button>
-
-
-
-            {subjects.map(sub => {
-              const active = activeTab === String(sub.id)
-              const rm = ROLE_META[sub.role] ?? ROLE_META.other
-              const cnt = countByTab[String(sub.id)] ?? 0
-              const subDevs = devices.filter(d => d.subject_id === sub.id)
-              const subSync = subDevs.map(d => syncs[d.name]).filter((x): x is SyncState => Boolean(x))
-              const subRun = subSync.filter(x => x.state === 'sending')
-              const subSt: 'sending' | 'done' | 'none' = subRun.length > 0
-                ? 'sending'
-                : subDevs.length > 0 && subSync.length === subDevs.length && subSync.every(x => x.state === 'done')
-                  ? 'done'
-                  : 'none'
-              const subPct = subRun.length > 0
-                ? Math.min(100, Math.round((100 * subRun.reduce((n, x) => n + x.sent, 0)) / Math.max(1, subRun.reduce((n, x) => n + x.total, 0))))
-                : 0
-              return (
-                <div
-                  key={sub.id}
-                  onClick={() => setActiveTab(String(sub.id))}
-                  className={`group relative shrink-0 rounded-xl px-2 py-1.5 transition-colors cursor-pointer flex items-start justify-between gap-1.5 ${
-                    active
-                      ? 'bg-[#0284c7] text-white'
-                      : isDark ? 'hover:bg-white/5 text-white' : 'hover:bg-slate-100 text-slate-800'
-                  }`}
-                >
-                  <SyncRing
-                    st={subSt}
-                    pct={subPct}
-                    pending={subSt === 'sending' && subRun.every(x => x.status === 'pending')}
-                    label={subSt === 'sending'
-                      ? (subRun.every(x => x.status === 'pending') ? L('Chờ đồng bộ CDS', 'Queued for CDS') : `${L('Đồng bộ CDS', 'Syncing CDS')} ${subPct}%`)
-                      : subSt === 'done' ? L('Đã đồng bộ CDS', 'Synced to CDS') : L('Chưa đồng bộ CDS', 'Not synced to CDS')}
-                  />
-                  <div className="flex items-start gap-2 min-w-0">
-                    <div className={`h-6 w-6 rounded-md flex items-center justify-center text-xs font-semibold shrink-0 ${
-                      active ? 'bg-white/20 text-white' : 'bg-amber-500/15 text-amber-500'
-                    }`}>
-                      {sub.name.slice(0, 1).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">{sub.name}</div>
-                      <div className="flex items-center gap-1.5 mt-0.5">
-                        <span className={`rounded border px-1 text-xs font-semibold ${
-                          active ? 'border-white/30 bg-white/15 text-white' : rm.cls
-                        }`}>
-                          {lang === 'vi' ? rm.vi : rm.en}
-                        </span>
-                        <span className={`text-xs tabular-nums ${active ? 'text-white/80' : 'opacity-60'}`}>
-                          {cnt} {L('thiết bị', 'devices')}
-                        </span>
-                      </div>
-                      {sub.note && (
-                        <div className={`text-xs truncate mt-0.5 ${active ? 'text-white/75' : 'opacity-60'}`}>
-                          {sub.note}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-0.5 shrink-0" onClick={e => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(sub)}
-                      title={L('Sửa', 'Edit')}
-                      className={`p-1 rounded cursor-pointer ${
-                        active ? 'text-white/80 hover:text-white hover:bg-white/15' : 'opacity-50 hover:opacity-100 hover:bg-current/10'
-                      }`}
-                    >
-                      <Pencil size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDelTarget(sub)}
-                      title={L('Xóa', 'Delete')}
-                      className={`p-1 rounded cursor-pointer ${
-                        active ? 'text-white/80 hover:text-white hover:bg-red-500/60' : 'opacity-50 hover:opacity-100 hover:text-red-500 hover:bg-red-500/10'
-                      }`}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          {caseName !== '__all__' && <button type="button" {...hint(L('Thêm thiết bị','Add device'))} className="df-action ml-auto mr-3 shrink-0" onClick={() => {
-            setOwner(Number(activeTab) ? activeTab : ''); setSerial(''); setAdding(true)
-          }}><Plus size={17}/></button>}
-        </aside>
-
-        <section className="flex-1 min-w-0 flex flex-col min-h-0">
-          <div className={`shrink-0 h-9 px-3 border-b flex items-center justify-between gap-2 ${hdrCls}`}>
-            <div className="relative flex-1 max-w-xs">
-              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
-              <input
-                type="text"
-                value={q}
-                onChange={e => setQ(e.target.value)}
-                placeholder={L('Tìm thiết bị...', 'Search device...')}
-                className={`h-7 w-full rounded-lg border pl-7 pr-2 text-xs outline-none ${
-                  isDark
-                    ? 'bg-[#040d21] border-white/15 text-white placeholder:text-white/40 focus:border-[#0284c7]'
-                    : 'bg-slate-50 border-slate-300 text-slate-800 placeholder:text-slate-400 focus:border-[#0284c7]'
-                }`}
-              />
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-
-              <div className="flex border border-current/20 rounded">
-                {[false,true].map(mode => {
-                  const label = mode ? L('Lưới','Grid') : L('Danh sách','List')
-                  return <button key={label} type="button" {...hint(label)} aria-pressed={grid === mode}
-                    className="px-2 h-7 aria-pressed:bg-[#195b96] aria-pressed:text-white"
-                    onClick={() => { setGrid(mode); localStorage.setItem('df.deviceView', mode ? 'grid' : 'list') }}>
-                    {mode ? <LayoutGrid size={15}/> : <List size={15}/>}
-                  </button>
-                })}
-              </div>
-              {/* Icon lọc loại thiết bị góc phải: di chuột (hover) hiện danh sách phân loại */}
-              <div className="relative group">
-                <button
-                  type="button"
-                  {...hint(L('Phân loại thiết bị','Device types'))}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium cursor-pointer transition-colors ${
-                    mediaFilter !== 'all'
-                      ? 'bg-[#0284c7] border-[#0284c7] text-white'
-                      : isDark
-                        ? 'bg-white/5 border-white/15 text-white/80 hover:bg-white/10'
-                        : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <Filter size={13} />
-
-                  {mediaFilter !== 'all' && (
-                    <span>{MEDIA_FILTERS.find(m => m.key === mediaFilter)?.label}</span>
-                  )}
-                </button>
-                <div
-                  className={`invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1 w-44 z-50 rounded-xl border p-1.5 shadow-xl ${
-                    isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
-                  }`}
-                >
-                  {MEDIA_FILTERS.map(f => {
-                    const cnt = mediaCounts[f.key]
-                    const active = mediaFilter === f.key
-                    return (
-                      <button
-                        key={f.key}
-                        type="button"
-                        onClick={() => setMediaFilter(f.key)}
-                        className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#0284c7] text-white'
-                            : isDark ? 'hover:bg-white/10 text-white/85' : 'hover:bg-slate-100 text-slate-700'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1.5">
-                          {renderGroupIcon(f.icon)}
-                          <span>{f.label}</span>
-                        </span>
-                        <span className={`text-xs tabular-nums ${active ? 'text-white/90' : 'opacity-60'}`}>
-                          {cnt}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+  return (
+    <CaseShell moi caseName={caseName} active={overview ? 'overview' : 'subjects'} status={<>
+      <span><b>{so(devices.length)}</b> {L('thiết bị', 'devices')}</span><span><b>{so(subjects.length)}</b> {L('đối tượng', 'subjects')}</span>
+      <span><b>{gb(devices.reduce((a, d) => a + (d.size || d.raw_size || 0), 0))}</b> {L('đã thu', 'acquired')}</span>
+    </>}>
+      {overview ? <>
+        <div className="thanh" style={{ gap: '0 24px', paddingBlock: 7 }}><h1 style={{ margin: 0 }}>{L('Tổng quan', 'Overview')}</h1>
+          <dl className="sk" style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 24px', flex: 1, minWidth: 0 }}>{suKien.map(([a, b]) => <div key={a} style={{ display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0 }}><dt className="mo" style={{ whiteSpace: 'nowrap' }}>{a}:</dt><dd style={{ fontWeight: 600, minWidth: 0 }}>{b || L('Chưa có', 'None')}</dd></div>)}</dl>
+          <div style={{ display: 'flex', gap: 8 }}>{hoSo && <button type="button" className="nut" onClick={() => setSuaHoSo(true)} {...hint(L('Sửa hồ sơ', 'Edit case'))}><Pencil size={16} /><span className="an-hep">{L('Sửa hồ sơ', 'Edit case')}</span></button>}<button type="button" className="nut chinh" onClick={() => navigate(base + '/subjects?add=1')}><Plus size={16} />{L('Thêm thiết bị', 'Add device')}</button></div>
+        </div>
+        {err && <p role="alert" className="bl">{err}</p>}
+        <div className="trang">
+          <div className="cot">
+            <Khung ten={L('Dữ liệu thu được', 'Acquired data')} c="gian" cao={342} dem={tongMuc > 0 ? L(`${so(tongMuc)} mục trên ${devices.length} thiết bị, diện tích ô theo số lượng, ô nhỏ được nới cho đọc được`, `${so(tongMuc)} items on ${devices.length} devices, area by count, small tiles enlarged to stay readable`) : ''}
+              phai={<button type="button" className="lk" onClick={() => navigate(base)}>{L('Mở Chứng cứ', 'Open Evidence')}<ArrowRight size={14} /></button>}>
+              {tongMuc > 0 ? <BanDo may={devices} caseName={caseName} onMo={loai => navigate(loai ? `${base}/search?kind=${loai}` : base)} /> : devices.length ? <div className="trong"><Clock size={20} /><p>{L('Thiết bị chưa có dữ liệu đã trích xuất.', 'No extracted data on the devices yet.')}</p></div> : trongMay(false)}
+            </Khung>
+            <Khung ten={L('Thiết bị', 'Devices')} dem={devices.length} cao={295} phai={<button type="button" className="lk" onClick={() => navigate(base + '/subjects')}>{L('Quản lý thiết bị', 'Manage devices')}<ArrowRight size={14} /></button>}>
+              {devices.length ? <BangMay ds={devices} syncs={syncs} chu={chonChu} trangThai={nhanThu} onXem={moMay} /> : trongMay(false)}</Khung>
+            <div className="hang cung doi" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', ...cung(222) }}>
+              <KhungThang key={caseName} by={mot?.by_month} k={12} c="gian" trong={<div className="trong"><p>{stats ? L('Máy chủ mới tính số liệu này cho toàn hệ thống, chưa tách riêng từng hồ sơ.', 'The server only counts this system-wide, not per case.') : L('Đang tải…', 'Loading…')}</p></div>} />
+              <ViTri key={caseName} caseName={caseName} onMo={() => navigate('/devices?case=' + encodeURIComponent(caseName) + '&open=map')} />
             </div>
           </div>
-
-          {err && (
-            <div className="mx-4 mt-3 shrink-0 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-500">
-              {err}
-            </div>
-          )}
-
-          <div ref={gridRef} className="device-grid-container flex-1 min-h-0 overflow-y-auto p-1">
-            {loading ? (
-              <div className="h-full flex items-center justify-center text-sm opacity-60">{L('Đang tải...', 'Loading...')}</div>
-            ) : visibleDevices.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-12 opacity-60">
-                <Smartphone size={32} className="mb-2 opacity-50" />
-                <div className="text-sm font-medium">{L('Không tìm thấy thiết bị', 'No devices found')}</div>
-                <p className="mt-1 text-xs">{L('Thử thay đổi bộ lọc, chọn đối tượng khác hoặc kết nối thiết bị với máy chủ.', 'Try a different filter or subject, or connect a device to the server.')}</p>
-              </div>
-            ) : (
-              <>
-              <div className="device-grid grid gap-2.5">
-                {grid && visibleDevices.map(d => renderDeviceCard(d))}
-              </div>
-              {!grid && selected && <div className="df-register">
-                <div ref={tableRef} className="overflow-auto max-h-[48dvh]">
-                  <table className="w-full text-left whitespace-nowrap">
-                    <thead><tr>
-                      <th>{L('Thiết bị','Device')} ({visibleDevices.length})</th><th>{L('Hệ điều hành','OS')}</th>
-                      <th>{L('Đối tượng','Subject')}</th><th className="text-right">{L('Tệp','Files')}</th>
-                      <th className="text-right">{L('Dung lượng','Size')}</th><th>{L('Trạng thái','Status')}</th><th>CDS</th>
-                    </tr></thead>
-                    <tbody>{visibleDevices.map(d => renderDeviceCard(d))}</tbody>
-                  </table>
-                </div>
-                {renderDeviceCard(selected, true)}
-              </div>}
-              </>
-            )}
+          <aside className="cot phai">
+            <Khung cao={210} ten={L('Cần xử lý', 'Needs attention')} dem={loading ? '' : viec.length}>{loading ? <div className="trong"><p>{L('Đang tải…', 'Loading…')}</p></div> : <DsViec ds={viec} nut={nutViec} />}</Khung>
+            <Khung c="gian" cao={300} ten={L('Đối tượng', 'Subjects')} dem={subjects.length} phai={subjects.length > 0 && <button type="button" className="lk" onClick={openCreate}><UserPlus size={14} />{L('Thêm', 'Add')}</button>}>
+              {subjects.length ? <div className="than">{subjects.map(x => <div className="viec" key={x.id}><Users size={18} /><div><b className="cat" style={{ display: 'block' }}>{x.name}</b><small>{vaiTro(x)}, {countByTab[x.id] || 0} {L('thiết bị', 'devices')}</small></div>
+                <span className="hd"><button type="button" onClick={() => openEdit(x)} {...hint(L('Sửa đối tượng', 'Edit subject'))}><Pencil size={16} /></button><button type="button" onClick={() => navigate(base + '/subjects?subject=' + x.id)} {...hint(L('Xem thiết bị', 'View devices'))}><Smartphone size={16} /></button></span></div>)}</div>
+                : <div className="trong"><Users size={20} /><p>{L('Chưa có đối tượng. Thêm người liên quan để gán chủ sở hữu cho máy.', 'No subjects yet. Add people to assign device owners.')}</p><button type="button" className="nut" onClick={openCreate}><UserPlus size={16} />{L('Thêm', 'Add')}</button></div>}
+            </Khung>
+            <Khung ten={L('Phiên thu', 'Acquisitions')} dem={phien.length} cao={182}><BangPhien gon ds={phien} /></Khung>
+            <Khung ten={L('Nhật ký hồ sơ', 'Case log')} cao={182}><NhatKy ds={nk} trongHoSo /></Khung>
+          </aside>
+        </div>
+      </> : <>
+        <div className="thanh"><h1>{L('Thiết bị', 'Devices')}</h1>
+          <div className="tab-nhom" role="tablist" aria-label={L('Lọc theo đối tượng', 'Filter by subject')}>
+            {([['all', L('Tất cả', 'All')], ['unassigned', L('Chưa gán chủ', 'Unassigned')]] as const).map(([k, t]) => <button key={k} type="button" role="tab" className="tab" aria-selected={activeTab === k} onClick={() => setActiveTab(k)}>{t}<span className="so">{countByTab[k]}</span></button>)}
+            {subjects.map(x => { const chon = activeTab === String(x.id); return <span key={x.id} style={{ display: 'flex', alignItems: 'center' }}>
+              <button type="button" role="tab" className="tab" aria-selected={chon} data-hint={`${vaiTro(x)}, ${dbDoiTuong(x)}${x.note ? `. ${x.note}` : ''}`} onClick={() => setActiveTab(String(x.id))}><span className="cat" style={{ maxWidth: 160 }}>{x.name}</span><span className="so">{countByTab[String(x.id)] ?? 0}</span></button>
+              {chon && <><button type="button" className="nut-nho" onClick={() => openEdit(x)} {...hint(L('Sửa đối tượng', 'Edit subject'))}><Pencil size={14} /></button><button type="button" className="nut-nho" onClick={() => setDelTarget(x)} {...hint(L('Xóa đối tượng', 'Delete subject'))}><Trash2 size={14} /></button></>}</span> })}
           </div>
-        </section>
-      </div>
-
-      )}
+          {caseName !== '__all__' && <button type="button" className="nut" onClick={openCreate} {...hint(L('Thêm đối tượng', 'Add subject'))}><UserPlus size={16} />{L('Thêm đối tượng', 'Add subject')}</button>}
+          <span className="day" />
+          <label className="o" style={{ width: 220 }}><Search size={16} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={L('Tìm thiết bị', 'Search devices')} aria-label={L('Tìm thiết bị', 'Search devices')} /></label>
+          <ChonMuc<MediaGroup> nhan={L('Loại nguồn', 'Source type')} val={mediaFilter} onChon={setMediaFilter} ds={MEDIA_FILTERS.map(f => [f.key, `${f.label} (${mediaCounts[f.key]})`])} nut={<><ListFilter size={16} />{mediaFilter === 'all' ? L('Lọc', 'Filter') : MEDIA_FILTERS.find(f => f.key === mediaFilter)?.label}</>} />
+          <div className="noi">{[false, true].map(m => <button key={String(m)} type="button" className="nut vuong" aria-pressed={grid === m} {...hint(m ? L('Dạng thẻ', 'Cards') : L('Dạng bảng', 'Table'))} onClick={() => { setGrid(m); localStorage.setItem('df.deviceView', m ? 'grid' : 'list') }}>{m ? <LayoutGrid size={16} /> : <List size={16} />}</button>)}</div>
+          {caseName !== '__all__' && <button type="button" className="nut chinh" onClick={themMay}><Plus size={16} />{L('Thêm thiết bị', 'Add device')}</button>}
+        </div>
+        {err && <p role="alert" className="bl">{err}</p>}
+        <div className="trang">
+          <div className="cot">
+            <section className="khung cung gian" style={cung(420)} aria-label={L('Danh sách thiết bị', 'Device list')}>
+              {!selected ? trongMay(devices.length > 0) : grid ? <div className="than" ref={gridRef}><div className="luoi">{visibleDevices.map(d => (
+                <button key={deviceKey(d)} type="button" className="the" aria-selected={d === selected} onClick={() => selectDevice(deviceKey(d))}>
+                  <span className="may"><HinhMay d={d} c={22} /><span className="cat"><b style={{ fontWeight: 600 }}>{trDeviceName(d.name, lang)}</b><br /><span className="mo">{[d.info?.os, d.info?.model].filter(Boolean).join(', ') || L('Chưa đọc được', 'Unknown')}</span></span></span>
+                  <Dai ct={d.app_counts} o={nhom(d.app_counts)} /><span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="so">{so(d.count || d.raw_count || 0)} {L('tệp', 'files')}</span><span className="so mo">{gb(d.size || d.raw_size || 0)}</span><span className="day" />{nhanThu(d)}</span>
+                </button>))}</div></div>
+                : <BangMay than={tableRef} ds={visibleDevices} syncs={syncs} chu={chonChu} trangThai={nhanThu} chon={selected} onChon={d => selectDevice(deviceKey(d))}
+                  tenMay={caseName === '__all__' ? d => <><b>{trDeviceName(d.name, lang)}</b><small>{(d as Device & { case_name?: string }).case_name}</small></> : undefined} />}
+            </section>
+            <div className="hang cung" style={{ gridTemplateColumns: 'minmax(0,1.6fr) minmax(0,1fr)', ...cung(320) }}>
+              <Khung ten={L('So sánh dữ liệu giữa các máy', 'Compare devices')} dem={L('thanh màu là tỷ lệ trong từng máy', 'bars show share within each device')}><SoSanh ds={visibleDevices} chon={selected} /></Khung>
+              <div className="cot"><Khung ten={L('Phiên thu', 'Acquisitions')} dem={phien.length} cao={148}><BangPhien gon ds={phien} /></Khung><Khung ten={L('Nhật ký hồ sơ', 'Case log')} c="gian" cao={160}><NhatKy ds={nk} trongHoSo /></Khung></div>
+            </div>
+          </div>
+          <aside className="cot phai theo">{selected ? chiTiet(selected) : <Khung ten={L('Chi tiết thiết bị', 'Device details')} c="gian"><div className="trong"><p>{loading ? L('Đang tải…', 'Loading…') : L('Chọn một thiết bị để xem.', 'Select a device to view.')}</p></div></Khung>}</aside>
+        </div>
+      </>}
+      {suaHoSo && hoSo && <CaseForm hoSo={hoSo} onDong={() => setSuaHoSo(false)} onXong={ten => {
+        setSuaHoSo(false)
+        if (ten !== caseName) navigate(`/cases/${encodeURIComponent(ten)}/overview`, { replace: true })
+        else load()
+      }} />}
+      {hoiDb && <Hoi ten={L('Đồng bộ về CDS', 'Sync to CDS')} nut={L('Đồng bộ', 'Sync')} ban={banDb} onOk={() => void dongBo()} onHuy={() => setHoiDb(null)}>{L(`Đưa toàn bộ dữ liệu của ${hoiDb.length} thiết bị vào hàng chờ gửi về CDS (máy chủ phân tích): ${hoiDb.join(', ')}.`, `Queue all data of ${hoiDb.length} device(s) for CDS (analysis server): ${hoiDb.join(', ')}.`)}</Hoi>}
       <dialog ref={addDialog} onCancel={e => {e.preventDefault(); if (!starting) closeAdd()}}
         className="df-form m-auto w-[min(440px,94vw)] rounded border border-slate-300 bg-white text-slate-800 backdrop:bg-slate-900/40">
         <form className="flex flex-col gap-4 p-5" onSubmit={async e => {
@@ -1308,188 +833,23 @@ function DeviceWorkspace({overview, initialSubject}: {overview:boolean; initialS
           </div>
         </form>
       </dialog>
-      {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !busy && setModal(null)}>
-          <div
-            className={`w-full max-w-md rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
-            }`}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold">
-                {modal.mode === 'create' ? L('Thêm đối tượng', 'Add Subject') : L('Sửa đối tượng', 'Edit Subject')}
-              </h3>
-              <button type="button" onClick={() => !busy && setModal(null)} className="p-1 opacity-60 hover:opacity-100 cursor-pointer">
-                <X size={16} />
-              </button>
-            </div>
-            <form onSubmit={submitModal} className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium opacity-75 mb-1">{L('Tên / Biệt danh', 'Name / Alias')} *</label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={fName}
-                  onChange={e => setFName(e.target.value)}
-                  placeholder={L('VD: Nguyễn Văn A', 'e.g. John Doe')}
-                  className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium opacity-75 mb-1">{L('Vai trò', 'Role')}</label>
-                <select
-                  value={fRole}
-                  onChange={e => setFRole(e.target.value as SubjectRole)}
-                  className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                >
-                  <option value="suspect">{L('Bị can', 'Suspect')}</option>
-                  <option value="related">{L('Liên quan', 'Related')}</option>
-                  <option value="victim">{L('Nạn nhân', 'Victim')}</option>
-                  <option value="other">{L('Khác', 'Other')}</option>
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium opacity-75 mb-1">{L('Số CCCD / Hộ chiếu', 'ID / Passport no.')}</label>
-                  <input
-                    type="text"
-                    value={fIdNo}
-                    onChange={e => setFIdNo(e.target.value)}
-                    className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                    }`}
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium opacity-75 mb-1">{L('Ngày sinh', 'Date of birth')}</label>
-                  <input
-                    type="date"
-                    value={fDob}
-                    onChange={e => setFDob(e.target.value)}
-                    className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                    }`}
-                  />
-                </div>
-              </div>
-              <div>
-                  <label className="block text-xs font-medium opacity-75 mb-1">{L('Số điện thoại', 'Phone')}</label>
-                  <input
-                    type="tel"
-                    value={fPhone}
-                    onChange={e => setFPhone(e.target.value)}
-                  placeholder={L('Nhiều số cách nhau dấu phẩy', 'Comma-separated')}
-                    className={`h-9 w-full rounded-lg border px-3 text-sm outline-none ${
-                      isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                    }`}
-                  />
-                </div>
-              <div>
-                <label className="block text-xs font-medium opacity-75 mb-1">{L('Ghi chú', 'Note')}</label>
-                <textarea
-                  rows={2}
-                  value={fNote}
-                  onChange={e => setFNote(e.target.value)}
-                  placeholder={L('Tùy chọn', 'Optional')}
-                  className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${
-                    isDark ? 'bg-[#040d21] border-white/15 text-white' : 'bg-slate-50 border-slate-300 text-slate-800'
-                  }`}
-                />
-              </div>
-              {formErr && <p className="text-xs text-red-500">{formErr}</p>}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setModal(null)}
-                  className="h-9 px-3.5 rounded-lg border border-current/15 text-xs font-medium cursor-pointer"
-                >
-                  {L('Hủy', 'Cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="h-9 px-4 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-                >
-                  {busy ? L('Đang lưu...', 'Saving...') : L('Lưu', 'Save')}
-                </button>
-              </div>
-            </form>
+      {modal && <dialog ref={moHop} className="hop" aria-label={L('Đối tượng', 'Subject')} onCancel={e => { e.preventDefault(); if (!busy) setModal(null) }}>
+        <form onSubmit={submitModal}>
+          <h2>{modal.mode === 'create' ? L('Thêm đối tượng', 'Add subject') : L('Sửa đối tượng', 'Edit subject')}</h2>
+          <label>{L('Tên hoặc biệt danh (bắt buộc)', 'Name or alias (required)')}<input autoFocus value={fName} onChange={e => setFName(e.target.value)} /></label>
+          <div className="hai">
+            <label>{L('Vai trò', 'Role')}<select value={fRole} onChange={e => setFRole(e.target.value as SubjectRole)}>{(Object.keys(ROLE_META) as SubjectRole[]).map(r => <option key={r} value={r}>{ROLE_META[r][lang === 'vi' ? 'vi' : 'en']}</option>)}</select></label>
+            <label>{L('Ngày sinh', 'Date of birth')}<input type="date" value={fDob} onChange={e => setFDob(e.target.value)} /></label>
+            <label>{L('Số CCCD / hộ chiếu', 'ID / passport no.')}<input value={fIdNo} onChange={e => setFIdNo(e.target.value)} /></label>
+            <label>{L('Số điện thoại', 'Phone')}<input type="tel" value={fPhone} onChange={e => setFPhone(e.target.value)} placeholder={L('Nhiều số cách nhau dấu phẩy', 'Comma-separated')} /></label>
           </div>
-        </div>
-      )}
-
-      {delTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !delBusy && setDelTarget(null)}>
-          <div
-            className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
-            }`}
-            onClick={e => e.stopPropagation()}
-          >
-            <h3 className="text-base font-semibold text-red-500 mb-2">{L('Xóa đối tượng', 'Delete Subject')}</h3>
-            <p className="text-sm opacity-85 mb-4">
-              {L(`Xóa đối tượng "${delTarget.name}"? Thiết bị sẽ chuyển về "Chưa phân loại".`, `Delete "${delTarget.name}"? Devices will become unassigned.`)}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={delBusy}
-                onClick={() => setDelTarget(null)}
-                className="h-9 px-3.5 rounded-lg border border-current/15 text-xs font-medium cursor-pointer"
-              >
-                {L('Hủy', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={delBusy}
-                onClick={confirmDelete}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-              >
-                {delBusy ? L('Đang xóa...', 'Deleting...') : L('Xóa', 'Delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-      {devDel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !devBusy && setDevDel(null)}>
-          <div
-            className={`w-full max-w-sm rounded-xl border p-5 shadow-xl ${
-              isDark ? 'bg-[#071530] border-white/15 text-white' : 'bg-white border-slate-200 text-slate-800'
-            }`}
-            onClick={e => e.stopPropagation()}
-          >
-            <h3 className="text-base font-semibold text-red-500 mb-2">{L('Xóa thiết bị', 'Delete Device')}</h3>
-            <p className="text-sm opacity-85 mb-4">
-              {L(`Xóa thiết bị "${devDel}" và toàn bộ dữ liệu đã trích xuất?`, `Delete device "${devDel}" and all extracted data?`)}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={devBusy}
-                onClick={() => setDevDel(null)}
-                className="h-9 px-3.5 rounded-lg border border-current/15 text-xs font-medium cursor-pointer"
-              >
-                {L('Hủy', 'Cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={devBusy}
-                onClick={confirmDevDelete}
-                className="h-9 px-4 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-              >
-                {devBusy ? L('Đang xóa...', 'Deleting...') : L('Xóa', 'Delete')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          <label>{L('Ghi chú', 'Note')}<textarea rows={2} value={fNote} onChange={e => setFNote(e.target.value)} /></label>
+          {formErr && <p role="alert" style={{ color: 'var(--loi)' }}>{formErr}</p>}
+          <footer><button type="button" className="nut" disabled={busy} onClick={() => setModal(null)}>{L('Hủy', 'Cancel')}</button><button className="nut chinh" disabled={busy}>{busy ? L('Đang lưu…', 'Saving…') : L('Lưu', 'Save')}</button></footer>
+        </form>
+      </dialog>}
+      {delTarget && <Hoi ten={L('Xóa đối tượng', 'Delete subject')} nut={L('Xóa', 'Delete')} xoa ban={delBusy} onOk={() => void confirmDelete()} onHuy={() => setDelTarget(null)}>{L(`Xóa đối tượng "${delTarget.name}"? Thiết bị của người này sẽ chuyển về "Chưa gán chủ".`, `Delete "${delTarget.name}"? Their devices will become unassigned.`)}</Hoi>}
+      {devDel && <Hoi ten={L('Xóa thiết bị', 'Delete device')} nut={L('Xóa', 'Delete')} xoa ban={devBusy} onOk={() => void confirmDevDelete()} onHuy={() => setDevDel(null)}>{L(`Xóa thiết bị "${devDel}" và toàn bộ dữ liệu đã trích xuất?`, `Delete device "${devDel}" and all extracted data?`)}</Hoi>}
     </CaseShell>
   )
 }

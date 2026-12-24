@@ -5,7 +5,9 @@
  * hoặc lưới ảnh. Mỗi kết quả cho biết KHỚP Ở ĐÂU (mô tả AI, chữ trong ảnh, toàn văn, phiên âm…) và KHỚP THẾ NÀO (từ khoá / ý
  * nghĩa). Phím ↑ ↓ chuyển kết quả, Enter mở. Lịch sử tìm gần đây nhớ theo hồ sơ trên trình duyệt.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, Fragment, type KeyboardEvent, type ReactNode } from "react";
+import { useBack } from "../../../back";
+import { ChonMuc, useL } from "../../../components/chuan";
 import {
   AudioLines,
   Bookmark,
@@ -15,21 +17,23 @@ import {
   ChevronRight,
   Clock,
   ScanFace,
-  CornerDownLeft,
   FileSearch,
   FileText,
   Film,
   Globe,
   History,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
   List,
   Loader2,
   Mail,
   MapPin,
   MessageSquare,
+  ListFilter,
   ScanText,
   Search,
+  Smartphone,
   Sparkles,
   Type,
   X,
@@ -65,20 +69,20 @@ type Res = {
   tookMs: number;
 };
 
-const KINDS: { k: string; label: string; icon: LucideIcon; color: string }[] = [
-  { k: "image", label: "Hình ảnh", icon: ImageIcon, color: CAT_COLOR.image },
-  { k: "video", label: "Video", icon: Film, color: CAT_COLOR.video },
-  { k: "document", label: "Tài liệu", icon: FileText, color: CAT_COLOR.document },
-  { k: "audio", label: "Âm thanh", icon: AudioLines, color: CAT_COLOR.audio },
-  { k: "message", label: "Tin nhắn", icon: MessageSquare, color: "#f472b6" },
-  { k: "email", label: "Email", icon: Mail, color: CAT_COLOR.email },
-  { k: "web", label: "Lịch sử web", icon: Globe, color: CAT_COLOR.database },
-  { k: "location", label: "Lịch sử Map", icon: MapPin, color: "#06b6d4" },
+const KINDS: { k: string; label: string; en: string; m: string; icon: LucideIcon; color: string }[] = [
+  { k: "image", label: "Hình ảnh", en: "Images", m: "anh", icon: ImageIcon, color: CAT_COLOR.image },
+  { k: "video", label: "Video", en: "Video", m: "video", icon: Film, color: CAT_COLOR.video },
+  { k: "document", label: "Tài liệu", en: "Documents", m: "tailieu", icon: FileText, color: CAT_COLOR.document },
+  { k: "audio", label: "Âm thanh", en: "Audio", m: "am", icon: AudioLines, color: CAT_COLOR.audio },
+  { k: "message", label: "Tin nhắn", en: "Messages", m: "tin", icon: MessageSquare, color: "#f472b6" },
+  { k: "email", label: "Email", en: "Email", m: "khac", icon: Mail, color: CAT_COLOR.email },
+  { k: "web", label: "Lịch sử web", en: "Web history", m: "khac", icon: Globe, color: CAT_COLOR.database },
+  { k: "location", label: "Lịch sử bản đồ", en: "Map history", m: "khac", icon: MapPin, color: "#06b6d4" },
 ];
 const KIND = Object.fromEntries(KINDS.map((x) => [x.k, x]));
 /** Loại trên thanh lọc → category của bảng tệp (chế độ xem toàn bộ). Tin nhắn / web không phải tệp. */
 const BROWSE_CAT: Record<string, string> = { image: "image", video: "video", document: "document", audio: "audio", email: "email" };
-const kindOf = (k: string) => KIND[k] ?? { k, label: k, icon: FileText, color: "var(--text3)" };
+const kindOf = (k: string) => KIND[k] ?? { k, label: k, en: k, m: "khac", icon: FileText, color: "var(--text3)" };
 /** Khớp ở đâu. ai = chữ do máy sinh (mô tả / đọc / tóm tắt / phiên âm) → tím, cần đối chiếu bản gốc. */
 const ORIGIN: Record<string, { label: string; icon: LucideIcon; ai?: boolean }> = {
   caption: { label: "Mô tả AI", icon: Sparkles, ai: true },
@@ -130,6 +134,9 @@ const keyOf = (it: Item) => (it.ref?.artifact ? `${it.file_id}#${it.ref.artifact
 export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
   const [topic, setTopic] = useState("");
   const [advanced, setAdvanced] = useState(false);
+  const t = useL(), L = t.L;
+  const [tep, setTep] = useState<Record<string, number> | null>(null);
+  const [nhanTin, setNhanTin] = useState<number | null>(null);
   const fx = useFx();
   const initial = fx.param("q") ?? "";
   const [q, setQ] = useState(initial);
@@ -192,7 +199,7 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
       if (!d?.fileId) return;
       setRes(null);
       void byFileId(d.fileId, d.name);
-      document.querySelector(".fx-center")?.scrollTo({ top: 0, behavior: "smooth" });
+      document.querySelector(".kq")?.scrollTo({ top: 0, behavior: "smooth" });
     };
     window.addEventListener(SEARCH_SIMILAR_EVENT, on);
     return () => window.removeEventListener(SEARCH_SIMILAR_EVENT, on);
@@ -226,6 +233,7 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
     const t = o.to ?? to;
     const b = o.bookmarked ?? bookmarked;
     const pr = o.person === undefined ? person : o.person;
+    const me = ++luot.current;
     setBusy(true);
     setErr(null);
     try {
@@ -236,14 +244,16 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
       if (b) u.set("bookmarked", "1");
       if (pr) u.set("personId", pr.id);
       // Chưa chọn vụ án (Tất cả dự án) → tìm trong mọi vụ án được xem.
-      setRes(await api<Res>(fx.caseId ? `/cases/${fx.caseId}/search?${u}` : `/search?${u}`));
+      const r = await api<Res>(fx.caseId ? `/cases/${fx.caseId}/search?${u}` : `/search?${u}`);
+      if (me !== luot.current) return;
+      setRes(r);
       img.clear();
       setAsked(text);
       remember(text);
     } catch (e) {
-      setErr((e as Error).message);
+      if (me === luot.current) setErr((e as Error).message);
     } finally {
-      setBusy(false);
+      if (me === luot.current) setBusy(false);
     }
   };
   useEffect(() => {
@@ -264,7 +274,11 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
     setQ(text);
     void run(text);
   };
+  // Số thứ tự lượt tìm: câu trả lời của lượt đã bị lùi / thay bằng lượt khác thì bỏ.
+  const luot = useRef(0);
   const clearAll = () => {
+    luot.current++;
+    setBusy(false);
     setQ("");
     setRes(null);
     setAsked("");
@@ -280,6 +294,15 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
     setErr(null);
     clearAll();
   };
+  // Nút quay lại trên thanh đầu: lùi các màn con của trang này trước, về đúng màn lúc mới vào.
+  const entryKind = kindParam ?? "";
+  useBack(
+    album ? () => setAlbum(null)
+      : imgOn && !sample ? () => img.clear()
+      : kind !== entryKind || topic ? () => { setTopic(""); setKind(entryKind); }
+      : (initial ? asked !== initial : busy || !!res) ? () => { resetToStart(); setKind(entryKind); }
+      : null,
+  );
   // ↑ ↓ giữa các kết quả, giống bảng lệnh của các công cụ quen dùng.
   const onListKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -296,23 +319,65 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
     all[n]?.scrollIntoView({ block: "nearest" });
   };
 
+  const so = (x: number) => t.so(x);
+  const muc = (k: string, ten: string, Ic: LucideIcon, m: string, n?: number) => (
+    <button type="button" className="muc" key={k} aria-current={kind === k && !topic ? "true" : undefined} disabled={Boolean(res) && Boolean(k) && !n}
+      onClick={() => (img.clear(), setTopic(""), setAlbum(null), setKind(k))} style={m ? { ["--m" as string]: `var(--${m})` } : undefined}>
+      <Ic size={16} aria-hidden />
+      <span className="cat">{ten}</span>
+      {n !== undefined && <span className="so">{so(n)}</span>}
+    </button>
+  );
+  const chuDe = (key: string, ten: string) => (
+    <button type="button" className="muc con" key={key} aria-current={kind === "image" && topic === key ? "true" : undefined} disabled={busy}
+      onClick={() => {
+        img.clear(); setErr(null); setAlbum(null); setKind("image"); setTopic(key);
+        setRes(null); setAsked(""); setQ("");
+        if (key === "weapon") pick("vũ khí, súng, dao");
+      }}>{ten}</button>
+  );
+  const doiNguon = (src: string | null) => (fx.select(null), fx.go("search", { src, q: asked || q.trim() || null, kind: kind || null }));
+  const nguon = fx.sources.find((x) => x.id === fx.sourceFilter);
+  const tongTep = tep ? Object.values(tep).reduce((a, b) => a + b, 0) : 0;
+
   return (
-    <div className="df-search-layout">
-    <div className="fx-page fx-sx">
+    <>
+    <div className="thanh"><h1>{L("Tìm kiếm", "Search")}</h1><span className="mo cat">
+      {!fx.caseId ? L("Tìm trong mọi hồ sơ bạn được xem", "Searching every case you can view") : tep ? L(`${so(tongTep)} tệp ${nguon ? `trong ${nguon.name}` : "trong hồ sơ"}, tìm được cả theo ý nghĩa, không cần đúng từng chữ`, `${so(tongTep)} files ${nguon ? `on ${nguon.name}` : "in this case"}, meaning-based search works too`) : ""}</span></div>
+    <div className="trang tim">
+    <aside className="khung ben"><nav className="than" aria-label={L("Loại dữ liệu", "Data type")} style={{ padding: "6px 0" }}>
+      {muc("", L("Tất cả dữ liệu", "All data"), Layers, "", res ? total + res.files.length : tep ? tongTep : undefined)}
+      {KINDS.map((x) => (
+        <Fragment key={x.k}>
+          {muc(x.k, L(x.label, x.en), x.icon, x.m, res ? counts[x.k] ?? 0 : x.k === "message" ? (nhanTin ?? undefined) : BROWSE_CAT[x.k] && tep ? tep[BROWSE_CAT[x.k]] ?? 0 : undefined)}
+          {x.k === "image" && fx.caseId && [{ key: "faces", label: "Người và khuôn mặt", en: "People and faces" }, ...IMAGE_LABEL_FILTERS, { key: "weapon", label: "Vũ khí (từ khóa)", en: "Weapons (keywords)" }].map((c) => chuDe(c.key, L(c.label, c.en)))}
+        </Fragment>
+      ))}
+      {res && res.files.length > 0 && muc("files", L("Tên tệp", "File names"), FileSearch, "", res.files.length)}
+      {fx.sources.length > 0 && <h3>{L("Thiết bị", "Devices")}</h3>}
+      {fx.sources.map((x) => (
+        <button type="button" className="muc" key={x.id} aria-pressed={x.id === fx.sourceFilter} aria-current={x.id === fx.sourceFilter ? "true" : undefined} onClick={() => doiNguon(x.id === fx.sourceFilter ? null : x.id)} data-hint={x.id === fx.sourceFilter ? L("Bấm để bỏ lọc", "Click to clear") : L(`Chỉ tìm trong ${x.name}`, `Search only ${x.name}`)}>
+          <Smartphone size={16} aria-hidden /><span className="cat">{x.name}</span><span className="so">{so(x.file_count)}</span>
+        </button>
+      ))}
+    </nav></aside>
+    <div className="cot">
       <form
-        className={`fx-sx-bar ${busy ? "is-busy" : ""}`}
+        className="hoi"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
           void run();
         }}
       >
-        <label className="fx-sx-input">
-          {busy ? <Loader2 size={20} className="vv-spin" aria-hidden /> : <Search size={20} aria-hidden />}
+        <div className="o">
+          {fx.sources.length > 0 && <ChonMuc nhan={L("Phạm vi tìm", "Search scope")} c="pv" val={fx.sourceFilter ?? ""} onChon={(v) => doiNguon(v || null)} ds={[["", L("Toàn bộ vụ án", "Whole case")], ...fx.sources.map((x) => [x.id, x.name] as [string, string])]} />}
+          {busy ? <Loader2 size={18} className="vv-spin" aria-hidden /> : <Search size={18} aria-hidden />}
           <input
             ref={inputRef}
-            aria-label="Nội dung cần tìm"
-            placeholder="Tìm mọi thứ trong hồ sơ — mô tả bằng lời, VD: ảnh chụp màn hình chuyển khoản"
+            aria-label={L("Nội dung cần tìm", "What to find")}
+            autoComplete="off"
+            placeholder={L("Mô tả bằng lời, ví dụ: ảnh chụp màn hình chuyển khoản", "Describe it, e.g. bank transfer screenshot")}
             value={q}
             onChange={(e) => {
               const v = e.target.value;
@@ -338,7 +403,7 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
             }}
           />
           {q && (
-            <button type="button" className="fx-sx-clear" aria-label="Xoá nội dung tìm" title="Xoá" onClick={clearAll}>
+            <button type="button" className="fx-sx-clear" aria-label={L("Xóa nội dung tìm", "Clear")} title={L("Xóa", "Clear")} onClick={clearAll}>
               <X size={15} aria-hidden />
             </button>
           )}
@@ -346,22 +411,20 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
             Tìm cùng lúc theo <b>từ khoá</b> (không phân biệt dấu) và theo <b>ý nghĩa</b> — viết như nói chuyện cũng được. Dấu phẩy = “hoặc”. Phạm vi: mô tả ảnh, chữ AI đọc trong
             ảnh, toàn văn tài liệu, phiên âm ghi âm / video, khung hình video, tin nhắn, email, lịch sử web.
           </InfoTip>
-        </label>
+        </div>
           <button
             type="button"
-            className={`fx-isx-cam ${camOpen || imgOn ? "is-on" : ""}`}
-            aria-label="Tìm bằng hình ảnh"
-            title="Tìm bằng hình ảnh — tải lên, kéo thả hoặc dán ảnh"
+            className="nut" aria-pressed={camOpen || imgOn}
+            data-hint={L("Tải lên, kéo thả hoặc dán ảnh", "Upload, drop or paste an image")}
             aria-expanded={camOpen}
             onClick={() => setCamOpen((o) => !o)}
           >
-            <Camera size={17} aria-hidden /> Tìm bằng ảnh
+            <Camera size={16} aria-hidden /> {L("Tìm bằng ảnh", "Image search")}
           </button>
-        <button type="button" className="fx-isx-cam df-advanced" aria-expanded={advanced} onClick={() => (setCamOpen(false),setAdvanced(!advanced))}>Bộ lọc nâng cao{filtersOn ? " •" : ""}</button>
+        <button type="button" className="nut" aria-expanded={advanced} aria-pressed={advanced || filtersOn} onClick={() => (setCamOpen(false),setAdvanced(!advanced))}><ListFilter size={16} aria-hidden />{filtersOn ? L("Đang lọc", "Filtered") : L("Bộ lọc", "Filters")}</button>
         {camOpen && <ImageSearchPanel onPick={pickImage} onClose={() => setCamOpen(false)} />}
-        <button type="submit" className="fx-sx-go" disabled={busy || !q.trim()} aria-label="Tìm">
-          <span>Tìm</span>
-          <CornerDownLeft size={14} aria-hidden />
+        <button type="submit" className="nut chinh" disabled={busy || !q.trim()}>
+          {L("Tìm", "Search")}
         </button>
       </form>
 
@@ -416,6 +479,7 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
           )}
         </div>
       </div>}
+      <div className="kq fx-sx">
       <ErrorBox error={err} />
       {imgOn && <ImageResults st={img.st} onClear={img.clear} onRetry={() => (img.clear(), setCamOpen(true))} />}
 
@@ -439,18 +503,20 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
               <ImagesByFace onOpen={setAlbum} />
             )
           ) : browseable ? (
-            <>
-              <BrowseAll kind={browseCat} personId={person?.id ?? null} onKind={setKind} onError={setErr} />
-            </>
+            <BrowseAll kind={browseCat} personId={person?.id ?? null} onKind={setKind} onError={setErr} onCounts={setTep}>
+              <HoiThoai onTong={setNhanTin} onMore={() => setKind("message")} />
+            </BrowseAll>
+          ) : kind === "message" ? (
+            <HoiThoai full onTong={setNhanTin} />
           ) : (
             <p className="fx-muted fx-sx-all-note">{KIND[kind]?.label} không lưu thành tệp riêng — gõ từ khoá để tìm trong {KIND[kind]?.label.toLowerCase()}.</p>
           )}
           {recent.length > 0 && (
             <div className="fx-sx-sugg">
               <span className="fx-sx-sugg-h">
-                <History size={13} aria-hidden /> Gần đây
+                <History size={13} aria-hidden /> {L("Gần đây", "Recent")}
                 <button type="button" className="fx-sx-reset" onClick={forget}>
-                  Xoá
+                  {L("Xóa", "Clear")}
                 </button>
               </span>
               <div className="fx-sx-sugg-row">
@@ -464,7 +530,7 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
           )}
           <div className="fx-sx-sugg">
             <span className="fx-sx-sugg-h">
-              <Sparkles size={13} aria-hidden /> Thử tìm
+              <Sparkles size={13} aria-hidden /> {L("Thử tìm", "Try")}
             </span>
             <div className="fx-sx-sugg-row">
               {EXAMPLES.map((x) => (
@@ -474,9 +540,6 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
               ))}
             </div>
           </div>
-          <p className="fx-sx-keys" aria-hidden>
-            <kbd>/</kbd> mở ô tìm · <kbd>↓</kbd> <kbd>↑</kbd> chọn kết quả · <kbd>Enter</kbd> mở
-          </p>
         </div>
       )}
 
@@ -515,7 +578,7 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
               const grid = view === "grid" && (g.kind === "image" || g.kind === "video");
               return (
                 <section key={g.kind} id={`fx-q-${g.kind}`} className="fx-sx-group" aria-label={km.label}>
-                  <h3 className="fx-sx-group-h" style={{ ["--k" as string]: km.color }}>
+                  <h3 className="fx-sx-group-h" style={{ ["--k" as string]: `var(--${km.m})` }}>
                     <km.icon size={15} aria-hidden /> {km.label}
                     <span className="fx-sx-group-n">{fmtNum(g.items.length)}</span>
                   </h3>
@@ -592,51 +655,56 @@ export function SearchTab({sample, thumb}: {sample?: string; thumb?: string}) {
           </div>
         </>
       )}
+      </div>
     </div>
-    <aside className="df-search-side">
-        <div className="fx-sx-kinds" role="group" aria-label="Lọc theo loại dữ liệu">
-          <button type="button" className={`fx-sx-kind ${!kind ? "is-on" : ""}`} aria-pressed={!kind} id="fx-sx-kind-all" onClick={() => (img.clear(), setTopic(""), setKind(""))}>
-            Tất cả dữ liệu{res ? <b>{fmtNum(total + res.files.length)}</b> : null}
-          </button>
-          {KINDS.map((x) => {
-            const n = counts[x.k] ?? 0;
-            return (
-              <div key={x.k}>
-              <button
-                type="button"
-                className={`fx-sx-kind ${kind === x.k ? "is-on" : ""}`}
-                aria-pressed={kind === x.k}
-                disabled={Boolean(res) && !n}
-                onClick={() => (img.clear(), setTopic(""), setAlbum(null), setKind(x.k))}
-                style={{ ["--k" as string]: x.color }}
-                title={x.label}
-              >
-                <x.icon size={14} aria-hidden />
-                <span className="fx-sx-kind-l">{x.label}</span>
-                {res ? <b>{fmtNum(n)}</b> : null}
-              </button>
-              {x.k === "image" && fx.caseId && <div className="df-photo-topics">
-                {[{key:"faces",label:"Người và khuôn mặt"}, ...IMAGE_LABEL_FILTERS, {key:"weapon",label:"Vũ khí · từ khóa"}].map(t =>
-                  <button type="button" key={t.key} aria-pressed={kind==="image" && topic===t.key} disabled={busy}
-                    onClick={() => {
-                      img.clear(); setErr(null); setAlbum(null); setKind("image"); setTopic(t.key);
-                      setRes(null); setAsked(""); setQ("");
-                      if (t.key==="weapon") pick("vũ khí, súng, dao");
-                    }}>{t.label}</button>)}
-              </div>}
-              </div>
-            );
-          })}
-          {res && res.files.length > 0 && (
-            <button type="button" className={`fx-sx-kind ${kind === "files" ? "is-on" : ""}`} aria-pressed={kind === "files"} onClick={() => setKind(kind === "files" ? "" : "files")} title="Khớp theo tên / đường dẫn tệp">
-              <FileSearch size={14} aria-hidden />
-              <span className="fx-sx-kind-l">Tên tệp</span>
-              <b>{fmtNum(res.files.length)}</b>
-            </button>
-          )}
+    </div>
+    </>
+  );
+}
+
+type Doan = { source_id: string; thread: string; n: number; last_ts: string | null; peers: string[]; peer_names?: string[] | null; last_body: string | null };
+type Tin = { id: string; ts: string | null; direction: string | null; body: string | null; peer: string | null; peer_name?: string | null };
+/** Hội thoại trong hồ sơ: danh sách, bấm một hội thoại thì đọc tin ngay tại chỗ. */
+function HoiThoai({ full, onTong, onMore }: { full?: boolean; onTong: (n: number) => void; onMore?: () => void }) {
+  const fx = useFx();
+  const { L, so } = useL();
+  const [ds, setDs] = useState<Doan[] | null>(null);
+  const [mo, setMo] = useState<Doan | null>(null);
+  const [tin, setTin] = useState<Tin[] | null>(null);
+  const [loi, setLoi] = useState<string | null>(null);
+  useBack(mo ? () => setMo(null) : null);
+  useEffect(() => {
+    let alive = true;
+    api<{ items: Doan[] }>(`/cases/${fx.caseId}/threads?limit=1000${fx.sourceFilter ? `&sourceId=${fx.sourceFilter}` : ""}`)
+      .then((r) => { if (alive) { setDs(r.items); onTong(r.items.reduce((a, x) => a + x.n, 0)); } })
+      .catch((e) => alive && setLoi((e as Error).message));
+    return () => { alive = false; };
+  }, [fx.caseId, fx.sourceFilter, onTong]);
+  useEffect(() => {
+    if (!mo) return;
+    let alive = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- đổi hội thoại thì bỏ tin cũ
+    setTin(null);
+    const u = new URLSearchParams({ kind: "message", thread: mo.thread, sourceId: mo.source_id, order: "desc", limit: "200" });
+    api<{ items: Tin[] }>(`/cases/${fx.caseId}/artifacts?${u}`).then((r) => alive && setTin(r.items)).catch((e) => alive && setLoi((e as Error).message));
+    return () => { alive = false; };
+  }, [mo, fx.caseId]);
+  const ten = (x: Doan) => x.peer_names?.find(Boolean) || x.peers.join(", ") || x.thread;
+  const tong = (ds ?? []).reduce((a, x) => a + x.n, 0);
+  return (
+    <section className="khung" aria-label={L("Tin nhắn", "Messages")}>
+      <header className="dau-khung"><MessageSquare size={15} style={{ color: "var(--tin)" }} aria-hidden /><h2 className="cat">{mo ? ten(mo) : L("Tin nhắn", "Messages")}</h2><span className="mo so">{mo ? so(mo.n) : ds && so(tong)}</span><span className="day" />
+        {mo ? <button type="button" className="lk" onClick={() => setMo(null)}><ChevronLeft size={14} aria-hidden />{L("Mọi hội thoại", "All threads")}</button>
+          : onMore && ds && ds.length > 0 && <button type="button" className="lk" onClick={onMore}>{L("Xem tất cả", "View all")} {so(ds.length)} {L("hội thoại", "threads")}<ChevronRight size={14} aria-hidden /></button>}</header>
+      {loi ? <div className="trong"><p>{loi}</p></div> : !ds || (mo && !tin) ? <SxLoading row text={L("Đang tải tin nhắn…", "Loading messages…")} /> : (
+        <div className="than ds-tin">
+          {mo ? tin!.map((x) => <div className="tn" key={x.id}><div><b>{x.direction === "out" ? L("Máy này gửi", "Sent") : x.peer_name || x.peer || ten(mo)}</b><span className="so">{x.ts ? fmtTime(x.ts) : L("Không rõ giờ", "Unknown time")}</span></div><p className="het-tin">{x.body || L("(không có chữ)", "(no text)")}</p></div>)
+            : ds.slice(0, full ? undefined : 30).map((x) => <button type="button" className="tn" key={`${x.source_id}:${x.thread}`} onClick={() => setMo(x)}><div><b className="cat">{ten(x)}</b><span className="so">{x.last_ts ? fmtTime(x.last_ts) : ""}</span></div><p className="cat">{x.last_body}</p></button>)}
+          {mo && tin && tin.length < mo.n && <p className="ghi" style={{ paddingTop: 10 }}>{L(`Đang hiện ${so(tin.length)} tin mới nhất trong ${so(mo.n)} tin.`, `Showing the latest ${so(tin.length)} of ${so(mo.n)} messages.`)}</p>}
+          {!ds.length && <div className="trong"><p>{L("Không có tin nhắn.", "No messages.")}</p></div>}
         </div>
-    </aside>
-    </div>
+      )}
+    </section>
   );
 }
 
@@ -675,7 +743,7 @@ function Thumb({ it, big }: { it: Item; big?: boolean }) {
       </span>
     );
   return (
-    <span className="fx-sx-ico" style={{ ["--k" as string]: km.color }} aria-hidden>
+    <span className="fx-sx-ico" style={{ ["--k" as string]: `var(--${km.m})` }} aria-hidden>
       <km.icon size={16} />
     </span>
   );
@@ -799,16 +867,16 @@ function useCasePersons() {
 const FACE_ROW_N = 12;
 /** Hình ảnh theo khuôn mặt: mỗi người 1 hàng — tiêu đề (ảnh mặt + tên định danh) rồi danh sách ảnh của người đó. */
 const IMAGE_LABEL_FILTERS = [
-  { key: "fin.qr", label: "Mã QR" },
-  { key: "fin.transfer", label: "Chuyển khoản" },
-  { key: "fin.receipt", label: "Biên lai" },
-  { key: "fin.cash", label: "Tiền mặt" },
-  { key: "doc.id_card", label: "CCCD / CMND" },
-  { key: "doc.printed", label: "Văn bản" },
-  { key: "scr.screenshot", label: "Chụp màn hình" },
-  { key: "scr.chat", label: "Tin nhắn" },
-  { key: "obj.car", label: "Ô tô" },
-  { key: "obj.motorbike", label: "Xe máy" },
+  { key: "fin.qr", label: "Mã QR", en: "QR codes" },
+  { key: "fin.transfer", label: "Chuyển khoản", en: "Bank transfers" },
+  { key: "fin.receipt", label: "Biên lai", en: "Receipts" },
+  { key: "fin.cash", label: "Tiền mặt", en: "Cash" },
+  { key: "doc.id_card", label: "CCCD / CMND", en: "ID cards" },
+  { key: "doc.printed", label: "Văn bản", en: "Printed text" },
+  { key: "scr.screenshot", label: "Chụp màn hình", en: "Screenshots" },
+  { key: "scr.chat", label: "Ảnh tin nhắn", en: "Chat screenshots" },
+  { key: "obj.car", label: "Ô tô", en: "Cars" },
+  { key: "obj.motorbike", label: "Xe máy", en: "Motorbikes" },
 ] as const;
 
 function ImagesByFace({ onOpen }: { onOpen: (p: FacePerson) => void }) {

@@ -1,5 +1,6 @@
-import CaseForensicTab from './CaseForensicTab'
+import { CaseShell } from '../components/CaseRail'
+import { LocalOverview } from '../components/LocalOverview'
 
 export default function CaseDashboard() {
-  return <CaseForensicTab tab="overview" overrideCaseName="__all__" activeKey="home" />
+  return <CaseShell moi caseName="" active="home"><LocalOverview /></CaseShell>
 }

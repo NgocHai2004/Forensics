@@ -7,7 +7,8 @@
  *    (EXIF; không có thì ngày nạp). Bấm 1 ô → trình xem toàn màn hình (← → chuyển, Esc đóng) + khung thông tin.
  *  - Loại khác: bảng tệp.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useBack } from "../../../back";
 import {
   AudioLines,
   Archive,
@@ -31,6 +32,13 @@ import { api, CATEGORY_LABEL, fmtBytes, fmtNum, fmtTime, type FileRow } from "..
 import { useFx } from "../context";
 import { CAT_COLOR, StatusBadge } from "../ui";
 import { fmtClock } from "@/lib/forensic/audioutil";
+import { useL } from "../../../components/chuan";
+
+const CAT_EN: Record<string, string> = { image: "Images", video: "Video", document: "Documents", audio: "Audio", email: "Email", text: "Text", archive: "Archives", database: "Databases", other: "Other", unknown: "Unclassified" };
+const useCat = () => {
+  const { vi } = useL();
+  return (c: string) => (vi ? CATEGORY_LABEL[c] : CAT_EN[c]) ?? c;
+};
 
 /** Một ảnh / video trong lưới + trình xem (từ bảng tệp hoặc từ kết quả tìm). */
 export type MediaLite = {
@@ -75,7 +83,8 @@ const CAT_ICON: Record<string, LucideIcon> = {
 };
 /** Loại có nút lọc trên thanh tìm kiếm → "Xem tất cả" bật đúng nút đó. */
 const TOOLBAR_CATS = new Set(["image", "video", "document", "audio", "email"]);
-const PREVIEW_VISUAL = 26;
+const KHUNG_CHINH = new Set(["image", "video", "document", "audio", "text", "archive", "database", "other"]);
+const PREVIEW_VISUAL = 60; // đủ 2 hàng đầy ở màn rộng, phần dư CSS cắt theo hàng
 const PREVIEW_ROWS = 8;
 const PAGE_VISUAL = 150;
 const PAGE_ROWS = 120;
@@ -86,12 +95,14 @@ const contentUrl = (id: string) => `/api/cds/forensic/files/${id}/content`;
 
 type Page = { files: FileRow[]; next: string | null };
 
-export function BrowseAll({ kind, personId, onKind, onError }: { kind: string | null; personId?: string | null; onKind: (k: string) => void; onError: (e: string | null) => void }) {
+export function BrowseAll({ kind, personId, onKind, onError, onCounts, children }: { kind: string | null; personId?: string | null; onKind: (k: string) => void; onError: (e: string | null) => void; onCounts?: (c: Record<string, number>) => void; children?: ReactNode }) {
   const fx = useFx();
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   // Loại không có nút trên thanh lọc (Tệp nén, CSDL…) — mở rộng tại chỗ.
   const [only, setOnly] = useState<string | null>(null);
+  const { L } = useL();
   const focus = kind ?? only;
+  useBack(only ? () => setOnly(null) : null);
 
   useEffect(() => {
     let alive = true;
@@ -99,51 +110,60 @@ export function BrowseAll({ kind, personId, onKind, onError }: { kind: string | 
     if (fx.sourceFilter) u.set("sourceId", fx.sourceFilter);
     if (personId) u.set("personId", personId);
     api<{ counts: { category: string; n: number }[] }>(fx.caseId ? `/cases/${fx.caseId}/files?${u}` : `/browse?${u}`)
-      .then((r) => alive && setCounts(Object.fromEntries(r.counts.map((c) => [c.category, c.n]))))
+      .then((r) => {
+        if (!alive) return;
+        const c = Object.fromEntries(r.counts.map((x) => [x.category, x.n]));
+        setCounts(c);
+        onCounts?.(c);
+      })
       .catch((e) => alive && onError((e as Error).message));
     return () => {
       alive = false;
     };
-  }, [fx.caseId, fx.sourceFilter, personId, onError]);
+  }, [fx.caseId, fx.sourceFilter, personId, onError, onCounts]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- chọn loại trên thanh lọc thì bỏ mở rộng tại chỗ
     if (kind) setOnly(null);
   }, [kind]);
 
-  if (!counts)
+  if (!counts && personId)
     return (
-      <SxLoading big text="Đang tải dữ liệu hồ sơ…" />
+      <SxLoading big text={L("Đang tải dữ liệu hồ sơ…", "Loading case data…")} />
     );
-  const cats = [...CAT_ORDER.filter((c) => counts[c]), ...Object.keys(counts).filter((c) => !CAT_ORDER.includes(c) && counts[c])];
-  const total = cats.reduce((a, c) => a + counts[c], 0);
-  if (!total) return <p className="fx-muted fx-sx-all-note">{personId ? "Không có ảnh / video nào có khuôn mặt này." : "Chưa có dữ liệu nào."}</p>;
+  // Trang duyệt chung: các khung chính luôn có mặt dù loại đó không có tệp, để bố cục không xô lệch theo dữ liệu.
+  const co = counts ?? {};
+  const cats = [...CAT_ORDER.filter((c) => co[c] || (!personId && KHUNG_CHINH.has(c))), ...Object.keys(co).filter((c) => !CAT_ORDER.includes(c) && co[c])];
+  if (!cats.length) return <p className="fx-muted fx-sx-all-note">{personId ? L("Không có ảnh / video nào có khuôn mặt này.", "No photos or videos with this face.") : L("Chưa có dữ liệu nào.", "No data yet.")}</p>;
 
   if (focus)
     return (
-      <div className="fx-ba">
+      <div className="fx-ba is-mot">
         {only && (
           <button type="button" className="fx-sx-reset fx-ba-back" onClick={() => setOnly(null)}>
-            <ChevronLeft size={13} aria-hidden /> Tất cả loại
+            <ChevronLeft size={13} aria-hidden /> {L("Tất cả loại", "All types")}
           </button>
         )}
-        <CatSection key={focus} cat={focus} count={counts[focus] ?? 0} personId={personId} full onError={onError} />
+        <CatSection key={focus} cat={focus} count={counts ? co[focus] ?? 0 : undefined} personId={personId} full onError={onError} />
       </div>
     );
 
   return (
     <div className="fx-ba">
       {cats.map((c) => (
-        <CatSection key={c} cat={c} count={counts[c]} personId={personId} onError={onError} onMore={() => (TOOLBAR_CATS.has(c) ? onKind(c) : setOnly(c))} />
+        <CatSection key={c} cat={c} count={counts ? co[c] ?? 0 : undefined} personId={personId} onError={onError} onMore={() => (TOOLBAR_CATS.has(c) ? onKind(c) : setOnly(c))} />
       ))}
+      {children}
     </div>
   );
 }
 
 /** Một mục loại: tải trang đầu (xem trước hoặc đầy đủ), lưới cho ảnh / video, bảng cho loại khác. */
-function CatSection({ cat, count, personId, full, onMore, onError }: { cat: string; count: number; personId?: string | null; full?: boolean; onMore?: () => void; onError: (e: string | null) => void }) {
+function CatSection({ cat, count, personId, full, onMore, onError }: { cat: string; count?: number; personId?: string | null; full?: boolean; onMore?: () => void; onError: (e: string | null) => void }) {
   const fx = useFx();
   const [page, setPage] = useState<Page | null>(null);
   const [busy, setBusy] = useState(false);
+  const { L, so } = useL();
+  const ten = useCat()(cat);
   const visual = isVisual(cat);
   const limit = full ? (visual ? PAGE_VISUAL : PAGE_ROWS) : visual ? PREVIEW_VISUAL : PREVIEW_ROWS;
 
@@ -204,20 +224,20 @@ function CatSection({ cat, count, personId, full, onMore, onError }: { cat: stri
   const media = useMemo<MediaLite[]>(() => (visual ? files : []), [visual, files]);
 
   return (
-    <section id={`fx-ba-${cat}`} className="fx-panel fx-panel--flush fx-sx-all fx-ba-sec" aria-label={CATEGORY_LABEL[cat] ?? cat}>
+    <section id={`fx-ba-${cat}`} className={`fx-panel fx-panel--flush fx-sx-all fx-ba-sec ${visual && !full ? "xem-truoc" : ""}`} aria-label={ten}>
       <div className="fx-panel-head">
-        <h3 className="fx-h3 fx-ba-h" style={{ ["--k" as string]: CAT_COLOR[cat] ?? CAT_COLOR.other }}>
-          <Ico size={15} aria-hidden /> {CATEGORY_LABEL[cat] ?? cat}
-          <span className="fx-sx-group-n">{fmtNum(count)}</span>
+        <h3 className={`fx-h3 fx-ba-h loai-${cat}`} style={{ ["--k" as string]: CAT_COLOR[cat] ?? CAT_COLOR.other }}>
+          <Ico size={15} aria-hidden /> {ten}
+          <span className="fx-sx-group-n">{count !== undefined && so(count)}</span>
         </h3>
-        {!full && count > files.length && onMore && (
+        {!full && count !== undefined && count > files.length && onMore && (
           <button type="button" className="setting-btn fx-btn-sm" onClick={onMore}>
-            Xem tất cả {fmtNum(count)} <ChevronRight size={13} aria-hidden />
+            {L("Xem tất cả", "View all")} {so(count)} <ChevronRight size={13} aria-hidden />
           </button>
         )}
       </div>
       {!page && busy ? (
-        <SxLoading row text={visual ? "Đang tải ảnh / video…" : "Đang tải tệp…"} />
+        <SxLoading row text={visual ? L("Đang tải ảnh / video…", "Loading media…") : L("Đang tải tệp…", "Loading files…")} />
       ) : visual ? (
         <Gallery items={media} />
       ) : (
@@ -226,10 +246,10 @@ function CatSection({ cat, count, personId, full, onMore, onError }: { cat: stri
       {full && visual && next && (
         <div ref={sentinel} className="fx-panel-foot fx-mgal-more">
           {busy ? (
-            <SxLoading inline text="Đang tải thêm…" />
+            <SxLoading inline text={L("Đang tải thêm…", "Loading more…")} />
           ) : (
             <button type="button" className="setting-btn fx-btn-sm" onClick={() => void load(next)}>
-              Tải thêm
+              {L("Tải thêm", "Load more")}
             </button>
           )}
         </div>
@@ -237,10 +257,10 @@ function CatSection({ cat, count, personId, full, onMore, onError }: { cat: stri
       {full && !visual && next && (
         <div className="fx-panel-foot">
           <span>
-            Đang hiện {fmtNum(files.length)} / {fmtNum(count)} tệp
+            {L("Đang hiện", "Showing")} {so(files.length)} / {so(count ?? 0)} {L("tệp", "files")}
           </span>
           <button type="button" className="setting-btn fx-btn-sm" disabled={busy} onClick={() => void load(next)}>
-            {busy ? "Đang tải…" : "Tải thêm"}
+            {busy ? L("Đang tải…", "Loading…") : L("Tải thêm", "Load more")}
           </button>
         </div>
       )}
@@ -305,25 +325,26 @@ function GalleryTile({ it, selected, onOpen }: { it: MediaLite; selected: boolea
 }
 
 function FileTable({ files }: { files: FileRow[] }) {
+  const { L } = useL();
   const fx = useFx();
   // Chế độ "Tất cả dự án": chi tiết tệp (đánh dấu, ghi chú…) theo vụ án → vào đúng vụ án của tệp rồi mở.
   const openFile = (f: FileRow & { case_id?: string }) => {
     if (!fx.caseId && f.case_id) fx.go("search", { case: f.case_id });
     fx.select({ kind: "file", id: f.id });
   };
-  const srcCode = useMemo(() => Object.fromEntries(fx.sources.map((x) => [x.id, x.code])), [fx.sources]);
-  if (!files.length) return <p className="fx-muted fx-sx-all-note">Không có tệp.</p>;
+  const src = useMemo(() => Object.fromEntries(fx.sources.map((x) => [x.id, x])), [fx.sources]);
+  if (!files.length) return <p className="fx-muted fx-sx-all-note">{L("Không có tệp.", "No files.")}</p>;
   return (
     <div className="fx-table-wrap fx-sx-all-table">
       <table className="fx-table">
         <thead>
           <tr>
-            <th>Tên tệp</th>
-            <th className="num">Kích thước</th>
-            <th>Nguồn</th>
-            <th>Trạng thái</th>
+            <th>{L("Tên tệp", "File name")}</th>
+            <th className="num">{L("Kích thước", "Size")}</th>
+            <th>{L("Nguồn", "Source")}</th>
+            <th>{L("Trạng thái", "Status")}</th>
             <th>SHA-256</th>
-            <th>Ngày nạp</th>
+            <th>{L("Ngày nạp", "Added")}</th>
           </tr>
         </thead>
         <tbody>
@@ -347,7 +368,7 @@ function FileTable({ files }: { files: FileRow[] }) {
                 </div>
               </td>
               <td className="num">{fmtBytes(Number(f.size_bytes))}</td>
-              <td className="mono">{srcCode[f.source_id] ?? "—"}</td>
+              <td title={src[f.source_id]?.code}>{src[f.source_id]?.name ?? "—"}</td>
               <td>
                 <StatusBadge status={f.status} />
               </td>
