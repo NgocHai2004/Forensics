@@ -1,0 +1,20 @@
+.ds-barplot { position: relative; }
+.ds-barplot :focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: -2px; }
+.ds-bars .ds-yaxis span { font-variant-numeric: tabular-nums; }
+.ds-peak { fill: var(--color-ink); font-size: 12px; font-weight: 600; }
+
+/* Dấu dưới trục: ngày có bản ghi, kể cả khi cột quá thấp hoặc bằng 0 */
+.ds-rail { position: absolute; left: 0; height: 5px; pointer-events: none; }
+.ds-rail i { position: absolute; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--color-ink-2); }
+.ds-key i.ds-rec { width: 6px; height: 6px; border-radius: 50%; background: var(--color-ink-2); }
+
+.ds-bartip { gap: 2px; padding: 8px 12px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.ds-bartip time { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--color-line); }
+
+.ds-legend:has(.ds-switch) { align-items: center; }
+.ds-switch { display: inline-flex; padding: 2px; border: 1px solid var(--color-line); border-radius: 7px; background: var(--color-canvas); }
+.ds-switch button { padding: 3px 10px; border-radius: 5px; color: var(--color-ink-2); font-size: 12px; cursor: pointer; transition: background-color 160ms, color 160ms; }
+.ds-switch button:hover { background: var(--color-hover); }
+.ds-switch button[aria-pressed='true'] { background: var(--color-card); color: var(--color-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--color-slate-400); }
+.ds-switch button:focus-visible { outline: 2px solid var(--color-accent-text); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .ds-switch button { transition: none; } }

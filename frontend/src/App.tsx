@@ -39,6 +39,7 @@ const CaseDetail = lazyWithRetry(() => import('./pages/CaseDetail'))
 const Devices = lazyWithRetry(() => import('./pages/Devices'))
 const CasesListPage = lazyWithRetry(() => import('./pages/CasesListPage'))
 const CaseForensicTab = lazyWithRetry(() => import('./pages/CaseForensicTab'))
+const DeviceSignals = lazyWithRetry(() => import('./pages/DeviceSignals'))
 const isViSaved = () => { try { return localStorage.getItem('mf_lang') === 'vi' } catch { return false } }
 const Loading = <ForensicLoader variant="fullscreen" label={isViSaved() ? 'Đang khởi tạo không gian điều tra…' : 'Initializing workspace…'} />
 
@@ -60,6 +61,7 @@ export default function App() {
     <NavigationAbortWatcher />
     <Routes>
       <Route path="/cases/:name/review" element={<RequireAuth><Suspense fallback={Loading}><Review /></Suspense></RequireAuth>} />
+      <Route path="/cases/:name/signals" element={<RequireAuth><Suspense fallback={Loading}><DeviceSignals /></Suspense></RequireAuth>} />
       <Route path="/login" element={<Login />} />
       {/* Dashboard Vụ án */}
       <Route

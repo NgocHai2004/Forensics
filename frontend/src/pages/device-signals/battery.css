@@ -1,0 +1,61 @@
+/* Ba hình dùng chung --ax và --pr, nên vùng vẽ, dải màn hình và lớp rê chuột luôn thẳng cột. */
+.ds-bat { --ax: 40px; --pr: 16px; }
+.ds-bat-stack { position: relative; }
+.ds-bat-panel + .ds-bat-panel, .ds-bat-stack + .ds-bat-panel { margin-top: 18px; }
+.ds-bat-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 12px; line-height: 18px; color: var(--color-muted); }
+.ds-bat-head b { font-size: 13px; font-weight: 600; color: var(--color-ink); }
+.ds-bat-aside { margin-left: auto; }
+
+.ds-bat-level { --c: var(--ds-1); }
+.ds-bat-temp { --c: var(--ds-2); }
+.ds-bat-key { flex: none; width: 14px; height: 3px; border-radius: 2px; background: var(--c); }
+.ds-bat-sw { flex: none; width: 14px; height: 10px; border-radius: 3px; }
+
+.ds-bat-plot { position: relative; height: 132px; margin: 24px var(--pr) 0 var(--ax); }
+.ds-bat-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ds-bat-plot path { fill: none; vector-effect: non-scaling-stroke; }
+.ds-bat-plot .ds-bat-grid { stroke: var(--color-line); }
+.ds-bat-plot .ds-bat-vgrid { stroke: var(--color-line); opacity: .55; }
+.ds-bat-plot .ds-bat-base { stroke: var(--color-slate-300); }
+.ds-bat-plot .ds-bat-line { stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ds-bat-plot .ds-bat-area { fill: var(--c); opacity: .09; }
+.ds-bat-y { position: absolute; right: 100%; margin-right: 9px; transform: translateY(-50%); font-size: 12px; line-height: 1; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.ds-bat-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border: 2px solid var(--color-card); border-radius: 50%; background: var(--c); }
+.ds-bat-tag { position: absolute; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--color-ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 0 2px var(--color-card), 0 0 2px var(--color-card), 0 0 3px var(--color-card); }
+.ds-bat-cursor { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -.5px; background: var(--color-muted); }
+
+.ds-bat-strip { position: relative; height: 28px; margin: 8px var(--pr) 0 var(--ax); }
+.ds-bat-strip svg { display: block; width: 100%; height: 100%; clip-path: inset(0 round 7px); }
+.ds-bat-strip .ds-on { fill: var(--ds-1); }
+.ds-bat-strip .ds-off { fill: var(--ds-off); }
+.ds-bat-strip .ds-bat-cursor { top: -4px; bottom: -4px; background: var(--color-ink); box-shadow: 0 0 0 1px var(--color-card); }
+/* Không rõ = gạch chéo, để không phải phân biệt chỉ bằng màu */
+.ds-bat-strip svg, .ds .ds-bat i.ds-unk { border-style: none; background: repeating-linear-gradient(135deg, var(--color-slate-300) 0 1px, var(--color-slate-50) 1px 5px); }
+.ds .ds-bat i.ds-unk { box-shadow: inset 0 0 0 1px var(--color-slate-300); }
+
+.ds-bat-x { position: relative; height: 18px; margin: 7px var(--pr) 0 var(--ax); font-size: 12px; line-height: 18px; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.ds-bat-x span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.ds-bat-hit { position: absolute; inset: 0 var(--pr) 0 var(--ax); touch-action: pan-y; }
+
+.ds-bat-tip { position: absolute; z-index: 5; display: grid; gap: 6px; padding: 9px 12px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-card); box-shadow: 0 6px 20px rgb(15 23 42 / .14); font-size: 12px; line-height: 17px; color: var(--color-ink-2); font-variant-numeric: tabular-nums; pointer-events: none; }
+.ds-bat-tip time { color: var(--color-muted); }
+.ds-bat-tip b { font-size: 13px; font-weight: 600; color: var(--color-ink); }
+.ds-bat-tip em { display: block; font-style: normal; color: var(--color-muted); }
+.ds-bat-tip em span { white-space: nowrap; }
+.ds-bat-tiprow { display: flex; gap: 8px; }
+.ds-bat-tiprow > i { margin-top: 7px; }
+.ds-bat-tiprow > .ds-bat-sw { margin-top: 4px; }
+
+.ds-bat-tables { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; color: var(--color-muted); }
+.ds-bat-tables span { margin-right: 4px; }
+.ds-bat-tables button { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px 4px 10px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-card); color: var(--color-accent-text); cursor: pointer; transition: background-color .15s; }
+.ds-bat-tables button:hover, .ds-bat-tables button[aria-expanded='true'] { background: var(--color-hover); }
+.ds-bat-tables button:focus-visible { outline: 2px solid var(--ds-1); outline-offset: 2px; }
+.ds-bat-tables button[aria-expanded='true'] svg { transform: rotate(180deg); }
+.ds-bat-tables + div { margin-top: 8px; }
+@media (max-width: 640px) {
+  .ds-bat { --ax: 30px; --pr: 10px; }
+  .ds-bat-aside, .ds-bat-head .ds-legend { margin-left: 0; }
+  .ds-bat-aside { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .ds-bat-tables button { transition: none; } }

@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from ..core.db import get_conn
 from .sources import Source, enqueue
 from .inspect_file import inspect_file
-from ..services import parsers
+from ..services import parsers, provenance
 
 
 def actor(request: Request):
@@ -121,31 +121,26 @@ TYPE = """CASE WHEN strpos(f.path,'/_chat/')>0 OR f.name LIKE 'tin_nhan_sms%%' T
 APP = """CASE WHEN lower(f.path) LIKE '%%messenger%%' AND lower(f.path) NOT LIKE '%%telegram%%' THEN 'Messenger'
  WHEN lower(f.path) LIKE '%%facebook.orca%%' THEN 'Messenger'
  ELSE COALESCE(lower(substring(f.path from '(?i)(zalo|telegram|whatsapp_business|whatsapp|wechat|imessage|facebook|viber|instagram|tiktok|teams|linkedin|huawei|momo|grab|shopee|vietcombank|vietinbank)')),'') END"""
-_RECOVERED_SQL = """(
-    COALESCE((s.method IN ('deleted','carve') AND NOT starts_with(f.path,s.root||'/_derived')), FALSE)
-    OR lower(f.path) LIKE '%%/_recovered_trash/%%'
-    OR lower(f.path) LIKE '%%/_recovered_ott_cache/%%'
-    OR lower(f.path) LIKE '%%/_records/thung_rac%%'
-    OR lower(f.path) LIKE '%%/_records/cache_app_ott%%'
-    OR lower(f.path) LIKE '%%/_records/sqlite_deleted%%'
-    OR lower(f.path) LIKE '%%/_records/khoi_phuc_sqlite_deleted%%'
-    OR lower(f.path) LIKE '%%/.trashed-%%'
-    OR lower(f.path) LIKE '%%/.trash/%%'
-    OR lower(f.path) LIKE '%%/$recycle.bin/%%'
-)"""
+# pv.kind là classify()['kind'] của services/provenance.py; NULL nghĩa là dữ liệu trích xuất.
+_REL = provenance.sql_relative("f.path", "f.collection", "f.device")
+_RECOVERED_SQL = "(pv.kind IS NOT NULL)"
 
+# OFFSET 0 chặn planner chèn lại các regex vào từng chỗ dùng pv.kind, nên mỗi dòng chỉ tính một lần.
 BASE = """ FROM files f LEFT JOIN review_notes n ON n.file_id=f.id AND n.digest=f.sha256
- LEFT JOIN review_sources s ON s.case_id=%s AND starts_with(f.path,s.root||'/') WHERE f.collection=%s """
+ LEFT JOIN review_sources s ON s.case_id=%s AND starts_with(f.path,s.root||'/')
+ CROSS JOIN LATERAL (SELECT """ + provenance.sql_kind(_REL, "s.method") + """ AS kind OFFSET 0) pv WHERE f.collection=%s """
 FIELDS = (
     """f.id,f.name,f.kind,f.path,f.device,f.size,f.sha256,f.mtime,f.taken_at,f.indexed_at,f.lat,f.lon,
  n.starred,n.note,n.tag,s.origin,CASE WHEN starts_with(f.path,s.root||'/_derived') THEN 'derived' ELSE s.method END AS method,s.sha256 AS source_hash,s.actor,s.started,
  """ + _RECOVERED_SQL + """ AS is_recovered,
- CASE WHEN s.method='carve' THEN 'Carving chữ ký'
- WHEN s.method='deleted' THEN 'Metadata ảnh RAW'
- WHEN lower(f.path) LIKE '%%/.trashed-%%' OR lower(f.path) LIKE '%%/_recovered_trash/%%' OR lower(f.path) LIKE '%%/_records/thung_rac%%' THEN 'Thùng rác thiết bị'
- WHEN lower(f.path) LIKE '%%/$recycle.bin/%%' OR lower(f.path) LIKE '%%/.trash/%%' OR lower(f.path) LIKE '%%/.trashes/%%' THEN 'Thùng rác PC'
+ pv.kind AS recovery_kind,""" + provenance.sql_label("pv.kind") + """ AS recovery_label,
+ """ + provenance.sql_verified(_REL, "pv.kind") + """ AS recovery_verified,
+ CASE WHEN pv.kind='carve' THEN 'Carving chữ ký'
+ WHEN pv.kind='deleted' THEN 'Metadata ảnh RAW'
+ WHEN pv.kind='sqlite' THEN 'SQLite Deleted'
+ WHEN pv.kind='trash' AND (lower(f.path) LIKE '%%/.trashed-%%' OR lower(f.path) LIKE '%%/_recovered_trash/%%' OR lower(f.path) LIKE '%%/_records/thung_rac%%') THEN 'Thùng rác thiết bị'
+ WHEN pv.kind='trash' THEN 'Thùng rác PC'
  WHEN lower(f.path) LIKE '%%/_recovered_ott_cache/%%' OR lower(f.path) LIKE '%%/_records/cache_app_ott%%' THEN 'Cache app OTT'
- WHEN lower(f.path) LIKE '%%/_records/khoi_phuc_sqlite_deleted%%' OR lower(f.path) LIKE '%%/_records/sqlite_deleted%%' THEN 'SQLite Deleted'
  ELSE '' END AS recovery_source,
  left(f.text_content,3000) AS content,left(f.ocr_text,1500) AS ocr,left(f.caption,500) AS caption,
  """
@@ -174,6 +169,7 @@ def summary(case: str):
             sum(f.size) AS bytes,count(*) FILTER(WHERE n.starred) AS marked,
             count(*) FILTER(WHERE f.ocr_text<>'') AS ocr,count(*) FILTER(WHERE f.ai_pending=1) AS pending,
             count(*) FILTER(WHERE """ + _RECOVERED_SQL + """) AS recovered,
+            count(*) FILTER(WHERE pv.kind='trash') AS trash,
             count(*) FILTER(WHERE NOT """ + _RECOVERED_SQL + """) AS extracted"""
                 + BASE
                 + " GROUP BY 1,2,3",

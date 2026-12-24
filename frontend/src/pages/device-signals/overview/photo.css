@@ -1,0 +1,24 @@
+/* Ảnh trong popup: khung cố định để popup không đổi cỡ khi ảnh tải xong */
+.mc-about { display: flex; align-items: flex-start; gap: 10px; }
+.mc-about > div { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.mc-pop .mc-thumb { position: relative; overflow: hidden; width: 104px; height: 84px; border: 1px solid var(--color-line); background: var(--color-hover); cursor: zoom-in; }
+.mc-pop .mc-thumb:hover { border-color: var(--color-primary); }
+.mc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.mc-thumb svg { position: absolute; inset: 0; margin: auto; box-sizing: content-box; padding: 7px; border-radius: 50%; background: rgb(15 23 42 / 0.7); color: #fff; }
+
+.pv { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--color-slate-900); color: var(--color-ink); font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
+.pv[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.pv::backdrop { background: var(--color-slate-900); }
+.pv > :is(header, footer) { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; background: var(--color-card); }
+.pv-mark { display: grid; flex: none; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-style: normal; font-weight: 600; }
+.pv > header b { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pv button { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--color-ink-2); cursor: pointer; }
+.pv button:hover { background: var(--color-hover); color: var(--color-ink); }
+.pv-stage { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; padding: 12px 12px 34px; }
+.pv-stage :is(img, video) { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pv-stage p { position: absolute; right: 12px; bottom: 8px; left: 12px; margin: 0; color: #fff; text-align: center; pointer-events: none; }
+.pv > footer > div { display: flex; flex: 1; flex-wrap: wrap; gap: 0 14px; min-width: 0; }
+.pv > footer time { font-weight: 600; }
+.pv > footer p { flex-basis: 100%; margin: 0; color: var(--color-ink-2); overflow-wrap: anywhere; }
+.pv-pager { display: inline-flex; flex: none; align-items: center; gap: 2px; color: var(--color-ink-2); }
+.pv-pager > span { min-width: 40px; text-align: center; }

@@ -1,0 +1,18 @@
+.ov { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--color-canvas); isolation: isolate; }
+.ov-cards { position: absolute; z-index: 2; left: 12px; top: 56px; width: 304px; bottom: calc(var(--ov-strip, 132px) + 24px); pointer-events: none; }
+.ov-cards > * { height: 100%; }
+.ov-cards > * > * { pointer-events: auto; }
+.ov-strip { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: 12px; }
+/* left và height đặt trong Overview.tsx */
+.ov-chart { position: absolute; z-index: 2; right: 12px; bottom: calc(var(--ov-strip, 132px) + 24px); }
+.ov-type { position: absolute; z-index: 3; left: 12px; top: 12px; display: flex; width: 304px; padding: 3px; gap: 3px; border: 1px solid var(--color-line); border-radius: 9px; background: var(--color-card); box-shadow: var(--shadow-card); }
+.ov-type button { flex: 1; padding: 5px 8px; border-radius: 6px; color: var(--color-ink-2); font-weight: 600; cursor: pointer; }
+.ov-type button:hover { background: var(--color-hover); }
+.ov-type button[aria-pressed='true'] { background: #195b96; color: #fff; }
+.ov-none { position: absolute; z-index: 2; right: 12px; bottom: calc(var(--ov-strip, 132px) + 20px); display: flex; align-items: center; gap: 6px; max-width: 46%; padding: 4px 10px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-card); color: var(--color-ink-2); font-size: 12px; }
+@media (max-width: 640px) {
+  .ov-type { width: auto; right: 60px; }
+  .ov-cards { width: auto; right: 12px; bottom: auto; height: 210px; }
+  .ov-none { display: none; }
+}
+@media (max-height: 600px) { .ov-none { display: none; } }

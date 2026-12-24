@@ -212,8 +212,12 @@ def delete_case(req: CaseDelReq):
 @router.get("/api/cases/{case}/sensors")
 def sensor_data(case: str):
     """Chỉ số cảm biến/sức khoẻ từ file _records của từng thiết bị trong vụ án."""
+    folder = clean_name(case)  # tên như '..' không được thoát khỏi UPLOADS, tên rỗng sẽ là chính UPLOADS
+    with get_conn() as c:
+        if not folder or not any(item["name"] == case for item in indexer.cases(c)):
+            raise HTTPException(404, "không có vụ án")
     out: list[dict] = []
-    dev_dir = UPLOADS / case
+    dev_dir = UPLOADS / folder
     if dev_dir.is_dir():
         for dev in sorted(d.name for d in dev_dir.iterdir() if d.is_dir()):
             rec = dev_dir / dev / "_records"
@@ -225,10 +229,10 @@ def sensor_data(case: str):
                     continue
                 for line in f.read_text(errors="replace").splitlines():
                     parts = [c.strip() for c in line.split("|")]
-                    if len(parts) < 2 or not parts[1] or parts[0] in ("Thơi gian", "Timestamp"):
+                    if len(parts) < 2 or not parts[1] or parts[0] in ("Thời gian", "Thơi gian", "Timestamp"):
                         continue
                     ts, label, val = (parts[0], parts[1], parts[2] if len(parts) > 2 else "")
-                    k = (label, val)
+                    k = (ts, label, val)
                     if k not in seen:
                         seen.add(k)
                         items.append({"ts": ts, "label": label, "value": val})

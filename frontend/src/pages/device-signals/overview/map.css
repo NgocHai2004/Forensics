@@ -1,0 +1,113 @@
+.mc { position: absolute; inset: 0; z-index: 0; isolation: isolate; overflow: hidden; }
+.mc-host { position: absolute; inset: 0; z-index: 0; }
+.mc .mc-host.leaflet-container { background: #e5eaef; font: inherit; font-size: 12px; }
+.mc .mc-host .leaflet-top { top: var(--mc-t); }
+.mc .mc-host .leaflet-right { right: var(--mc-r); }
+.mc .mc-host .leaflet-bottom { bottom: var(--mc-b); }
+.mc .mc-host .leaflet-left { left: var(--mc-l); }
+.mc .mc-host .leaflet-control { margin: 0; }
+.mc .mc-host .leaflet-control-attribution { padding: 1px 6px; border-radius: 4px; background: rgb(255 255 255 / 0.85); color: var(--color-ink-2); font-size: 11px; }
+.mc .mc-host .leaflet-control-zoom { overflow: hidden; border: 1px solid var(--color-line); border-radius: 8px; box-shadow: var(--shadow-card); }
+.mc .mc-host .leaflet-control-zoom a { width: 32px; height: 32px; border-color: var(--color-line); color: var(--color-ink); font: 500 18px/31px var(--font-sans); }
+.mc .mc-host .leaflet-control-zoom a.leaflet-disabled { color: var(--color-slate-400); }
+
+.mc-legend { position: absolute; z-index: 1; top: var(--mc-t); right: calc(var(--mc-r) + 42px); display: grid; gap: 3px; padding: 6px 10px 6px 8px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-card); box-shadow: var(--shadow-card); color: var(--color-ink-2); font-size: 12px; line-height: 16px; pointer-events: none; }
+.mc-legend li { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.mc-legend .mc-dot { --c: var(--color-slate-600); flex: none; width: 14px; height: 14px; margin: 0 1px; border-width: 1.5px; box-shadow: none; }
+.mc-legend .mc-device { box-shadow: inset 0 0 0 2px #fff; border: 1.5px solid var(--c); }
+
+.mc-notice { position: absolute; z-index: 1; left: var(--mc-l); top: var(--mc-t); right: var(--mc-r); bottom: var(--mc-b); display: grid; place-items: center; pointer-events: none; }
+.mc-notice p { display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 8px 14px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-card); box-shadow: var(--shadow-card); color: var(--color-ink-2); font-size: 13px; }
+.mc-notice svg { flex: none; }
+
+/* Hình theo loại điểm, màu theo máy (--c) */
+.mc-icon { display: grid; place-items: center; border-radius: 999px; }
+.mc-icon:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 1px; }
+.mc-dot { display: grid; place-items: center; border-radius: 50%; background: var(--c); color: #fff; font-size: 13px; font-style: normal; font-weight: 600; line-height: 1; }
+.mc-icon .mc-photo { width: 22px; height: 22px; box-shadow: 0 1px 4px rgb(15 23 42 / 0.45); }
+.mc-icon .mc-device { width: 28px; height: 28px; border: 4px solid #fff; box-shadow: 0 0 0 1.5px var(--c), 0 1px 6px rgb(15 23 42 / 0.5); }
+.mc-dot.mc-place, .mc-dot.mc-approx { border: 2px dashed var(--c); background: #fff; color: var(--c); }
+.mc-icon .mc-place, .mc-icon .mc-approx { width: 24px; height: 24px; }
+.mc-dot.mc-approx { border-radius: 4px; }
+.mc-pill { display: flex; overflow: hidden; height: 28px; border: 2px solid #fff; border-radius: 999px; background: #fff; box-shadow: 0 1px 5px rgb(15 23 42 / 0.5); color: #fff; font-size: 12px; line-height: 1; }
+.mc-pill > span { display: flex; align-items: center; justify-content: center; gap: 3px; background: var(--c); font-variant-numeric: tabular-nums; }
+.mc-pill > span + span { box-shadow: inset 1.5px 0 0 #fff; }
+.mc-pill b { font-size: 13px; font-weight: 600; }
+.mc-pill > .mc-hollow { border: 2px dashed var(--c); background: #fff; color: var(--c); }
+.mc-pill > .mc-hollow:first-child { border-radius: 999px 0 0 999px; }
+.mc-pill > .mc-hollow:last-child { border-radius: 0 999px 999px 0; }
+.mc-pill > .mc-hollow:only-child { border-radius: 999px; }
+.mc-icon.mc-on { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+
+.mc .mc-host .leaflet-popup { margin-bottom: 16px; }
+.mc .mc-host .leaflet-popup-content-wrapper { padding: 0; border: 1px solid var(--color-line); border-radius: 10px; box-shadow: 0 2px 4px rgb(15 23 42 / 0.08), 0 8px 24px rgb(15 23 42 / 0.18); color: var(--color-ink); }
+.mc .mc-host .leaflet-popup-content { margin: 0; font-size: 12px; line-height: 16px; }
+.mc .mc-host .leaflet-popup-tip-container { height: 12px; margin-top: -1px; }
+.mc .mc-host .leaflet-popup-tip { width: 12px; height: 12px; margin: -7px auto 0; padding: 0; }
+.mc-pop { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px 10px 10px 12px; font-variant-numeric: tabular-nums; }
+.mc .mc-pop :is(p, dl, dd) { margin: 0; }   /* leaflet.css nạp sau và đặt lề cho p */
+.mc-pop header { display: flex; align-items: center; gap: 7px; }
+.mc-pop header b { flex: 1; min-width: 0; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.mc-mark { display: grid; flex: none; place-items: center; min-width: 20px; height: 20px; border-radius: 50%; color: #fff; font-size: 12px; font-style: normal; font-weight: 600; }
+.mc-pop button { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--color-ink-2); cursor: pointer; }
+.mc-pop button:hover { background: var(--color-hover); color: var(--color-ink); }
+.mc-when { display: flex; align-items: center; justify-content: space-between; min-height: 24px; }
+.mc-when time { font-size: 13px; font-weight: 600; }
+.mc-pager { display: inline-flex; align-items: center; gap: 2px; color: var(--color-ink-2); }
+.mc-pager > span { min-width: 34px; text-align: center; }
+.mc-clip { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; color: var(--color-ink-2); overflow-wrap: anywhere; }
+.mc-pop .mc-label { color: var(--color-ink); font-weight: 600; }
+.mc-pos { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--color-ink-2); }
+.mc-warn { display: flex; gap: 6px; padding: 5px 8px; border: 1px solid var(--color-amber-200); border-radius: 6px; background: var(--color-amber-50); color: var(--color-amber-900); }
+.mc-warn svg { flex: none; margin-top: 1px; }
+.mc-pop section { margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--color-line); }
+.mc-pop h4 { margin: 0 0 2px; font-size: 12px; font-weight: 600; }
+.mc-pop dl > div { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 8px; line-height: 18px; }
+.mc-pop dt { display: flex; align-items: center; gap: 5px; color: var(--color-ink-2); }
+.mc-pop dt svg { flex: none; }
+.mc-pop dd { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.mc-pop dd time { color: var(--color-muted); font-weight: 400; }
+@media (max-width: 640px) { .mc-open .mc-legend { display: none; } }
+/* index.css đặt transition 0.01ms cho mọi thứ khi giảm chuyển động: vị trí đo ngay sau khi đặt sẽ là vị trí cũ */
+.mc .mc-host :is(.leaflet-pane, .leaflet-popup) { transition-property: none !important; }
+
+/* Ảnh nhỏ trên bản đồ: viền màu máy, chữ của máy ở góc */
+.mc-shot { position: relative; display: block; flex: none; width: 44px; height: 44px; border: 2px solid #fff; border-radius: 8px; background: var(--c); box-shadow: 0 0 0 1.5px var(--c), 0 2px 6px rgb(15 23 42 / 0.45); cursor: pointer; }
+.mc .mc-host .mc-shot img { display: block; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; }
+.mc-shot b { position: absolute; left: -5px; bottom: -5px; display: grid; place-items: center; min-width: 17px; height: 17px; border: 1.5px solid #fff; border-radius: 999px; background: var(--c); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+.mc-play { position: absolute; inset: 0; margin: auto; width: 0; height: 0; border: 7px solid transparent; border-right: 0; border-left: 11px solid #fff; filter: drop-shadow(0 0 2px rgb(15 23 42 / 0.8)); }
+.mc-stack { display: grid; justify-items: center; row-gap: 2px; }
+.mc-shots { display: flex; }
+.mc-shots .mc-shot + .mc-shot { margin-left: -14px; }
+.mc-shots .mc-shot:hover { z-index: 1; }
+.mc-icon.mc-on { border-radius: 10px; }
+.mc-legend .mc-photo { border: 1.5px solid #fff; border-radius: 4px; box-shadow: 0 0 0 1px var(--c); }
+.mc-strip { display: flex; gap: 5px; }
+.mc-pop .mc-strip button { width: 46px; height: 46px; overflow: hidden; border: 2px solid transparent; border-radius: 7px; background: var(--color-hover); }
+.mc-pop .mc-strip button:hover { border-color: var(--color-line); }
+.mc-pop .mc-strip button[aria-pressed='true'] { border-color: var(--c); }
+.mc-pop .mc-strip button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.mc .mc-host .mc-strip img { display: block; width: 42px; height: 42px; border-radius: 5px; object-fit: cover; }
+.mc-pop .mc-thumb { display: grid; place-items: center; }
+/* Màn hình thấp: bỏ dãy ảnh để ô thông tin không bị dải ngày che, vẫn chuyển ảnh bằng nút trước, sau */
+@media (max-height: 600px) { .mc-strip { display: none; } }
+@media (max-width: 640px) { .mc-legend { display: none; } }
+/* Tỉ lệ màn hình 125%, 150% làm hở khe sáng giữa các ô bản đồ */
+/* Ô rộng thêm 1px để đè lên nhau; phải tắt plus-lighter của Leaflet, nếu không chỗ đè bị cộng sáng thành vạch trắng */
+.mc .mc-host .leaflet-tile { width: 257px !important; height: 257px !important; mix-blend-mode: normal !important; }
+
+/* Chi tiết địa điểm Apple Maps */
+.mc .mc-pop dl.pd { display: grid; gap: 2px; }
+.mc-pop .pd > div { grid-template-columns: 74px minmax(0, 1fr); }
+.mc-pop .pd dd { overflow: visible; font-weight: 500; overflow-wrap: anywhere; white-space: normal; }
+.mc-pop .pd-area { display: inline-flex; gap: 4px; width: auto; height: 20px; margin-left: 6px; padding: 0 4px; color: var(--color-primary); font-weight: 500; }
+.pd-log ol { margin: 0; padding: 0; list-style: none; }
+.mc-pop .pd-log li > * { display: grid; grid-template-columns: auto 13px minmax(0, 1fr); align-items: center; justify-items: start; gap: 6px; width: 100%; height: auto; min-height: 24px; padding: 2px 6px; border-radius: 6px; color: var(--color-ink); line-height: 17px; text-align: left; }
+.pd-log li time { color: var(--color-muted); white-space: nowrap; }
+.pd-log li svg { color: var(--color-ink-2); }
+.pd-log li span { overflow-wrap: anywhere; }
+.mc-pop .pd-log li[aria-current] > div { background: var(--color-hover); font-weight: 600; }
+.mc-pop .pd-log button:hover { background: var(--color-hover); }
+.mc-pop .pd-log button > span { color: var(--color-primary); }
+.mc-pop:focus { outline: none; }
+@media (max-height: 820px) { .mc-pop .pd ~ section:not(.pd-log) { display: none; } }   /* đủ chỗ cho lịch sử Apple Maps */

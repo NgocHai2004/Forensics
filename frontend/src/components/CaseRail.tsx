@@ -1,7 +1,7 @@
 import { Hints } from './Hints'
 import { hint } from './hint'
 import './compact.css'
-import { ScanSearch } from 'lucide-react'
+import { Activity, ScanSearch } from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -28,6 +28,7 @@ export type RailKey =
   | 'graph'
   | 'reports'
   | 'assistant'
+  | 'signals'
 
 export function CaseRail({ caseName, active, deviceParam, className }: {
   caseName: string
@@ -54,6 +55,7 @@ export function CaseRail({ caseName, active, deviceParam, className }: {
   const tools = [
     {key:'map', icon:MapPin, label:L('Bản đồ GPS','GPS Map'), url:`/devices?case=${c}&open=map${dq ? '&'+dq : ''}`},
     {key:'graph', icon:Network, label:L('Đồ thị quan hệ','Relationship Graph'), url:`/devices?case=${c}&open=graph${dq ? '&'+dq : ''}`},
+    {key:'signals', icon:Activity, label:L('Tín hiệu thiết bị','Device signals'), url:base + '/signals' + (dq ? '?'+dq : '')},
     {key:'assistant', icon:Sparkles, label:L('Trợ lý AI','AI Assistant'), url:base + '/assistant'},
   ]
   useEffect(() => {

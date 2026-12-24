@@ -8,26 +8,26 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from ..core.config import UPLOADS
 from ..core.db import get_conn
-
-
-
-_REC_MARKERS = (
-    "_recovered_trash/",
-    "_recovered_ott_cache/",
-    "_records/thung_rac",
-    "_records/cache_app_ott",
-    "_records/sqlite_deleted",
-    "/.trashed-",
-    "/.trash/",
-    "/$recycle.bin/",
-    "/.thumbnails/",
-)
+from . import provenance
 
 
 def _is_recovered_rel(rel: str) -> bool:
-    low = rel.lower()
-    return any(m in low for m in _REC_MARKERS) or low.startswith(("offset_", "_recovered_"))
+    """Dùng cho manifest cũ chưa ghi số lượng (system.list_images)."""
+    return provenance.classify(rel)["origin"] == "recovered"
+
+
+def _recovered_imports(source_root: Path) -> list[tuple[str, str]]:
+    """(thư mục nguồn nhập tính từ source_root, phương thức) của các nguồn carve/deleted."""
+    base = str(source_root.resolve()) + "/"
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT root, method FROM review_sources WHERE method = ANY(%s) AND starts_with(root, %s)",
+            (list(provenance.METHODS), base),
+        ).fetchall()
+    return [(r["root"][len(base):] + "/", r["method"]) for r in rows]
+
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
@@ -100,6 +100,9 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
     _set(row_id, log=f"Đang đóng gói {len(entries)} file…")
     manifest_files = []
     try:
+        imports = _recovered_imports(source_root)
+        # Gói cả hồ sơ: thành phần đầu là tên thiết bị, không phải dữ liệu của thiết bị.
+        whole_case = source_root.resolve().parent == UPLOADS.resolve()
         with arc.open("wb", buffering=1 << 20) as raw:
             hw = _HashWriter(raw)
             with tarfile.open(fileobj=hw, mode="w|", format=tarfile.PAX_FORMAT, bufsize=1 << 20) as tf:
@@ -110,7 +113,10 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
                     with abs_path.open("rb") as f:
                         hr = _HashReader(f)
                         tf.addfile(ti, hr)
-                    manifest_files.append({"rel": rel, "size": size, "sha256": hr.h.hexdigest(), "origin": "recovered" if _is_recovered_rel(rel) else "extracted"})
+                    method = next((m for root, m in imports if rel.startswith(root)), None)
+                    inner = rel.split("/", 1)[-1] if whole_case else rel
+                    manifest_files.append({"rel": rel, "size": size, "sha256": hr.h.hexdigest(),
+                                           **provenance.classify(inner, method)})
                     done += size
                     if progress:
                         progress(done, total)
@@ -125,6 +131,7 @@ def create_package(case_name, source_root, dest_dir, progress=None, verifying=No
                     "sha256": arc_sha,
                     "extracted_count": sum(1 for x in manifest_files if x.get("origin") == "extracted"),
                     "recovered_count": sum(1 for x in manifest_files if x.get("origin") == "recovered"),
+                    "trash_count": sum(1 for x in manifest_files if x.get("kind") == "trash"),
                     "files": manifest_files,
                 },
                 ensure_ascii=False,
